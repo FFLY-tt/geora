@@ -94,3 +94,19 @@ it is true, with one sentence of why.
 - Keep these in English: code, code comments, commit messages, branch names, file contents,
   and anything written into the repository.
 - Keep technical terms, file names, function names and command output as they are, without translating them.
+
+## Mac setup
+- Python 3.12 and PostgreSQL 16 come from Homebrew (`brew install python@3.12 postgresql@16`).
+  `postgresql@16` is keg-only: call `/opt/homebrew/opt/postgresql@16/bin/psql` or add that
+  directory to PATH. Start the database with `brew services start postgresql@16` (port 5432).
+- Backend venv is per machine, never copied: `python3.12 -m venv backend/venv`, then
+  `pip install -r backend/diagnose_service/requirements.txt -r backend/agent_service/requirements.txt`.
+- Backend: `cd backend/diagnose_service && uvicorn server:app --port 8000 --reload`.
+  It must be started from this directory because the code imports `from engines...`.
+- Frontend: `cd frontend/diagnose && npm ci && npm run dev` (port 5173).
+- Tests, same as CI: `cd backend/agent_service && python -m unittest discover tests`,
+  `cd backend/diagnose_service && python -m unittest discover tests`,
+  `cd frontend/diagnose && npm test`.
+- Never read, print, cat or grep the contents of `backend/.env`. To check it, list variable
+  names only (`cut -d= -f1 backend/.env`) or count one name (`grep -c '^DATABASE_URL=' backend/.env`).
+  Never put a key or password on a command line, in a log, or in a file that is committed.
