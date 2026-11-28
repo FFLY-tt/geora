@@ -300,14 +300,19 @@ class NoFileStateInServiceCodeTests(unittest.TestCase):
             offenders += [f"{path.name}: {word}" for word in self.FORBIDDEN if word in code]
         self.assertEqual(offenders, [])
 
-    def test_only_the_state_store_and_question_sets_use_the_state_directory(self):
-        users = {
-            path.name for path in self._service_files()
-            if "STATE_DIR" in path.read_text(encoding="utf-8") and path.name != "_state_store.py"
-        }
-        self.assertEqual(users, {"_question_sets.py"})
-        text_ = (_SERVICE_DIR / "engines" / "_question_sets.py").read_text(encoding="utf-8")
-        self.assertEqual(sorted(set(re.findall(r'STATE_DIR / "([^"]+)"', text_))), ["question_sets.json"])
+    def test_nothing_but_the_import_script_names_the_state_directory(self):
+        files = list(self._service_files()) + list((_BACKEND_DIR / "scripts").glob("*.py"))
+        offenders = []
+        for path in files:
+            if path.name == "import_local_state.py":
+                continue
+            code = re.sub(r'(""".*?"""|#[^\n]*)', "", path.read_text(encoding="utf-8"), flags=re.S)
+            if re.search(r'STATE_DIR|/ "state"|"state/|\'state/|_state_store|question_sets\.json', code):
+                offenders.append(path.name)
+        self.assertEqual(offenders, [])
+
+    def test_no_state_store_module_is_left_to_write_state_files(self):
+        self.assertFalse((_SERVICE_DIR / "engines" / "_state_store.py").exists())
 
 
 if __name__ == "__main__":

@@ -32,7 +32,6 @@ sys.path.insert(0, str(_SERVICE_DIR))
 
 import engines.relevance_engine as relevance_engine  # noqa: E402
 import engines._judgment_cache as judgment_cache  # noqa: E402
-import engines._state_store as state_store  # noqa: E402
 from _db import DatabaseTestCase  # noqa: E402
 from models import DimensionScore  # noqa: E402
 from shared.config import Settings  # noqa: E402
@@ -292,21 +291,6 @@ class JudgmentCacheIntegrationTests(DatabaseTestCase):
     to the cache actually works end to end — not just that the cache
     module itself works in isolation (see test_judgment_cache.py).
     """
-
-    def setUp(self):
-        super().setUp()
-        self._tmp_dir = tempfile.TemporaryDirectory()
-        tmp_path = Path(self._tmp_dir.name)
-        self._cache_patches = [
-            patch.object(state_store, "STATE_DIR", tmp_path),
-        ]
-        for p in self._cache_patches:
-            p.start()
-
-    def tearDown(self):
-        for p in self._cache_patches:
-            p.stop()
-        self._tmp_dir.cleanup()
 
     def _run_with_real_cache(self, citation_result, deepseek_side_effect, page_texts=None):
         page_texts = page_texts or {}

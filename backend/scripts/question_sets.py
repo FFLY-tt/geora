@@ -1,13 +1,13 @@
 """
 Inspect the frozen buyer question sets in
-backend/diagnose_service/state/, and create a NEW version of one
+the database, and create a NEW version of one
 category's set when explicitly asked to.
 
 Question sets never expire and are never regenerated implicitly (see
 diagnose_service/engines/_question_sets.py). This script is the only
 way to replace one: `regenerate` generates and auto-checks a new set
 from the category's stored description, appends it as the next version,
-and makes it current. Every older version stays in the file. Companies
+and makes it current. Every older version stays in the database. Companies
 in the category are measured with the new version from their next
 diagnosis on, and the frontend will not compare those scores against
 results from the old version.
@@ -34,7 +34,8 @@ questions fail), keeps the ones that pass exactly as they are, and replaces only
 the others, with the same checks as a new set. It adds a new version, and writes
 nothing unless the whole new set passes. `refresh-all` does it for every category.
 
-After `regenerate`, `extend` or `refresh`, commit and push the change to state/.
+After `regenerate`, `extend` or `refresh`, the new version is stored in the database (question_sets table).
+Nothing is written to state/ any more.
 """
 
 import argparse
@@ -98,7 +99,7 @@ def _regenerate(category_id: str) -> int:
     print(f"{category_id}: created version {new_version} ({version_record['status']})")
     for question in version_record["questions"]:
         print(f"  - {question}")
-    print("Commit and push backend/diagnose_service/state/ to share it.")
+    print("Stored in the database. Every process sees it now.")
     return 0
 
 
@@ -142,7 +143,7 @@ def _extend_all() -> int:
     status = 0
     for category in _question_sets.list_categories():
         status |= _extend(category["category_id"])
-    print("Commit and push backend/diagnose_service/state/ to share it.")
+    print("Stored in the database. Every process sees it now.")
     return status
 
 
@@ -187,7 +188,7 @@ def _refresh_all() -> int:
     status = 0
     for category in _question_sets.list_categories():
         status |= _refresh(category["category_id"])
-    print("Commit and push backend/diagnose_service/state/ to share it.")
+    print("Stored in the database. Every process sees it now.")
     return status
 
 

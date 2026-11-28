@@ -1,39 +1,29 @@
 """
 Frozen buyer question sets, one per PRODUCT CATEGORY, plus which
-category each company (domain) belongs to. Both live in the shared,
-committed state directory (see engines._state_store), except the
-company assignments, which live in the company_categories table
-(shared.db):
-
-- state/question_sets.json: {category_id: {category_name,
-  category_description, current_version, versions: [...]}}. Each
-  version records its 5 questions, version number, generation date,
-  status ("frozen" or "needs_attention"), and the automatic check
-  results with per-question reasons.
-- company_categories table: one row per normalized domain holding
-  {category_id, company_name, assigned_on, classified_as,
-  match_decision, homepage_text_sha256}. state/company_categories.json
-  is no longer read; it is only the source for
-  backend/scripts/import_local_state.py.
+category each company (domain) belongs to. Both live in the database
+(shared.db): the question_sets table holds every version of every
+category, and the company_categories table holds each company's
+category: {category_id, company_name, assigned_on, classified_as,
+match_decision, homepage_text_sha256}.
 
 Why per category and not per domain: two companies selling the same
-kind of product are measured against the exact same 5 buyer questions,
+kind of product are measured against the exact same buyer questions,
 so their citation_visibility / topic_relevance scores are directly
 comparable. Why frozen: a question set never expires and is never
 regenerated implicitly (not by time, not by switching machines). A new
-version is only ever created explicitly, via
-backend/scripts/question_sets.py; older versions stay in the file.
+version is only ever added explicitly, via
+backend/scripts/question_sets.py, or when a diagnosis meets a category
+for the first time. Older versions stay, and a stored version is never
+changed (a database trigger refuses it). The version in use is the
+active one, and a category has at most one.
+
+state/question_sets.json is the seed: backend/scripts/import_local_state.py
+copies it into the table once. The service never reads or writes it.
 """
 
 import re
-from pathlib import Path
 
-from engines import _state_store
-from shared.db.repositories import categories
-
-
-def _question_sets_file() -> Path:
-    return _state_store.STATE_DIR / "question_sets.json"
+from shared.db.repositories import categories, question_sets
 
 
 def normalize_domain(domain: str) -> str:
@@ -59,21 +49,12 @@ def get_company_assignment(domain: str) -> dict | None:
 
 def list_categories() -> list[dict]:
     """Every known category as {category_id, category_name, category_description}, sorted by id."""
-    question_sets = _state_store.read_state(_question_sets_file())
-    return [
-        {
-            "category_id": category_id,
-            "category_name": record.get("category_name", ""),
-            "category_description": record.get("category_description", ""),
-        }
-        for category_id, record in sorted(question_sets.items())
-    ]
+    return question_sets.list_categories()
 
 
 def get_category(category_id: str) -> dict | None:
     """The full stored record for `category_id` (all versions), or None."""
-    record = _state_store.read_state(_question_sets_file()).get(category_id)
-    return record if isinstance(record, dict) else None
+    return question_sets.get_category(category_id)
 
 
 def get_current_question_set(category_id: str) -> dict | None:
@@ -117,40 +98,13 @@ def create_category(category_name: str, category_description: str, version_recor
     nothing is written. Otherwise an id collision on the slug gets a
     numeric suffix.
     """
-
-    def _mutate(question_sets: dict) -> str:
-        for existing_id, record in question_sets.items():
-            if record.get("category_description") == category_description:
-                return existing_id
-        base_id = slugify_category_name(category_name)
-        category_id = base_id
-        suffix = 2
-        while category_id in question_sets:
-            category_id = f"{base_id}-{suffix}"
-            suffix += 1
-        question_sets[category_id] = {
-            "category_name": category_name,
-            "category_description": category_description,
-            "current_version": 1,
-            "versions": [{**version_record, "version": 1}],
-        }
-        return category_id
-
-    return _state_store.update_state(_question_sets_file(), _mutate)
+    return question_sets.create_category(category_name, category_description, version_record)
 
 
 def add_question_set_version(category_id: str, version_record: dict) -> int:
     """
     Append `version_record` as the next version of `category_id` and make
-    it current. Older versions are kept. Returns the new version number.
-    Raises KeyError if the category doesn't exist.
+    it the active one. Older versions are kept. Returns the new version
+    number. Raises KeyError if the category doesn't exist.
     """
-
-    def _mutate(question_sets: dict) -> int:
-        record = question_sets[category_id]
-        new_version = max((v.get("version", 0) for v in record.get("versions", [])), default=0) + 1
-        record.setdefault("versions", []).append({**version_record, "version": new_version})
-        record["current_version"] = new_version
-        return new_version
-
-    return _state_store.update_state(_question_sets_file(), _mutate)
+    return question_sets.add_version(category_id, version_record)

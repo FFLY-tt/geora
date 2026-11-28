@@ -2,6 +2,7 @@
 One time import of the old local files into the database.
 
 Reads (and never changes or deletes):
+- diagnose_service/state/question_sets.json        -> question_sets (current version active, older ones retired)
 - diagnose_service/state/company_categories.json  -> company_categories
 - diagnose_service/state/judgments/*.json          -> judgments
 - diagnose_service/data/result_cache.json          -> diagnosis_results
@@ -29,7 +30,7 @@ sys.path.insert(0, str(_BACKEND_DIR))
 from sqlalchemy.exc import IntegrityError  # noqa: E402
 
 from shared.db import DatabaseUnavailable  # noqa: E402
-from shared.db.repositories import categories, judgments, leads, results  # noqa: E402
+from shared.db.repositories import categories, judgments, leads, question_sets, results  # noqa: E402
 
 RESULT_TTL_HOURS = 24
 
@@ -55,7 +56,16 @@ def _count(counts: dict, name: str, added: bool) -> None:
 
 def import_local_state(state_dir: Path, data_dir: Path) -> dict:
     """Import every file that exists. Returns {table: {added, already_there, skipped}} counts."""
-    counts = {name: {"added": 0, "already_there": 0, "skipped": 0} for name in ("company_categories", "judgments", "diagnosis_results", "leads")}
+    counts = {name: {"added": 0, "already_there": 0, "skipped": 0} for name in ("question_sets", "company_categories", "judgments", "diagnosis_results", "leads")}
+    counts["question_sets"]["different"] = 0
+
+    for category_id, record in (_load(state_dir / "question_sets.json") or {}).items():
+        for version_record in record.get("versions", []):
+            outcome = question_sets.import_version(
+                category_id, record.get("category_name", ""), record.get("category_description", ""),
+                version_record, active=version_record.get("version") == record.get("current_version"),
+            )
+            counts["question_sets"][{"added": "added", "already_there": "already_there", "different": "different"}[outcome]] += 1
 
     assignments = _load(state_dir / "company_categories.json") or {}
     for domain, assignment in assignments.items():
@@ -108,7 +118,8 @@ def main() -> int:
         print(f"Cannot reach the database: {error.reason}. Is it running and migrated?", file=sys.stderr)
         return 1
     for table, numbers in counts.items():
-        print(f"{table}: added {numbers['added']}, already there {numbers['already_there']}, skipped {numbers['skipped']}")
+        extra = f", different from the file {numbers['different']}" if numbers.get("different") else ""
+        print(f"{table}: added {numbers['added']}, already there {numbers['already_there']}, skipped {numbers['skipped']}{extra}")
     print("The original files were not changed.")
     return 0
 
