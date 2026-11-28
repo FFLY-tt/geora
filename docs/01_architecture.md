@@ -396,7 +396,7 @@ fake values. No real `.env` file was read or changed for this document.
 
 How the code works today, checked against sections 3 to 12 and the production checklist in `CLAUDE.md`.
 Severity: High means it breaks or hurts a public launch. Medium means it will cause trouble under load
-or makes the system hard to run. Low means it is untidy or small. The plan in `03_progress.md` says
+or makes the system hard to run. Low means it is untidy or small. The plan in `05_dev_plan.md` says
 which pull request fixes each item (the code in brackets, for example P3).
 
 Files are under `backend/` unless another path is given. Line numbers are approximate and from the
