@@ -336,3 +336,7 @@ These are not decided. They have a default so that work can start.
 2. **When PR emails are sent automatically.** In the first month the email connector only creates drafts.
    The time to start automatic sending needs Gmail authorization, CASL checks and the founder's view of
    the customer's trust. Default: no automatic sending until a task type has a record of approved drafts.
+3. **Daily budget of the free diagnosis.** [PROPOSAL, waiting for the owner] A total of 5 dollars a day for
+   all free diagnoses, and 3 diagnoses per IP address per day. The number comes from the cost estimates in
+   `05_dev_plan.md`, which are not measured yet. It is set in settings, so changing it needs no code change.
+   This replaces the starting value of 10 per IP in `01_architecture.md`, section 9, once the owner agrees.
