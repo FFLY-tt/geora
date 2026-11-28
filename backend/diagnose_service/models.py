@@ -5,7 +5,9 @@ Keeping these in one place ensures every engine returns a result shaped
 exactly the way the API contract expects.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from shared.input_checks import check_company_name, check_domain, check_email
 
 
 class DiagnosisRequest(BaseModel):
@@ -17,6 +19,16 @@ class DiagnosisRequest(BaseModel):
         None,
         description="Optional. Up to 5 competitors, comma separated, each 'Name' or 'Name (domain.com)'. Counted in the answers already collected; no extra AI calls.",
     )
+
+    @field_validator("domain")
+    @classmethod
+    def _domain_is_a_website_address(cls, value: str) -> str:
+        return check_domain(value)
+
+    @field_validator("company_name")
+    @classmethod
+    def _company_name_is_usable(cls, value: str) -> str:
+        return check_company_name(value)
 
 
 class DimensionScore(BaseModel):
@@ -89,3 +101,18 @@ class LeadCaptureRequest(BaseModel):
     company_name: str = Field(..., description="Target company name from the diagnosis the user viewed.")
     domain: str = Field(..., description="Target company domain from the diagnosis the user viewed.")
     dimensions: list[DimensionScore] = Field(..., description="Diagnosis dimensions the user was viewing when they left their email.")
+
+    @field_validator("email")
+    @classmethod
+    def _email_looks_right(cls, value: str) -> str:
+        return check_email(value)
+
+    @field_validator("domain")
+    @classmethod
+    def _domain_is_a_website_address(cls, value: str) -> str:
+        return check_domain(value)
+
+    @field_validator("company_name")
+    @classmethod
+    def _company_name_is_usable(cls, value: str) -> str:
+        return check_company_name(value)

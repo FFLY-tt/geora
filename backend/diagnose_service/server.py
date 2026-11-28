@@ -29,6 +29,9 @@ from engines.technical_engine import check_technical_readability
 from leads_store import save_lead
 from models import DiagnosisRequest, DiagnosisResponse, LeadCaptureRequest
 from provenance import build_provenance
+from shared import outbound_http
+from shared.config import settings
+from shared.input_checks import register_validation_handler
 from site_readiness import build_site_readiness
 from source_bars import build_source_bars
 from source_layers import build_source_layers
@@ -46,17 +49,21 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="Geora Diagnostic API")
 
 # Allow local frontend dev servers to call this API during development.
+# In a real deployment set ALLOWED_ORIGINS (see shared/config.py); these are the local defaults.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
+    allow_origins=settings.cors_origins((
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-    ],
+    )),
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Bad input answers 422 with one plain sentence the front end can show.
+register_validation_handler(app)
 
 
 @app.post("/api/diagnose", response_model=DiagnosisResponse)
@@ -75,6 +82,9 @@ async def diagnose(request: DiagnosisRequest) -> DiagnosisResponse:
     citation_engine generated, so it runs after that result is
     available.
     """
+    run_id = outbound_http.set_run_id()
+    logger.info("Diagnosis %s started for %s", run_id, request.domain)
+
     try:
         competitors = parse_competitors(request.competitors, request.company_name, request.domain)
     except CompetitorInputError as error:

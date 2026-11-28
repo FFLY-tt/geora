@@ -1,9 +1,25 @@
 """Pydantic request/response models for agent_service's API."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from shared.input_checks import check_company_name, check_domain
 
 
-class TechnicalPackageRequest(BaseModel):
+class _CheckedSiteRequest(BaseModel):
+    """A request that names a company and its website. Both are checked before any request leaves our servers."""
+
+    @field_validator("domain", check_fields=False)
+    @classmethod
+    def _domain_is_a_website_address(cls, value: str) -> str:
+        return check_domain(value)
+
+    @field_validator("company_name", check_fields=False)
+    @classmethod
+    def _company_name_is_usable(cls, value: str) -> str:
+        return check_company_name(value)
+
+
+class TechnicalPackageRequest(_CheckedSiteRequest):
     """Incoming request body for POST /api/technical-package."""
 
     domain: str = Field(..., description="Target company domain, e.g. 'example.com'.")
@@ -21,7 +37,7 @@ class TechnicalPackageResponse(BaseModel):
     cached_at: str = Field(..., description="ISO 8601 timestamp of when this result was computed. Reused as-is for 24 hours per domain.")
 
 
-class AnswerCapsuleRequest(BaseModel):
+class AnswerCapsuleRequest(_CheckedSiteRequest):
     """Incoming request body for POST /api/answer-capsules."""
 
     domain: str = Field(..., description="Target company domain, e.g. 'example.com'.")
