@@ -71,3 +71,31 @@ can see (see `CLAUDE.md`).
 |---|---|---|
 | R19 | 2026-10-31 | Write a plan before the work. Every task list has verification steps. Done means the tests pass. |
 | R20 | 2026-10-31 | Do not add features that were not asked for. When asked for "only this change", change only that. |
+
+## Product direction (recorded 2026-11-28)
+
+| # | Date | Requirement |
+|---|---|---|
+| R21 | 2026-11-28 | Positioning: geora is a digital employee that does the real SEO and GEO work for B2B SaaS companies. The diagnosis is only the tool that finds the work and proves the effect. It is not the product. The text is in `docs/product_positioning.md`. |
+| R22 | 2026-11-28 | The employee has three lines of work. (1) Write content and publish it to the customer's CMS. (2) Technical fixes: schema, meta tags, `llms.txt`, internal links. Change it directly where we can, and where we cannot, hand over a change ticket or open a GitHub pull request. (3) Links and digital PR: find the lists, reviews and articles that AI cites but that do not mention the customer, find the contact, write the pitch, send it after the customer approves, and follow up. Links and PR are the point of difference and get the most care. |
+| R23 | 2026-11-28 | Every action that publishes or sends something outside geora needs the customer's approval. Automatic execution is opened up step by step as the customer's trust grows, never by default. |
+| R24 | 2026-11-28 | SEO is part of the employee's work. We do not build a ranking tracker. Google Search Console is connected later. |
+
+## Cost and quality (recorded 2026-11-28)
+
+| # | Date | Requirement |
+|---|---|---|
+| R25 | 2026-11-28 | Keep cost as low as possible. Every design decision and every development task carries a cost estimate. geora pays the model bill by default, with a monthly cap per workspace. Customer own API keys are not offered yet, but every model call goes through one "providers" module, so that supporting own keys later only needs configuration. |
+| R26 | 2026-11-28 | Production quality, no throwaway code. Clear module boundaries. Simple does not mean messy. One pull request does one thing, has tests, and is merged only when CI passes. This adds to R15 and R17 and does not replace them. |
+
+## Working together (recorded 2026-11-28)
+
+| # | Date | Requirement |
+|---|---|---|
+| R27 | 2026-11-28 | The planner writes each task into `.handoff/prompts`. Claude Code writes its report into `.handoff/reports`. The owner only passes the word between them. The planner, not Claude Code, writes the key ideas and the interview questions. This replaces R7. |
+
+## Getting the first customers (recorded 2026-11-28)
+
+| # | Date | Requirement |
+|---|---|---|
+| R28 | 2026-11-28 | Use geora's own website as the first customer. Use diagnosis results as the opening of cold emails, and follow CASL: only public work addresses, only people whose role relates to the message, and always an unsubscribe link. A diagnosis report can be shared by a link. Startups in the owner's incubator network get a free pilot in exchange for a case study. |
