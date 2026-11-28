@@ -112,14 +112,15 @@ class ApiCallLog(Base):
     tokens_in: Mapped[int | None] = mapped_column(Integer)
     tokens_out: Mapped[int | None] = mapped_column(Integer)
     response_bytes: Mapped[int | None] = mapped_column(BigInteger)
-    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=text("0"))
+    # Empty when the price of the model is not known.
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
         Index("ix_api_call_log_diagnosis_id", "diagnosis_id"),
         Index("ix_api_call_log_created_at", "created_at"),
         Index("ix_api_call_log_workspace_id_created_at", "workspace_id", "created_at"),
-        CheckConstraint("cost_usd >= 0", name="cost_not_negative"),
+        CheckConstraint("cost_usd IS NULL OR cost_usd >= 0", name="cost_not_negative"),
     )
 
 
