@@ -1,8 +1,9 @@
 # Architecture: from prototype to production
 
-Status: design, written 2026-10-31. Nothing in this file is built yet except where a section says
-"today". The reasons for each choice are in `02_decisions.md`. The order of the work is in
-`03_progress.md`, section "Next steps".
+Status: design, written 2026-10-31 and updated 2026-11-28 for the digital employee direction
+(`product_positioning.md`). Nothing in this file is built yet except where a section says "today". The
+reasons for each choice are in `02_decisions.md`. The order of the work is in `05_dev_plan.md`. The old
+pull request numbers P1 to P10 used in section 14 are mapped to the new tasks in `05_dev_plan.md`.
 
 Labels used in this file:
 - **[ASSUMPTION]** a number we do not know yet and guessed to size the design. Check it against real use.
@@ -18,7 +19,13 @@ Goals:
 4. Every diagnosis can be traced from one id, and its cost can be added up.
 5. Everything the service needs to remember lives in PostgreSQL, not in files on the server.
 
-Not goals for phase 1: a login system, billing, multi-region deployment, a message broker.
+Goals added 2026-11-28:
+6. The employee does real work for a workspace (content, technical fixes, links and PR), and nothing leaves
+   geora without the customer's approval (R23).
+7. The monthly cost of a workspace is counted and capped (R25).
+
+Not goals for phase 1: billing, multi-region deployment, a message broker. A login system is built in
+version 0.5 (see `05_dev_plan.md`).
 
 ## 2. Expected load [ASSUMPTION]
 
@@ -34,7 +41,8 @@ All numbers below are guesses for the first 3 to 6 months after launch.
 What one diagnosis costs today, from the code (see section 13):
 - 15 Perplexity calls (one per question)
 - 5 to 8 DeepSeek calls for scoring, plus 15 calls to judge topic relevance, plus a few to write the
-  plain text of each result
+  plain text of each result. The fact consistency check (3 runs and a vote) leaves the free diagnosis
+  (decision D18), which removes its calls from the free path.
 - up to 60 third party pages fetched, plus the company's own pages
 - about 1 to 3 minutes of waiting
 
@@ -48,28 +56,106 @@ need Redis, Kubernetes or many servers in phase 1.
 
 ```mermaid
 flowchart LR
-    B[Browser: React app] -->|1 POST diagnosis| W[Web service: FastAPI]
-    B -->|3 poll every 2 to 3 seconds| W
-    W -->|reads and writes jobs and results| PG[(PostgreSQL)]
-    K[Worker process] -->|2 take a job: SELECT FOR UPDATE SKIP LOCKED| PG
-    K -->|calls with limits, timeouts, retries| P[Perplexity]
-    K --> D[DeepSeek]
-    K --> T[Third party and company web pages]
-    K -->|writes raw data and results| PG
-    G[(git: question sets and rules as versioned config)] -.read only at start.-> W
+    B[Browser: React app] -->|HTTPS| C[Caddy: automatic HTTPS]
+    C --> A[api: FastAPI]
+    A -->|jobs, tasks, approvals, results| PG[(PostgreSQL)]
+    K[worker] -->|take a job: SELECT FOR UPDATE SKIP LOCKED| PG
+    K --> R[agent runtime: tasks, approvals, tool registry]
+    R --> PR[providers: one entry for every model call]
+    PR --> P[Perplexity]
+    PR --> D[DeepSeek]
+    PR --> AN[Anthropic, Batch API for slow work]
+    R --> CN[connectors]
+    CN --> CMS[CMS publish: WordPress first]
+    CN --> EM[Email: drafts only in month one]
+    CN -.later.-> GSC[Google Search Console]
+    K --> T[Third party and company web pages, through the safe fetch client]
+    PG -->|daily pg_dump| BK[(Cloudflare R2 or Backblaze B2)]
+    G[(git: question sets and rules as versioned config)] -.read only at start.-> A
     G -.read only at start.-> K
-    W --- TS[Cloudflare Turnstile check]
+    A --- TS[Cloudflare Turnstile check]
 ```
 
 Parts:
-- **Web service** (FastAPI). Receives a request, checks it, writes a job row, returns a diagnosis id.
-  Returns the job status and the result when asked. It does no slow work. It never calls Perplexity,
-  DeepSeek or a third party site.
-- **Worker** (a separate process from the same code base). Takes jobs from PostgreSQL, runs the steps,
-  writes everything back.
-- **PostgreSQL**. The only place that holds state: the job queue, results, caches, raw data, emails,
-  usage counts.
+- **api** (FastAPI). Receives a request, checks it, writes a row, returns an id. Returns the status and the
+  result when asked. It does no slow work. It never calls a model provider or a third party site.
+- **worker** (a separate process from the same code base). Takes jobs and tasks from PostgreSQL, runs the
+  steps, writes everything back. It is the only process that calls providers and connectors.
+- **PostgreSQL**. The only place that holds state: the job queue, tasks, approvals, results, caches, raw
+  data, emails, usage counts, cost records.
 - **Git**. Holds the question sets and the rule lists as versioned files. The services only read them.
+- **Caddy**. Terminates HTTPS and gets certificates by itself.
+
+There is one api and one worker. Today the code is two services, `diagnose_service` and `agent_service`.
+They are merged (decision D16), and the old Decide engine is retired and replaced by the task planning
+module (decision D19). The dashboard front end is paused (decision D17).
+
+### 3.1 Modules and boundaries [DECISION]
+
+Modules call each other only through a small interface (a Python protocol or abstract class and a few
+plain data types). No module reaches into another module's tables or private functions. A test for each
+interface uses a fake on the other side.
+
+| Module | Owns | Used by |
+|---|---|---|
+| `providers` | every model call (section 3.2) | diagnosis, drafting, planning, anything that needs a model |
+| `runtime` | tasks, approvals, run log, tool registry (section 3.3) | worker, api |
+| `connectors` | talking to outside systems that act (section 3.4) | runtime tools |
+| `diagnosis` | the free diagnosis and the weekly measurement | api, worker, runtime (to find work and to measure) |
+| `planning` | turns a diagnosis gap into proposed tasks (replaces the Decide engine) | runtime |
+| `store` | PostgreSQL access, repositories, migrations | every module through repository interfaces |
+
+### 3.2 Providers [DECISION]
+
+One module is the only place that calls Perplexity, DeepSeek or Anthropic.
+
+- A single entry point with the provider and a purpose label (for example `diagnosis.answer`,
+  `draft.article`, `judge.relevance`). Callers never build HTTP requests.
+- It records every call in `api_call_log`: diagnosis or task id, workspace, provider, model, purpose, input
+  and output tokens, duration, status and the estimated cost. The price table is a settings file in git.
+- It enforces a **monthly cap per workspace**. When the cap is reached the call is refused with a plain
+  error and the task waits for a decision. It also keeps the daily caps of section 8.
+- Work that is not urgent (for example drafting an article) is sent through the Anthropic Batch API, which
+  is cheaper and slower. Work a person waits for (the free diagnosis) is sent live.
+- It reserves a place for a **key per workspace**: the settings can name a key for a workspace, stored
+  encrypted, and the logs show only the last four characters. This is not offered to customers yet (D14),
+  and the code path exists so that offering it later is configuration.
+- Timeouts, retries, per provider concurrency and the page safety check of section 8 live here and in the
+  safe fetch client next to it.
+
+### 3.3 Agent runtime [DECISION]
+
+The runtime holds the work the employee does for a workspace.
+
+- A **task** table. A task has a type (write a page, fix a tag, send a pitch), a workspace, an input, and
+  a status.
+- Status path: `proposed` to `drafted` to `awaiting_approval` to `approved` to `executed` to `measured`.
+  Two more end states: `rejected` and `failed`. A task cannot skip `awaiting_approval` for any action that
+  publishes or sends something outside geora (R23).
+- An **approval** record: who approved, when, what exactly they saw (a hash and a copy of the content),
+  and the result. What is executed is the approved content and nothing else.
+- A **run log** for each task: every step, tool call and model call with the task id, so a result can be
+  traced (checklist item 5).
+- A **tool registry**: a task type is carried out by named tools, each with a typed input and output, and
+  a flag that says whether it acts outside geora. The runtime refuses to run an acting tool for an
+  unapproved task.
+- **Retries and idempotency**: each step has a key. A repeated step returns the stored result and never
+  repeats the effect (no second publish, no second email). Failed steps retry a limited number of times,
+  then the task is `failed` with a plain reason.
+- Caps: the workspace's monthly cost cap of section 3.2 and a limit of open tasks per workspace.
+
+### 3.4 Connectors [DECISION]
+
+A connector is the only code that talks to an outside system that changes something.
+
+| Connector | First version |
+|---|---|
+| CMS publish | WordPress first (open decision, see `02_decisions.md`). Create or update a page, set the meta fields, return the public URL. Credentials stored encrypted per workspace. |
+| Email | In the first month it only produces **drafts**. Nothing is sent. Sending comes later with Gmail authorization and CASL checks (R28). |
+| Google Search Console | Later. Reading only. |
+| GitHub | Later. Opens a pull request with a technical fix in the customer's repository. |
+
+A connector has a fake for tests, and the runtime uses it through the same interface in every test.
 
 ## 4. Request flow
 
@@ -141,6 +227,14 @@ Names are a plan, not final. Migrations are written with Alembic; code uses SQLA
 | `leads` | email, company, domain, time (replaces `data/leads.json`) | email format and length checked |
 | `api_call_log` | one row per external call: diagnosis id, provider, purpose, duration, status, size, estimated cost | used for cost reports and the daily limit |
 | `usage_counters` | counts per day and per key: IP, email, provider, total | used for abuse limits and the daily cap |
+| `workspaces` | one row per customer account area: name, domain, monthly cost cap, settings | added 2026-11-28; every task, call and cost row below carries a workspace id |
+| `workspace_facts` | verified facts about the customer (product, pricing, claims) and the brand voice notes | the source of truth for drafting; a draft claim not in here is flagged (R1) |
+| `tasks` | one row per task: workspace, type, input, status, created and changed times | status path in section 3.3 |
+| `task_steps` | one row per step of a task: step key, output, status | unique on `(task id, step key)` so a repeat returns the stored output |
+| `approvals` | who approved or rejected a task, when, and a copy and hash of what they saw | append only |
+| `task_log` | the run log of a task: tool calls, model calls, errors | append only |
+| `connector_accounts` | per workspace credentials for the CMS and later others | encrypted; the log shows the last four characters at most |
+| `provider_keys` | reserved: an optional key per workspace for a model provider | encrypted; not offered yet (D14) |
 
 Rules for the data:
 - Raw tables are only inserted into, never updated. A recalculation reads them and writes a new result.
@@ -230,12 +324,26 @@ by the worker count; a shared limiter in PostgreSQL comes later if needed.
 
 ## 12. Deployment [DECISION]
 
-- Docker images: one for the web service, one for the worker (same code, different start command).
-- A managed PostgreSQL service. The platform is chosen later; nothing in the design depends on it.
-- Settings come from environment variables (`DATABASE_URL`, API keys, limits, allowed origins,
-  Turnstile secret). No file on the server holds state.
+Updated 2026-11-28 for low cost (D13). The managed database of the first design is now an upgrade path.
+
+- **One small VPS** (for example Hetzner). Docker Compose runs four containers: `api`, `worker`, `postgres`
+  and `caddy`. Caddy gets HTTPS certificates by itself. The images for `api` and `worker` are built from
+  the same code with different start commands.
+- **Backups.** A daily `pg_dump` is copied to Cloudflare R2 or Backblaze B2. Once a month the backup is
+  restored on a clean machine to prove that it works. A backup that was never restored is not counted.
+- **Settings** come from environment variables (`DATABASE_URL`, provider keys, limits, allowed origins,
+  Turnstile secret, backup credentials). No file on the server holds state.
+- **Moving to a managed PostgreSQL later** changes only `DATABASE_URL`. Nothing in the code may depend on
+  the database running on the same machine.
 - Migrations run as a separate step before a new version starts.
 - CI runs the tests against a real PostgreSQL 16 service container (`postgres:16`).
+- Cost estimate [ASSUMPTION]: a small VPS is in the order of 5 to 10 euro a month, R2 or B2 storage for
+  the backups is free or a few cents at our size, Caddy is free. Compare with 15 to 50 dollars a month and
+  more for a managed database plus a container platform.
+
+Risks that the owner accepts with this choice: the owner is the database administrator; a single machine
+is a single point of failure (a restore takes time); security updates of the operating system are done by
+the owner. The monthly restore drill and unattended upgrades are the answer to the first and last.
 
 ### How it grows
 
@@ -246,6 +354,7 @@ by the worker count; a shared limiter in PostgreSQL comes later if needed.
 | Raw data gets big (see the estimate below) | move `raw_pages` bodies to object storage, keep a pointer in PostgreSQL |
 | Many reads of results | add a read replica |
 | Provider limits become tight | add the shared limiter in PostgreSQL, then a paid plan |
+| The one VPS is too small or too risky | a bigger VPS first; then a managed PostgreSQL by changing only `DATABASE_URL`, and the containers on a platform |
 
 Raw data size [ASSUMPTION]: about 60 pages of 20 KB each after compression plus answers is roughly
 1 to 2 MB per diagnosis. At 300 diagnoses a month that is under 1 GB a month. Page sharing makes it
@@ -273,6 +382,12 @@ PostgreSQL 16). Do not change the major version in one place without the others.
 
 For reference, on the same machine: Python 3.13.12 and Node v24.13.0. CI uses Python 3.13.13 and
 Node 22.
+
+The owner's Mac (set up 2026-11-28): PostgreSQL 16 from Homebrew (`brew services start postgresql@16`,
+keg-only, so `psql` is at `/opt/homebrew/opt/postgresql@16/bin/psql`), Python 3.12.16, Node v22.22.3. The
+database `geora` and the user `geora_app` exist. The start commands are in `CLAUDE.md`, section "Mac setup".
+The Python minor version differs from CI (3.13); all tests passed on 3.12. Keep both in mind when a
+dependency has a binary wheel for only one of them.
 
 The database connection string is read from `DATABASE_URL`. `backend/.env.example` shows the shape with
 fake values. No real `.env` file was read or changed for this document.
@@ -383,6 +498,9 @@ Totals: High 16, Medium 15, Low 7, 38 items (G1 to G39; G34 was removed because 
    need a budget from you. This design only says there must be a cap.
 5. **Email at submit.** The limit per email needs an email before the diagnosis starts. Today the email is
    asked only to unlock the details. Do you want to ask for it earlier?
-6. **`docs/product_positioning.md`.** It was not found in the repository or in the working folders when this
-   document was written. The pull request therefore does not contain it. Please add it; the reading rule
-   in `CLAUDE.md` is already in place.
+6. **`docs/product_positioning.md`.** Resolved on 2026-11-28: the file now exists.
+7. **The old Decide engine and the other engines of `agent_service`.** Decision D19 retires Decide. The
+   answer capsule engine and the technical package engine are not mentioned in the decisions. [PROPOSAL]
+   Review them when the services are merged and keep only what the technical fix line can reuse.
+8. **Open decisions** are listed at the end of `02_decisions.md`: the first CMS, and when PR emails start
+   to be sent automatically.
