@@ -282,7 +282,7 @@ a backup.
 Kept as it was on 2026-10-31. Updates since then:
 - `docs/product_positioning.md` exists since 2026-11-28 (known issue 2).
 - A local PostgreSQL 16 now also runs on the owner's Mac with the `geora` database and the `geora_app`
-  user (known issue 4). The CI Python version is 3.13.13 and the Mac has 3.12.16.
+  user (known issue 4). The CI Python version is 3.13.13 and the Mac has 3.13.18 (changed from 3.12.16 on 2026-11-28).
 - The first plan below (P1 to P10) is reorganized into the tasks above. Its acceptance texts still apply
   to the tasks that took them over.
 

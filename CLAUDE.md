@@ -96,10 +96,10 @@ it is true, with one sentence of why.
 - Keep technical terms, file names, function names and command output as they are, without translating them.
 
 ## Mac setup
-- Python 3.12 and PostgreSQL 16 come from Homebrew (`brew install python@3.12 postgresql@16`).
+- Python 3.13 (the same minor version as CI) and PostgreSQL 16 come from Homebrew (`brew install python@3.13 postgresql@16`).
   `postgresql@16` is keg-only: call `/opt/homebrew/opt/postgresql@16/bin/psql` or add that
   directory to PATH. Start the database with `brew services start postgresql@16` (port 5432).
-- Backend venv is per machine, never copied: `python3.12 -m venv backend/venv`, then
+- Backend venv is per machine, never copied: `python3.13 -m venv backend/venv`, then
   `pip install -r backend/diagnose_service/requirements.txt -r backend/agent_service/requirements.txt`.
 - Backend: `cd backend/diagnose_service && uvicorn server:app --port 8000 --reload`.
   It must be started from this directory because the code imports `from engines...`.

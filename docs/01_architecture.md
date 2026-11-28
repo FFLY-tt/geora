@@ -384,10 +384,9 @@ For reference, on the same machine: Python 3.13.12 and Node v24.13.0. CI uses Py
 Node 22.
 
 The owner's Mac (set up 2026-11-28): PostgreSQL 16 from Homebrew (`brew services start postgresql@16`,
-keg-only, so `psql` is at `/opt/homebrew/opt/postgresql@16/bin/psql`), Python 3.12.16, Node v22.22.3. The
+keg-only, so `psql` is at `/opt/homebrew/opt/postgresql@16/bin/psql`), Python 3.13.18, Node v22.22.3. The
 database `geora` and the user `geora_app` exist. The start commands are in `CLAUDE.md`, section "Mac setup".
-The Python minor version differs from CI (3.13); all tests passed on 3.12. Keep both in mind when a
-dependency has a binary wheel for only one of them.
+The Python minor version is the same as in CI (3.13); all tests pass on it.
 
 The database connection string is read from `DATABASE_URL`. `backend/.env.example` shows the shape with
 fake values. No real `.env` file was read or changed for this document.
