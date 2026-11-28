@@ -294,7 +294,7 @@ by the worker count; a shared limiter in PostgreSQL comes later if needed.
 
 - Cloudflare Turnstile token is required to start a diagnosis. The web service verifies it with
   Cloudflare. A new token is needed per request.
-- Limit per IP address per day (starting point 10) and per email per day where an email is known. The
+- Limit per IP address per day (3, decision D20) and per email per day where an email is known. The
   real client IP is taken from the proxy header the platform sets; this must be configured, never trusted
   blindly.
 - A daily cap on the total number of diagnoses (section 8).
@@ -493,8 +493,8 @@ Totals: High 16, Medium 15, Low 7, 38 items (G1 to G39; G34 was removed because 
 3. **Day bucket for industry answers.** [PROPOSAL] The bucket is the UTC date. A diagnosis made just
    after midnight UTC fetches new answers. If you prefer a rolling 24 hours, results of two companies
    in one category may then come from different answers.
-4. **Daily limits.** Starting values for the daily diagnosis cap, the per IP limit and the provider caps
-   need a budget from you. This design only says there must be a cap.
+4. **Daily limits.** Resolved on 2026-11-28: 5 dollars a day in total and 3 diagnoses per IP address per day
+   (decision D20). The provider caps still need numbers, from the cost records.
 5. **Email at submit.** The limit per email needs an email before the diagnosis starts. Today the email is
    asked only to unlock the details. Do you want to ask for it earlier?
 6. **`docs/product_positioning.md`.** Resolved on 2026-11-28: the file now exists.

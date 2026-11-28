@@ -84,7 +84,6 @@ class Settings:
     deepseek_model: str = "deepseek-chat"
 
     # --- HTTP client tuning -------------------------------------------------
-    request_timeout_seconds: int = 20
     http_user_agent: str = "Geora-Diagnostic-Bot/1.0 (+https://github.com/FFLY-tt/geora)"
     outbound: OutboundSettings = OutboundSettings()
 
@@ -92,6 +91,14 @@ class Settings:
     # service uses its own local development defaults. Set ALLOWED_ORIGINS
     # to a comma separated list of full origins in any real deployment.
     allowed_origins: tuple[str, ...] | None = None
+
+    # Free diagnosis limits (decision D20). Only stored here for now; the
+    # limit logic is built in T4.2.
+    free_diagnosis_daily_budget_usd: float = 5.0
+    free_diagnosis_per_ip_per_day: int = 3
+
+    # PostgreSQL connection string. Read only from DATABASE_URL, never logged.
+    database_url: str | None = None
 
     def cors_origins(self, defaults: tuple[str, ...]) -> list[str]:
         """The front end origins allowed to call the API: ALLOWED_ORIGINS when it is set, else the service's local development `defaults`."""
@@ -136,6 +143,20 @@ def _load_allowed_origins() -> tuple[str, ...] | None:
     return origins
 
 
+def _load_number(name: str, kind: type, default):
+    """A non negative number from the environment variable `name`, or `default` when it is not set."""
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = kind(raw.strip())
+    except ValueError:
+        raise ValueError(f"{name} must be a {kind.__name__}") from None
+    if value < 0:
+        raise ValueError(f"{name} must not be negative")
+    return value
+
+
 def _load_settings() -> Settings:
     """Build a Settings instance from the current process environment."""
     return Settings(
@@ -144,6 +165,9 @@ def _load_settings() -> Settings:
         contact_email=os.getenv("CONTACT_EMAIL") or None,
         outbound=_load_outbound(),
         allowed_origins=_load_allowed_origins(),
+        free_diagnosis_daily_budget_usd=_load_number("FREE_DIAGNOSIS_DAILY_BUDGET_USD", float, 5.0),
+        free_diagnosis_per_ip_per_day=_load_number("FREE_DIAGNOSIS_PER_IP_PER_DAY", int, 3),
+        database_url=os.getenv("DATABASE_URL") or None,
     )
 
 
