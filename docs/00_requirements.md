@@ -99,3 +99,9 @@ can see (see `CLAUDE.md`).
 | # | Date | Requirement |
 |---|---|---|
 | R28 | 2026-11-28 | Use geora's own website as the first customer. Use diagnosis results as the opening of cold emails, and follow CASL: only public work addresses, only people whose role relates to the message, and always an unsubscribe link. A diagnosis report can be shared by a link. Startups in the owner's incubator network get a free pilot in exchange for a case study. |
+
+## Explaining finished work (recorded 2026-11-28)
+
+| # | Date | Requirement |
+|---|---|---|
+| R29 | 2026-11-28 | After every pull request is finished, the planner explains it to the owner in plain words: what changed, what it is good for, and what the owner has to do. No technical language. |

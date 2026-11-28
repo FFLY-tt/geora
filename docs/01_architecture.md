@@ -384,10 +384,9 @@ For reference, on the same machine: Python 3.13.12 and Node v24.13.0. CI uses Py
 Node 22.
 
 The owner's Mac (set up 2026-11-28): PostgreSQL 16 from Homebrew (`brew services start postgresql@16`,
-keg-only, so `psql` is at `/opt/homebrew/opt/postgresql@16/bin/psql`), Python 3.12.16, Node v22.22.3. The
+keg-only, so `psql` is at `/opt/homebrew/opt/postgresql@16/bin/psql`), Python 3.13.18, Node v22.22.3. The
 database `geora` and the user `geora_app` exist. The start commands are in `CLAUDE.md`, section "Mac setup".
-The Python minor version differs from CI (3.13); all tests passed on 3.12. Keep both in mind when a
-dependency has a binary wheel for only one of them.
+The Python minor version is the same as in CI (3.13); all tests pass on it.
 
 The database connection string is read from `DATABASE_URL`. `backend/.env.example` shows the shape with
 fake values. No real `.env` file was read or changed for this document.
@@ -452,7 +451,7 @@ state of main on 2026-10-31.
 | G24 | the whole service | Only two `logger.exception` calls. No request id, no diagnosis id, no structured logs | A customer report "my result looked wrong yesterday" cannot be traced | Diagnosis id in a context variable, JSON logs (P2) | High |
 | G25 | `server.py` | A repeated POST runs the whole diagnosis again | A double click, a retry by the browser or a proxy costs twice | Job key and sharing (P6) | Medium |
 | G26 | `models.py`, `server.py` | `domain` and `company_name` are plain strings with no format or length limit. The lead `email` is a plain string. CORS lists four localhost addresses in code | Bad input reaches the engines. The real front end cannot call the API once deployed | Validation, origins from settings (P1) | Medium |
-| G27 | tests | 384 backend tests and 104 front end tests, all offline with mocks, which is good. There are no tests for database code, for two things running at once, or for a worker that dies in the middle | The new parts are exactly the risky ones | Tests with a real PostgreSQL in CI; tests for duplicate jobs, crash and retry, rate limits and daily caps (every PR in the plan) | Medium |
+| G27 | tests | The existing backend and front end tests are all offline with mocks, which is good. There are no tests for database code, for two things running at once, or for a worker that dies in the middle | The new parts are exactly the risky ones | Tests with a real PostgreSQL in CI; tests for duplicate jobs, crash and retry, rate limits and daily caps (every PR in the plan) | Medium |
 | G28 | `.github/workflows/ci.yml` | No PostgreSQL service, no migration check, no image build | The new code could pass CI and not start | Add the service container and a migration step (P3) | Medium |
 
 ### 14.6 Reproducibility in the new design
