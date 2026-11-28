@@ -43,6 +43,7 @@ from urllib.parse import urlparse
 
 import requests
 
+from shared import outbound_http
 from shared.config import settings
 from shared._fetch_utils import fetch_page_text
 from engines._judgment_cache import get_cached_judgment, make_judgment_cache_key, save_judgment
@@ -154,11 +155,11 @@ def _call_perplexity(query: str) -> dict:
         ],
         "temperature": 0,
     }
-    response = requests.post(
+    response = outbound_http.post(
         url,
+        provider="perplexity",
         headers=headers,
         json=payload,
-        timeout=settings.request_timeout_seconds,
     )
     response.raise_for_status()
     return response.json()
@@ -190,7 +191,7 @@ def _call_deepseek_for_fact_comparison(company_name: str, official_text: str, th
         ],
         "temperature": 0,
     }
-    response = requests.post(url, headers=headers, json=payload, timeout=settings.request_timeout_seconds)
+    response = outbound_http.post(url, provider="deepseek", headers=headers, json=payload)
     response.raise_for_status()
     return _parse_json_object(response.json()["choices"][0]["message"]["content"])
 
@@ -456,7 +457,7 @@ def check_fact_consistency(company_name: str, domain: str) -> DimensionScore:
         with ThreadPoolExecutor(max_workers=RUNS) as executor:
             runs = list(
                 executor.map(
-                    lambda index: _judge_run(index, company_name, domain, query, official_text),
+                    outbound_http.run_in_context(lambda index: _judge_run(index, company_name, domain, query, official_text)),
                     range(1, RUNS + 1),
                 )
             )

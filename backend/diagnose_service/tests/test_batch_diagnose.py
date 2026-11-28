@@ -78,7 +78,7 @@ def _patch_all_engines(citation_side_effect=None):
 
 def _fake_requests_get(robots_disallowed_domains: frozenset[str] = frozenset(), redirect_to: dict | None = None):
     """
-    A requests.get stand-in covering both call sites in batch_diagnose:
+    An outbound_http.get stand-in covering both call sites in batch_diagnose:
     the robots.txt fetch and the homepage fetch used for redirect
     detection. `redirect_to` maps an original domain to the full URL it
     should appear to land on.
@@ -159,7 +159,7 @@ class BatchDiagnoseTests(unittest.TestCase):
         engine_patches, mocks = _patch_all_engines()
         for p in engine_patches:
             p.start()
-        requests_get_patch = patch.object(batch_diagnose.requests, "get", side_effect=_fake_requests_get())
+        requests_get_patch = patch.object(batch_diagnose.outbound_http, "get", side_effect=_fake_requests_get())
         requests_get_patch.start()
         sleep_patch = patch.object(batch_diagnose.time, "sleep")
         sleep_patch.start()
@@ -189,7 +189,7 @@ class BatchDiagnoseTests(unittest.TestCase):
         engine_patches, _mocks = _patch_all_engines(citation_side_effect=citation_side_effect)
         for p in engine_patches:
             p.start()
-        requests_get_patch = patch.object(batch_diagnose.requests, "get", side_effect=_fake_requests_get())
+        requests_get_patch = patch.object(batch_diagnose.outbound_http, "get", side_effect=_fake_requests_get())
         requests_get_patch.start()
         sleep_patch = patch.object(batch_diagnose.time, "sleep")
         sleep_patch.start()
@@ -220,7 +220,7 @@ class BatchDiagnoseTests(unittest.TestCase):
         for p in engine_patches:
             p.start()
         requests_get_patch = patch.object(
-            batch_diagnose.requests, "get",
+            batch_diagnose.outbound_http, "get",
             side_effect=_fake_requests_get(robots_disallowed_domains=frozenset({"close.com"})),
         )
         requests_get_patch.start()
@@ -248,7 +248,7 @@ class BatchDiagnoseTests(unittest.TestCase):
         for p in engine_patches:
             p.start()
         requests_get_patch = patch.object(
-            batch_diagnose.requests, "get",
+            batch_diagnose.outbound_http, "get",
             side_effect=_fake_requests_get(redirect_to={"acme.com": "https://acquirer.com/"}),
         )
         requests_get_patch.start()

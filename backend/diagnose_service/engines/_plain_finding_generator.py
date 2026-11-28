@@ -31,6 +31,7 @@ import re
 
 import requests
 
+from shared import outbound_http
 from shared.config import settings
 from shared._report_style_guide import PLAIN_LANGUAGE_SYSTEM_PROMPT
 from shared._text_format import find_report_violations, sanitize_banned_formatting, strip_leaked_label
@@ -62,11 +63,11 @@ def _call_deepseek_for_plain_finding(facts_summary: str) -> dict:
         ],
         "temperature": 0.2,
     }
-    response = requests.post(
+    response = outbound_http.post(
         url,
+        provider="deepseek",
         headers=headers,
         json=payload,
-        timeout=settings.request_timeout_seconds,
     )
     response.raise_for_status()
     raw_response = response.json()

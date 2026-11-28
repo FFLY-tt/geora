@@ -42,6 +42,7 @@ import requests
 import trafilatura
 from bs4 import BeautifulSoup
 
+from shared import outbound_http
 from shared.config import settings
 
 # A trafilatura extraction shorter than this (after whitespace collapse)
@@ -133,7 +134,7 @@ def fetch_page_text(url: str, method: str = "main", separate_blocks: bool = Fals
     """
     full_url = url if url.startswith("http") else f"https://{url}"
     headers = {"User-Agent": settings.http_user_agent}
-    response = requests.get(full_url, headers=headers, timeout=settings.request_timeout_seconds)
+    response = outbound_http.get(full_url, headers=headers)
     response.raise_for_status()
 
     return extract_text_from_html(response.text, method=method, separate_blocks=separate_blocks)
@@ -149,7 +150,7 @@ def fetch_page_html(url: str) -> str:
     """
     full_url = url if url.startswith("http") else f"https://{url}"
     headers = {"User-Agent": settings.http_user_agent}
-    response = requests.get(full_url, headers=headers, timeout=settings.request_timeout_seconds)
+    response = outbound_http.get(full_url, headers=headers)
     response.raise_for_status()
 
     return response.text

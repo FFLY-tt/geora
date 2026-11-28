@@ -24,6 +24,7 @@ import requests
 
 from shared._fetch_utils import fetch_page_text
 from shared._text_format import PLAIN_LANGUAGE_FORMAT_RULES, find_banned_formatting, sanitize_banned_formatting
+from shared import outbound_http
 from shared.config import settings
 
 REQUIRED_QUESTION_COUNT = 5
@@ -148,7 +149,7 @@ def _call_deepseek_for_category_and_questions(homepage_text: str) -> dict:
         ],
         "temperature": 0,
     }
-    response = requests.post(url, headers=headers, json=payload, timeout=settings.request_timeout_seconds)
+    response = outbound_http.post(url, provider="deepseek", headers=headers, json=payload)
     response.raise_for_status()
     raw_response = response.json()
 
@@ -219,7 +220,7 @@ def _call_deepseek_for_capsule(question: str, page_text: str) -> dict:
         ],
         "temperature": 0.2,
     }
-    response = requests.post(url, headers=headers, json=payload, timeout=settings.request_timeout_seconds)
+    response = outbound_http.post(url, provider="deepseek", headers=headers, json=payload)
     response.raise_for_status()
     raw_response = response.json()
 

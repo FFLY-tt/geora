@@ -13,14 +13,15 @@ runs? Or is the input to an LLM call identical every time, but its
 output still differs (the model's own non-determinism)?
 
 How observability works without touching any engine file: this script
-wraps `requests.get` and `requests.post` (see _install_http_logging)
+wraps `outbound_http.get` and `outbound_http.post`, the shared client
+every engine sends its requests through (see _install_http_logging)
 with a thin, read-only logger that records the call's URL, a SHA256
 hash + length of a GET response body, and for a POST (every LLM/
-Perplexity call in this codebase goes through requests.post with a
+Perplexity call in this codebase goes through outbound_http.post with a
 JSON body) the temperature the call used (if any — Perplexity's calls
 set none), a SHA256 hash of the input, and the raw output text plus
 its hash. The wrapper always calls straight through to the real
-requests.get/requests.post and returns its exact, unmodified result —
+outbound_http.get/outbound_http.post and returns its exact, unmodified result —
 no engine's behavior changes, this is pure observation. No engine
 source file is edited by this script.
 
@@ -79,6 +80,7 @@ _SERVICE_DIR = _BACKEND_DIR / "diagnose_service"
 sys.path.insert(0, str(_BACKEND_DIR))
 sys.path.insert(0, str(_SERVICE_DIR))
 
+from shared import outbound_http  # noqa: E402
 import engines.citation_engine as citation_engine  # noqa: E402
 import engines.evidence_engine as evidence_engine  # noqa: E402
 import engines.recency_engine as recency_engine  # noqa: E402
@@ -133,8 +135,8 @@ OUTPUT_SNIPPET_CHARS = 300
 
 _call_log: list[dict] = []
 _call_log_lock = threading.Lock()
-_real_requests_get = requests.get
-_real_requests_post = requests.post
+_real_requests_get = outbound_http.get
+_real_requests_post = outbound_http.post
 
 
 def _sha256(text: str) -> str:
@@ -233,9 +235,9 @@ def _logging_post(url, *args, **kwargs):
 
 
 def _install_http_logging() -> None:
-    """Replace requests.get/requests.post with the logging wrappers above, for the life of this process."""
-    requests.get = _logging_get
-    requests.post = _logging_post
+    """Replace outbound_http.get/outbound_http.post with the logging wrappers above, for the life of this process."""
+    outbound_http.get = _logging_get
+    outbound_http.post = _logging_post
 
 
 # --------------------------------------------------------------------------
@@ -690,7 +692,7 @@ def build_report(company_name: str, domain: str, records: list[dict], judgment_c
     sections.append("## Notes")
     sections.append("")
     sections.append(
-        "- This script only calls the existing check_* engine functions and observes requests.get/requests.post "
+        "- This script only calls the existing check_* engine functions and observes outbound_http.get/outbound_http.post "
         "calls; it does not change any engine's scoring logic (see this script's module docstring)."
     )
     sections.append(
@@ -700,7 +702,7 @@ def build_report(company_name: str, domain: str, records: list[dict], judgment_c
     sections.append(
         "- A dimension's \"LLM/Perplexity call(s)\" tally includes BOTH that dimension's own scoring "
         "judgment call(s) AND the shared plain-language-finding writer call (engines._plain_finding_generator"
-        ".make_plain_finding), since both are requests.post calls to the same DeepSeek endpoint and can't be "
+        ".make_plain_finding), since both are outbound_http.post calls to the same DeepSeek endpoint and can't be "
         "told apart by URL alone. The writer call's input depends on which reasoning/wording the scoring step "
         "happened to produce that run, so it is expected to appear as its own one-off, never-repeated input — "
         "it does not add a second independent source of instability beyond the scoring call itself."

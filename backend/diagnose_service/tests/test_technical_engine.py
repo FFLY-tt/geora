@@ -146,7 +146,7 @@ class _FakeRobotsResponse:
 
 def _run_with(html: str, robots_txt: str, robots_status: int = 200):
     with patch.object(technical_engine, "fetch_page_html", return_value=html), \
-         patch.object(technical_engine.requests, "get", return_value=_FakeRobotsResponse(robots_txt, robots_status)), \
+         patch.object(technical_engine.outbound_http, "get", return_value=_FakeRobotsResponse(robots_txt, robots_status)), \
          patch.object(technical_engine, "make_plain_finding", return_value=_FAKE_PLAIN_FINDING):
         return technical_engine.check_technical_readability(DOMAIN)
 

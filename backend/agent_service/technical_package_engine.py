@@ -23,6 +23,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from shared._fetch_utils import fetch_page_text
+from shared import outbound_http
 from shared.config import settings
 
 # The AI crawlers this package checks robots.txt against.
@@ -47,7 +48,7 @@ def _fetch_soup(url: str) -> tuple[BeautifulSoup, str]:
     """
     full_url = url if url.startswith("http") else f"https://{url}"
     headers = {"User-Agent": settings.http_user_agent}
-    response = requests.get(full_url, headers=headers, timeout=settings.request_timeout_seconds)
+    response = outbound_http.get(full_url, headers=headers)
     response.raise_for_status()
     return BeautifulSoup(response.text, "html.parser"), response.url
 
@@ -259,7 +260,7 @@ def generate_robots_suggestions(domain: str) -> dict:
 
     try:
         headers = {"User-Agent": settings.http_user_agent}
-        response = requests.get(robots_url, headers=headers, timeout=settings.request_timeout_seconds)
+        response = outbound_http.get(robots_url, headers=headers)
     except requests.RequestException as exc:
         return {"status": "insufficient_data", "reason": f"Could not fetch {robots_url}: {exc}"}
 
