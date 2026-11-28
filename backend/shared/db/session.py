@@ -10,7 +10,6 @@ logged and never put in an error text: a failed connection is reported as
 """
 
 import logging
-import sys
 import threading
 from contextlib import contextmanager
 from typing import Iterator
@@ -20,7 +19,9 @@ from sqlalchemy import exc as sa_exc
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from shared.config import settings
+from sqlalchemy.engine import make_url
+
+from shared.config import running_in_test, settings
 from shared.db.errors import DatabaseUnavailable
 
 logger = logging.getLogger(__name__)
@@ -39,20 +40,27 @@ _engine: Engine | None = None
 _url_override: str | None = None
 
 
-def _running_under_unittest() -> bool:
-    return "unittest" in (sys.argv[0] if sys.argv else "")
-
-
 def database_url() -> str:
-    """The connection string to use. Raises DatabaseUnavailable when there is none, or when a test run has not chosen a test database."""
-    if _url_override:
-        return _url_override
-    if _running_under_unittest():
-        # A test must never touch the real database: it has to call set_database_url first.
-        raise DatabaseUnavailable("no test database was chosen")
-    if not settings.database_url:
-        raise DatabaseUnavailable("DATABASE_URL is not set")
-    return settings.database_url
+    """
+    The connection string to use. Raises DatabaseUnavailable when there is none. When GEORA_ENV=test,
+    only a database whose name ends with _test is accepted, and one must be chosen with set_database_url.
+    """
+    url = _url_override
+    if not url:
+        if running_in_test():
+            # A test must never touch the real database: it has to call set_database_url first.
+            raise DatabaseUnavailable("no test database was chosen")
+        url = settings.database_url_value()
+        if not url:
+            raise DatabaseUnavailable("DATABASE_URL is not set")
+    if running_in_test():
+        try:
+            name = make_url(url).database or ""
+        except Exception:
+            raise DatabaseUnavailable("the database connection string is not valid") from None
+        if not name.endswith("_test"):
+            raise DatabaseUnavailable("a test run may only use a database whose name ends with _test")
+    return url
 
 
 def set_database_url(url: str | None) -> None:

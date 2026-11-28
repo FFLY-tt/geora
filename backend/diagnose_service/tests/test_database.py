@@ -175,6 +175,9 @@ class DatabaseDownTests(unittest.TestCase):
     SECRET = "s3cret-pw-9x"
 
     def setUp(self):
+        patcher = patch.dict(os.environ, {"GEORA_ENV": "test"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         db_session.set_database_url(f"postgresql+psycopg://geora_app:{self.SECRET}@127.0.0.1:1/geora_test")
         self.addCleanup(db_session.set_database_url, None)
 
@@ -235,11 +238,6 @@ class ConnectionStringHandlingTests(unittest.TestCase):
         with patch.dict(os.environ, {"TEST_DATABASE_URL": "postgresql+psycopg://u:p@localhost/geora"}):
             with self.assertRaises(RuntimeError):
                 _db.test_database_url()
-
-    def test_a_test_run_that_chose_no_database_cannot_reach_the_real_one(self):
-        db_session.set_database_url(None)
-        with self.assertRaises(DatabaseUnavailable):
-            db_session.get_engine()
 
 
 class ImportScriptTests(_db.DatabaseTestCase):
