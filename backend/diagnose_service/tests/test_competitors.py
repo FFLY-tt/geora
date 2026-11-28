@@ -26,6 +26,7 @@ sys.path.insert(0, str(_THIS_DIR))
 import competitors  # noqa: E402
 import engines.citation_engine as citation_engine  # noqa: E402
 import result_cache  # noqa: E402
+from _db import DatabaseTestCase  # noqa: E402
 import server  # noqa: E402
 from models import DiagnosisRequest, DimensionScore  # noqa: E402
 from shared.config import Settings  # noqa: E402
@@ -225,24 +226,12 @@ class CompareCompetitorsTests(unittest.TestCase):
         self.assertTrue(snippet.endswith("…"))
 
 
-class ServerCompetitorFlowTests(unittest.TestCase):
+class ServerCompetitorFlowTests(DatabaseTestCase):
     """The /api/diagnose route: no competitors -> no block; a changed list recounts from the cache without a Perplexity call."""
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        data = Path(self._tmp.name)
-        self._patches = [
-            patch.object(result_cache, "_DATA_DIR", data),
-            patch.object(result_cache, "_CACHE_FILE", data / "result_cache.json"),
-        ]
-        for p in self._patches:
-            p.start()
+        super().setUp()
         self.perplexity_calls = []
-
-    def tearDown(self):
-        for p in self._patches:
-            p.stop()
-        self._tmp.cleanup()
 
     def _diagnose(self, competitor_text):
         def counting(query):

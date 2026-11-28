@@ -1,15 +1,20 @@
 """
 Frozen buyer question sets, one per PRODUCT CATEGORY, plus which
 category each company (domain) belongs to. Both live in the shared,
-committed state directory (see engines._state_store):
+committed state directory (see engines._state_store), except the
+company assignments, which live in the company_categories table
+(shared.db):
 
 - state/question_sets.json: {category_id: {category_name,
   category_description, current_version, versions: [...]}}. Each
   version records its 5 questions, version number, generation date,
   status ("frozen" or "needs_attention"), and the automatic check
   results with per-question reasons.
-- state/company_categories.json: {domain: {category_id, company_name,
-  assigned_on, classified_as, match_decision, homepage_text_sha256}}.
+- company_categories table: one row per normalized domain holding
+  {category_id, company_name, assigned_on, classified_as,
+  match_decision, homepage_text_sha256}. state/company_categories.json
+  is no longer read; it is only the source for
+  backend/scripts/import_local_state.py.
 
 Why per category and not per domain: two companies selling the same
 kind of product are measured against the exact same 5 buyer questions,
@@ -24,14 +29,11 @@ import re
 from pathlib import Path
 
 from engines import _state_store
+from shared.db.repositories import categories
 
 
 def _question_sets_file() -> Path:
     return _state_store.STATE_DIR / "question_sets.json"
-
-
-def _company_categories_file() -> Path:
-    return _state_store.STATE_DIR / "company_categories.json"
 
 
 def normalize_domain(domain: str) -> str:
@@ -52,8 +54,7 @@ def slugify_category_name(name: str) -> str:
 
 def get_company_assignment(domain: str) -> dict | None:
     """The stored category assignment for `domain`, or None if this company has never been classified."""
-    entry = _state_store.read_state(_company_categories_file()).get(normalize_domain(domain))
-    return entry if isinstance(entry, dict) else None
+    return categories.get_assignment(normalize_domain(domain))
 
 
 def list_categories() -> list[dict]:
@@ -99,22 +100,12 @@ def get_current_question_set(category_id: str) -> dict | None:
 
 def get_companies_in_category(category_id: str) -> list[dict]:
     """[{domain, company_name}] for every company assigned to `category_id`, sorted by domain."""
-    assignments = _state_store.read_state(_company_categories_file())
-    return [
-        {"domain": domain, "company_name": entry.get("company_name", "")}
-        for domain, entry in sorted(assignments.items())
-        if isinstance(entry, dict) and entry.get("category_id") == category_id
-    ]
+    return categories.list_assignments_in_category(category_id)
 
 
 def save_company_assignment(domain: str, assignment: dict) -> None:
     """Store `domain`'s category assignment. An existing assignment is never overwritten."""
-    key = normalize_domain(domain)
-
-    def _mutate(assignments: dict) -> None:
-        assignments.setdefault(key, assignment)
-
-    _state_store.update_state(_company_categories_file(), _mutate)
+    categories.add_assignment(normalize_domain(domain), assignment)
 
 
 def create_category(category_name: str, category_description: str, version_record: dict) -> str:

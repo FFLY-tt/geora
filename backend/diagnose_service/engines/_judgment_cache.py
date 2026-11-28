@@ -14,12 +14,11 @@ purely by chance. Caching the final, already-aggregated judgment
 result per input means a repeated diagnosis against unchanged content
 returns the exact same result every time, with no LLM call at all.
 
-Where it lives: state/judgments/<namespace>.json (one file per engine),
-committed to git — see engines._state_store for why this is shared
-state and not a per-machine cache. A judgment made on one machine is
-reused on every other machine after a git pull, so the same page text
-gets the same score everywhere. Entries are stored with sorted keys so
-a new judgment shows up as a clean git diff.
+Where it lives: the judgments table (shared.db), one row per
+(namespace, cache key) with a unique constraint. Every process and every
+restart sees the same judgments, so the same page text gets the same
+score everywhere. state/judgments/*.json are no longer read; they are
+only the source for backend/scripts/import_local_state.py.
 
 The input hashed into the key must always be the EXTRACTED, visible
 page text, never the raw HTML — raw HTML can carry per-fetch noise
@@ -37,22 +36,12 @@ is never silently served as if it came from the new prompt.
 """
 
 import hashlib
-import json
-import re
-from datetime import datetime, timezone
-from pathlib import Path
+import logging
 
-from engines import _state_store
+from shared.db import DatabaseUnavailable
+from shared.db.repositories import judgments
 
-
-def _judgments_dir() -> Path:
-    return _state_store.STATE_DIR / "judgments"
-
-
-def _judgment_file(namespace: str) -> Path:
-    """state/judgments/<namespace>.json; the namespace is sanitized to a safe file name."""
-    safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", namespace)
-    return _judgments_dir() / f"{safe_name}.json"
+logger = logging.getLogger(__name__)
 
 
 def make_judgment_cache_key(namespace: str, prompt_version: str, model_name: str, input_content: str) -> str:
@@ -74,50 +63,38 @@ def make_judgment_cache_key(namespace: str, prompt_version: str, model_name: str
 def get_cached_judgment(namespace: str, cache_key: str) -> dict | None:
     """
     Return the cached judgment result dict for `cache_key` in
-    `namespace`'s file, or None on a miss. A missing or unreadable file
-    is treated as a miss rather than raised — it should never block a
-    diagnosis from running.
+    `namespace`, or None on a miss. A database that cannot be reached is
+    treated as a miss rather than raised — a judgment cache should never
+    block a diagnosis from running (the diagnosis itself needs the
+    database for its result and answers 503 when it is down).
     """
     try:
-        cache = _state_store.read_state(_judgment_file(namespace))
-    except (ValueError, json.JSONDecodeError, OSError):
+        return judgments.get_judgment(namespace, cache_key)
+    except DatabaseUnavailable:
+        logger.warning("Judgment cache read skipped: database unavailable (namespace %s)", namespace)
         return None
-
-    entry = cache.get(cache_key)
-    if not isinstance(entry, dict) or "result" not in entry:
-        return None
-    return entry["result"]
 
 
 def save_judgment(namespace: str, cache_key: str, result: dict) -> None:
     """
     Store `result` (the final, already-aggregated judgment — e.g. the
     union of verified evidence items, or a question's majority
-    classification) under `cache_key` in `namespace`'s file, stamped
-    with the current time.
+    classification) under `cache_key` in `namespace`, stamped with the
+    current time.
 
     An existing entry is never overwritten: the first judgment stored
-    for an input is THE judgment for that input, on every machine.
+    for an input is THE judgment for that input. Two processes saving
+    the same key at once is safe (unique constraint, first one stays).
 
     Only ever call this with a real, successfully-aggregated result —
     never cache a failure or an "insufficient data" outcome, so a
     transient problem is retried on the next diagnosis instead of
     being served back forever.
 
-    If the file is corrupted (e.g. a bad git merge), nothing is written:
-    the diagnosis still completes, and the broken file is left for a
-    human to fix rather than being silently replaced.
+    If the database cannot be reached nothing is written and the
+    diagnosis still completes.
     """
-
-    def _mutate(cache: dict) -> None:
-        if cache_key in cache:
-            return
-        cache[cache_key] = {
-            "result": result,
-            "cached_at": datetime.now(timezone.utc).isoformat(),
-        }
-
     try:
-        _state_store.update_state(_judgment_file(namespace), _mutate)
-    except (ValueError, json.JSONDecodeError):
-        return
+        judgments.add_judgment(namespace, cache_key, result)
+    except DatabaseUnavailable:
+        logger.warning("Judgment cache write skipped: database unavailable (namespace %s)", namespace)

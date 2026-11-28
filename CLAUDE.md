@@ -104,6 +104,16 @@ it is true, with one sentence of why.
 - Backend: `cd backend/diagnose_service && uvicorn server:app --port 8000 --reload`.
   It must be started from this directory because the code imports `from engines...`.
 - Frontend: `cd frontend/diagnose && npm ci && npm run dev` (port 5173).
+- Database tables are created by Alembic. After the database exists and `DATABASE_URL` is in `backend/.env`:
+  `cd backend && venv/bin/alembic upgrade head`. Roll back everything with `alembic downgrade base`.
+  After a model change in `backend/shared/db/models.py`, write a new migration with
+  `alembic revision --autogenerate -m "short message"`, read it, and run `alembic check`.
+- Test database (once per Mac): `/opt/homebrew/opt/postgresql@16/bin/psql -d postgres -c "CREATE DATABASE geora_test OWNER geora_app;"`
+  run as your Mac user (the Homebrew superuser). The tests build the same tables in it by themselves.
+  They find it from `DATABASE_URL` with the database name changed to `geora_test`, or from `TEST_DATABASE_URL`.
+  A test database name must end with `_test`, and tests never touch the real database.
+- Import the old local files (`state/` and `data/`) into the database, safe to run again, never deletes the files:
+  `cd backend/diagnose_service && ../venv/bin/python ../scripts/import_local_state.py`. It prints counts only.
 - Tests, same as CI: `cd backend/agent_service && python -m unittest discover tests`,
   `cd backend/diagnose_service && python -m unittest discover tests`,
   `cd frontend/diagnose && npm test`.

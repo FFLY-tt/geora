@@ -24,6 +24,7 @@ sys.path.insert(0, str(_BACKEND_DIR))
 sys.path.insert(0, str(_SERVICE_DIR))
 
 import engines._state_store as state_store  # noqa: E402
+from _db import DatabaseTestCase  # noqa: E402
 import engines.citation_engine as citation_engine  # noqa: E402
 import engines.fact_engine as fact_engine  # noqa: E402
 from engines._stats import wilson_interval  # noqa: E402
@@ -144,8 +145,9 @@ class VoteTests(unittest.TestCase):
         self.assertEqual(fact_engine.vote(["unknown", "unknown", "conflict"]), "unknown")
 
 
-class FactEngineTests(unittest.TestCase):
+class FactEngineTests(DatabaseTestCase):
     def setUp(self):
+        super().setUp()
         self._tmp = tempfile.TemporaryDirectory()
         self._state = patch.object(state_store, "STATE_DIR", Path(self._tmp.name))
         self._state.start()

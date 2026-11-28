@@ -33,6 +33,7 @@ sys.path.insert(0, str(_SERVICE_DIR))
 import engines.relevance_engine as relevance_engine  # noqa: E402
 import engines._judgment_cache as judgment_cache  # noqa: E402
 import engines._state_store as state_store  # noqa: E402
+from _db import DatabaseTestCase  # noqa: E402
 from models import DimensionScore  # noqa: E402
 from shared.config import Settings  # noqa: E402
 
@@ -284,7 +285,7 @@ class SelectAdditionalPagesDedupTests(unittest.TestCase):
         self.assertEqual(pages, ["https://example.com/pricing"])
 
 
-class JudgmentCacheIntegrationTests(unittest.TestCase):
+class JudgmentCacheIntegrationTests(DatabaseTestCase):
     """
     Exercises the REAL engines._judgment_cache module (redirected to a
     temp file), not a mock of it, to prove relevance_engine's wiring
@@ -293,6 +294,7 @@ class JudgmentCacheIntegrationTests(unittest.TestCase):
     """
 
     def setUp(self):
+        super().setUp()
         self._tmp_dir = tempfile.TemporaryDirectory()
         tmp_path = Path(self._tmp_dir.name)
         self._cache_patches = [

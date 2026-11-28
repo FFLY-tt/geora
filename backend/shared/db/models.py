@@ -1,0 +1,152 @@
+"""
+Table definitions. The migrations in backend/migrations are the source of truth for the live schema;
+a test checks that they and these models describe the same tables.
+
+Rules: every time is timestamptz in UTC. Structured results are JSONB. A cache that can expire has
+an expires_at column, and readers compare it with the clock. Nothing deletes old rows on a timer.
+"""
+
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Computed,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    Numeric,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+class Workspace(Base):
+    """One customer account area."""
+
+    __tablename__ = "workspaces"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    domain: Mapped[str | None] = mapped_column(Text, unique=True)
+    monthly_cost_cap_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    settings: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("monthly_cost_cap_usd IS NULL OR monthly_cost_cap_usd >= 0", name="cap_not_negative"),
+    )
+
+
+class DiagnosisResult(Base):
+    """A finished diagnosis for one domain. Rows are only added. The newest row of a domain is the current one."""
+
+    __tablename__ = "diagnosis_results"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    # One diagnosis run. A retry of the same run cannot add a second row.
+    diagnosis_id: Mapped[str] = mapped_column(Text, unique=True)
+    domain: Mapped[str] = mapped_column(Text)
+    result: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_diagnosis_results_domain_created_at", "domain", text("created_at DESC"), text("id DESC")),
+        CheckConstraint("expires_at > created_at", name="expires_after_created"),
+    )
+
+
+class Lead(Base):
+    """An email left to unlock the details. One row per email and domain."""
+
+    __tablename__ = "leads"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    email: Mapped[str] = mapped_column(Text)
+    email_key: Mapped[str] = mapped_column(Text, Computed("lower(email)", persisted=True))
+    company_name: Mapped[str] = mapped_column(Text)
+    domain: Mapped[str] = mapped_column(Text)
+    dimensions: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("email_key", "domain", name="uq_leads_email_key_domain"),
+        CheckConstraint("char_length(email) BETWEEN 3 AND 320 AND position('@' in email) > 1", name="email_shape"),
+    )
+
+
+class ApiCallLog(Base):
+    """One row per call to an outside service. The table exists now. T1.1 starts writing to it."""
+
+    __tablename__ = "api_call_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    diagnosis_id: Mapped[str | None] = mapped_column(Text)
+    workspace_id: Mapped[int | None] = mapped_column(ForeignKey("workspaces.id", ondelete="SET NULL"))
+    provider: Mapped[str] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    purpose: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    tokens_in: Mapped[int | None] = mapped_column(Integer)
+    tokens_out: Mapped[int | None] = mapped_column(Integer)
+    response_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_api_call_log_diagnosis_id", "diagnosis_id"),
+        Index("ix_api_call_log_created_at", "created_at"),
+        Index("ix_api_call_log_workspace_id_created_at", "workspace_id", "created_at"),
+        CheckConstraint("cost_usd >= 0", name="cost_not_negative"),
+    )
+
+
+class Judgment(Base):
+    """A cached model judgment. The first one stored for an input stays. expires_at is empty when it never expires."""
+
+    __tablename__ = "judgments"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    namespace: Mapped[str] = mapped_column(Text)
+    cache_key: Mapped[str] = mapped_column(Text)
+    result: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (UniqueConstraint("namespace", "cache_key", name="uq_judgments_namespace_cache_key"),)
+
+
+class CompanyCategory(Base):
+    """Which category a company belongs to. Written once per company and never changed."""
+
+    __tablename__ = "company_categories"
+
+    domain: Mapped[str] = mapped_column(Text, primary_key=True)
+    category_id: Mapped[str] = mapped_column(Text)
+    company_name: Mapped[str] = mapped_column(Text, server_default="")
+    assignment: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_company_categories_category_id", "category_id"),)
