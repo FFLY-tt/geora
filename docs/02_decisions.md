@@ -188,3 +188,151 @@ result cannot be checked later. Store raw data as files: state on a server disk.
 
 **Think again when.** Raw data size becomes a cost [ASSUMPTION]. Then move bodies to object storage and
 keep the pointer.
+
+# Decisions added on 2026-11-28 (digital employee direction)
+
+The positioning changed (`product_positioning.md`, requirements R21 to R28). These entries follow the same
+format. Where one replaces an earlier decision, it says so; the earlier entry stays as it is.
+
+## D12. The product is a digital employee, not a diagnosis tool
+
+**Decision.** geora does the SEO and GEO work for B2B SaaS companies in three lines: content, technical
+fixes, and links and digital PR. The free diagnosis finds the work and measures the effect. It is the
+way in, not the product.
+
+**Reason.**
+- Automatic article writing is cheap and crowded, and a diagnosis alone is a list nobody acts on. The
+  work itself is what a customer pays for.
+- Links and PR are almost untouched by software, and our data (which pages AI cites) is exactly what
+  that work starts from.
+
+**Considered and not chosen.**
+- A diagnosis and monitoring product: easy to copy, and the customer still has to do the work.
+- A content writer only: the most crowded part of the market.
+
+**Think again when.** Customers use the diagnosis but do not approve tasks, which would say the work is
+not what they want to buy.
+
+## D13. One VPS with Docker Compose, self hosted PostgreSQL and tested backups (replaces D8)
+
+**Decision.** Run `api`, `worker`, `postgres` and `caddy` with Docker Compose on one small VPS (for
+example Hetzner). Caddy provides HTTPS. A daily `pg_dump` goes to Cloudflare R2 or Backblaze B2. Once a
+month the backup is restored on a clean machine. A managed PostgreSQL is the upgrade path and needs only a
+new `DATABASE_URL`.
+
+**Reason.**
+- Cost: the founder works alone with no customers yet, and the fixed cost should be small [ASSUMPTION: a
+  small VPS is about 5 to 10 euro a month, against a managed database plus a container platform that
+  costs several times more].
+- With a daily dump and a monthly restore drill, the data loss risk is limited to one day and is tested,
+  not hoped for.
+- Nothing in the code depends on the database being on the same machine, so the move later is a settings
+  change.
+
+**Considered and not chosen.**
+- Managed PostgreSQL from day one (D8): safer operations, higher fixed cost before the first customer.
+- A container platform: convenient, and costs more than a VPS at this size.
+
+**Risks accepted.** The founder is the administrator. One machine is one point of failure. Operating
+system updates are the founder's job.
+
+**Think again when.** The first paying customers arrive, a data location rule requires it, or a lost day of
+data would hurt a customer. Then move to a managed PostgreSQL first.
+
+## D14. No customer own API keys yet, but the providers interface keeps the place
+
+**Decision.** geora pays for model calls by default, with a monthly cap per workspace. Customer own keys
+are not offered now. Every model call goes through the `providers` module, which has a place for an
+encrypted key per workspace and shows only the last four characters in logs.
+
+**Reason.**
+- Own keys add support work (invalid keys, limits, billing questions) before we know that customers ask
+  for them.
+- Building the single entry point now costs little and also gives us cost counting and caps, which we need
+  anyway (R25).
+- Offering own keys later is then settings work, not a rewrite.
+
+**Considered and not chosen.** Own keys now (more surface and risk, no demand yet). Calling providers
+directly from each module (the cost and the cap would be counted in many places, and own keys would
+be a rewrite).
+
+**Think again when.** A customer will not buy without using their own key, or the model bill per
+customer is higher than the price allows.
+
+## D15. Claude for text the customer sees, DeepSeek for internal judgments
+
+**Decision.** Pages and other text that a customer reads or that is published use Anthropic Claude, sent
+through the Batch API because drafting is not urgent. Internal judgments (relevance, classification,
+checks) use DeepSeek. The free diagnosis keeps Perplexity for the AI answers it must measure.
+
+**Reason.**
+- Quality of customer visible writing is the product, and it is worth the higher price per token.
+- The Batch API is cheaper for work that can wait (the saving is about half [ASSUMPTION], check the
+  price list when building).
+- Internal judgments are many and small, where the lower DeepSeek price matters and the customer never
+  sees the text.
+
+**Considered and not chosen.** One model for everything (either too expensive for judgments or too weak
+for writing). Claude for judgments (price). DeepSeek for drafts (quality risk on the customer facing part).
+
+**Think again when.** Real cost records (`api_call_log`) show the split is wrong, or a model gets
+noticeably better or cheaper.
+
+## D16. Merge `diagnose_service` and `agent_service` into one api and one worker
+
+**Decision.** One code base with an `api` process and a `worker` process, built from the same image.
+
+**Reason.** Two services share the same database, providers and rules and would duplicate settings, clients
+and deploys. One owner can run two processes, not two products. It also matches the queue design in
+`01_architecture.md`.
+
+**Considered and not chosen.** Keep two services (more to deploy and keep in step). Many small services
+(far more than one person can run).
+
+**Think again when.** A part needs to scale or fail on its own, or a second team works on it.
+
+## D17. The dashboard front end is paused
+
+**Decision.** `frontend/dashboard` is not developed for now. It stays in the repository and in CI until the
+approval page makes its future clear.
+
+**Reason.** The first customers need the diagnosis page and an approval page. A second front end is cost
+without a user.
+
+**Think again when.** The approval page and the weekly proof need a place to live that the diagnosis page
+should not hold.
+
+## D18. Fact consistency leaves the free diagnosis
+
+**Decision.** The fact consistency check (five fixed fields, three runs and a vote) is not run in the free
+diagnosis. It is used where it matters: as the check on drafts against the workspace's fact library.
+
+**Reason.** It is the most expensive part of the free path in calls, and a visitor gets little from it
+before they are a customer. As a check on what we write for a customer it protects the customer (R1).
+
+**Considered and not chosen.** Keep it in the free diagnosis (cost on every visitor). Drop the check
+completely (the part that guards against wrong claims in our own writing).
+
+**Think again when.** The free diagnosis needs it to explain a result, or the cost records show it is cheap.
+
+## D19. Retire the Decide engine and replace it with a task planning module
+
+**Decision.** The old Decide engine in `agent_service` is retired. A new `planning` module turns a diagnosis
+gap into proposed tasks for the runtime.
+
+**Reason.** Decide ranks fixes as advice. The employee needs tasks with a type, an input, an approval and a
+measurement, which is a different shape. Bending the old engine to this would be the patching that R17
+rules out.
+
+**Considered and not chosen.** Extend Decide (wrong shape, tied to the old service).
+
+**Think again when.** Planning needs a ranking idea from the old engine. Take the idea, not the code.
+
+## Open decisions
+
+These are not decided. They have a default so that work can start.
+
+1. **The first CMS.** WordPress or Webflow. It follows the first pilot customer. Default: WordPress.
+2. **When PR emails are sent automatically.** In the first month the email connector only creates drafts.
+   The time to start automatic sending needs Gmail authorization, CASL checks and the founder's view of
+   the customer's trust. Default: no automatic sending until a task type has a record of approved drafts.

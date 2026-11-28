@@ -43,3 +43,6 @@ backend/agent_service/data/
 # backend/scripts/batch_diagnose.py's own output (full results + summary
 # CSV for whatever companies it was last run against)
 backend/scripts/output/
+
+# Local handoff between the planner and Claude Code (never committed)
+.handoff/

@@ -37,8 +37,8 @@
   sales material), read docs/product_positioning.md.
 - The owner's requirements are in docs/00_requirements.md. The target architecture is in
   docs/01_architecture.md and the reasons for each technical choice are in docs/02_decisions.md. Current
-  progress and the next pull requests are in docs/03_progress.md. After a pull request is merged, update
-  docs/03_progress.md.
+  progress and the next pull requests are in docs/05_dev_plan.md. After a pull request is merged, update
+  docs/05_dev_plan.md.
 
 ## Customer-facing UI
 - frontend/diagnose and frontend/dashboard are customer-facing.
@@ -94,3 +94,30 @@ it is true, with one sentence of why.
 - Keep these in English: code, code comments, commit messages, branch names, file contents,
   and anything written into the repository.
 - Keep technical terms, file names, function names and command output as they are, without translating them.
+
+## Mac setup
+- Python 3.12 and PostgreSQL 16 come from Homebrew (`brew install python@3.12 postgresql@16`).
+  `postgresql@16` is keg-only: call `/opt/homebrew/opt/postgresql@16/bin/psql` or add that
+  directory to PATH. Start the database with `brew services start postgresql@16` (port 5432).
+- Backend venv is per machine, never copied: `python3.12 -m venv backend/venv`, then
+  `pip install -r backend/diagnose_service/requirements.txt -r backend/agent_service/requirements.txt`.
+- Backend: `cd backend/diagnose_service && uvicorn server:app --port 8000 --reload`.
+  It must be started from this directory because the code imports `from engines...`.
+- Frontend: `cd frontend/diagnose && npm ci && npm run dev` (port 5173).
+- Tests, same as CI: `cd backend/agent_service && python -m unittest discover tests`,
+  `cd backend/diagnose_service && python -m unittest discover tests`,
+  `cd frontend/diagnose && npm test`.
+- Never read, print, cat or grep the contents of `backend/.env`. To check it, list variable
+  names only (`cut -d= -f1 backend/.env`) or count one name (`grep -c '^DATABASE_URL=' backend/.env`).
+  Never put a key or password on a command line, in a log, or in a file that is committed.
+
+## Handoff
+- When the owner says "继续" or "continue", read `.handoff/CURRENT`, then read
+  `.handoff/prompts/<number>.md` and do what it says. If `.handoff/reports/<number>.md` already
+  exists, tell the owner there is no new task.
+- When the task is done, write the report to `.handoff/reports/<number>.md`, then reply with one line
+  only: "已完成 <number>，请让规划助手看报告".
+- The report does not contain "what you should understand this time" or interview questions. The
+  planner writes those.
+- Never write a key, a password or any `.env` content into `.handoff`. The folder is local only and is
+  listed in `.gitignore`.
