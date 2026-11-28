@@ -16,8 +16,9 @@ from pathlib import Path
 # is its sibling under backend/).
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from competitors import CompetitorInputError, compare_competitors, parse_competitors, signature
 from engines.citation_engine import check_citation_visibility
@@ -31,6 +32,7 @@ from models import DiagnosisRequest, DiagnosisResponse, LeadCaptureRequest
 from provenance import build_provenance
 from shared import outbound_http
 from shared.config import settings
+from shared.db import DatabaseUnavailable
 from shared.input_checks import register_validation_handler
 from site_readiness import build_site_readiness
 from source_bars import build_source_bars
@@ -62,6 +64,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+
+@app.exception_handler(DatabaseUnavailable)
+async def _database_unavailable(request: Request, error: DatabaseUnavailable) -> JSONResponse:
+    """The database cannot be reached: a plain 503 with one sentence, never a crash and never the connection details."""
+    logger.error("Request %s %s answered 503: %s", request.method, request.url.path, error.reason)
+    return JSONResponse(status_code=503, content={"detail": DatabaseUnavailable.PUBLIC_MESSAGE}, headers={"Retry-After": "60"})
+
+
 # Bad input answers 422 with one plain sentence the front end can show.
 register_validation_handler(app)
 
@@ -90,7 +101,7 @@ async def diagnose(request: DiagnosisRequest) -> DiagnosisResponse:
     except CompetitorInputError as error:
         raise HTTPException(status_code=422, detail=str(error))
 
-    cached = get_cached_result(request.domain)
+    cached = await asyncio.to_thread(get_cached_result, request.domain)
     if cached:
         if "source_bars" not in cached or "site_readiness" not in cached:
             # Results saved before these blocks existed: they are made from what was stored.
@@ -155,7 +166,8 @@ async def diagnose(request: DiagnosisRequest) -> DiagnosisResponse:
         "competitor_comparison": await asyncio.to_thread(_comparison, request, competitors, {"dimensions": dimensions}),
         "provenance": build_provenance(dimensions),
     }
-    cached_entry = await asyncio.to_thread(save_result, request.domain, result)
+    cached_entry = await asyncio.to_thread(save_result, request.domain, result, run_id)
+    logger.info("Diagnosis %s saved for %s", run_id, request.domain)
     return DiagnosisResponse(
         **cached_entry,
         previous_scores=previous_scores,

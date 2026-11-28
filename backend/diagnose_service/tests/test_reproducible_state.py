@@ -38,6 +38,9 @@ import engines.relevance_engine as relevance_engine  # noqa: E402
 import engines.technical_engine as technical_engine  # noqa: E402
 import provenance  # noqa: E402
 import result_cache  # noqa: E402
+from _db import DatabaseTestCase  # noqa: E402
+from shared.db import session as db_session  # noqa: E402
+from sqlalchemy import text  # noqa: E402
 from shared.config import Settings  # noqa: E402
 from _question_fixtures import QUESTIONS_15, distinct_questions  # noqa: E402
 
@@ -49,15 +52,14 @@ CATEGORY = {"name": "Client side web security", "description": "Tools that monit
 ALL_PASS = [{"passes": True, "reason": "A real buyer would ask this."}] * 15
 
 
-class _StateDirTestCase(unittest.TestCase):
+class _StateDirTestCase(DatabaseTestCase):
     def setUp(self):
+        super().setUp()
         self._tmp_dir = tempfile.TemporaryDirectory()
         self.state_dir = Path(self._tmp_dir.name) / "state"
         self.data_dir = Path(self._tmp_dir.name) / "data"
         self._stack = ExitStack()
         self._stack.enter_context(patch.object(state_store, "STATE_DIR", self.state_dir))
-        self._stack.enter_context(patch.object(result_cache, "_DATA_DIR", self.data_dir))
-        self._stack.enter_context(patch.object(result_cache, "_CACHE_FILE", self.data_dir / "result_cache.json"))
 
     def tearDown(self):
         self._stack.close()
@@ -369,10 +371,11 @@ class DeletingLocalCachesTests(_StateDirTestCase):
         first = _run_five_reasons(first_judges)
         self.assertGreater(first_judges.calls, 0)
         self.assertTrue(all(score != -1 for score in first["scores"].values()), first["scores"])
-        self.assertTrue((self.data_dir / "result_cache.json").exists())
+        self.assertIsNotNone(result_cache.get_cached_result(DOMAIN))
 
-        # "Another machine": every local cache is gone, only state/ remains.
-        shutil.rmtree(self.data_dir)
+        # "Another machine": the stored results are gone, only the judgments and the question sets remain.
+        with db_session.get_engine().begin() as connection:
+            connection.execute(text("DELETE FROM diagnosis_results"))
 
         # Different seed: any judgment that is NOT served from state/ would change a score.
         second_judges = _Judges(seed=2)
