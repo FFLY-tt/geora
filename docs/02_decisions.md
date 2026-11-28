@@ -115,7 +115,7 @@ company in that category is checked against the same stored answers.
 
 **Think again when.** A category has many companies with one company asking for a fresh run. Or if the
 questions start to contain company specific words (they must not, see the product name rule).
-Also if the owner prefers a rolling 24 hours instead of a UTC day (open question 3).
+Also if the owner prefers a rolling 24 hours instead of a UTC day (question 3 in section 15, "Open questions for the owner", of `01_architecture.md`).
 
 ## D7. Cloudflare Turnstile against abuse
 
