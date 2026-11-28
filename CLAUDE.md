@@ -37,8 +37,8 @@
   sales material), read docs/product_positioning.md.
 - The owner's requirements are in docs/00_requirements.md. The target architecture is in
   docs/01_architecture.md and the reasons for each technical choice are in docs/02_decisions.md. Current
-  progress and the next pull requests are in docs/03_progress.md. After a pull request is merged, update
-  docs/03_progress.md.
+  progress and the next pull requests are in docs/05_dev_plan.md. After a pull request is merged, update
+  docs/05_dev_plan.md.
 
 ## Customer-facing UI
 - frontend/diagnose and frontend/dashboard are customer-facing.
@@ -110,3 +110,14 @@ it is true, with one sentence of why.
 - Never read, print, cat or grep the contents of `backend/.env`. To check it, list variable
   names only (`cut -d= -f1 backend/.env`) or count one name (`grep -c '^DATABASE_URL=' backend/.env`).
   Never put a key or password on a command line, in a log, or in a file that is committed.
+
+## Handoff
+- When the owner says "继续" or "continue", read `.handoff/CURRENT`, then read
+  `.handoff/prompts/<number>.md` and do what it says. If `.handoff/reports/<number>.md` already
+  exists, tell the owner there is no new task.
+- When the task is done, write the report to `.handoff/reports/<number>.md`, then reply with one line
+  only: "已完成 <number>，请让规划助手看报告".
+- The report does not contain "what you should understand this time" or interview questions. The
+  planner writes those.
+- Never write a key, a password or any `.env` content into `.handoff`. The folder is local only and is
+  listed in `.gitignore`.
