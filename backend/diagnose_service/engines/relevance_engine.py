@@ -203,7 +203,7 @@ def _call_deepseek_for_relevance_judgment(question: str, pages_text: str) -> dic
     """
     url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
     headers = {
-        "Authorization": f"Bearer {settings.deepseek_api_key}",
+        "Authorization": f"Bearer {settings.deepseek_key()}",
         "Content-Type": "application/json",
         "User-Agent": settings.http_user_agent,
     }
