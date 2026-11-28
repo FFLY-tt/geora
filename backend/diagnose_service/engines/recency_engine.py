@@ -22,6 +22,7 @@ from email.utils import parsedate_to_datetime
 import requests
 from bs4 import BeautifulSoup
 
+from shared import outbound_http
 from shared.config import settings
 from shared._fetch_utils import extract_text_from_html
 from engines._plain_finding_generator import make_plain_finding
@@ -43,7 +44,7 @@ def _fetch_homepage(domain: str) -> requests.Response:
     """
     url = domain if domain.startswith("http") else f"https://{domain}"
     headers = {"User-Agent": settings.http_user_agent}
-    response = requests.get(url, headers=headers, timeout=settings.request_timeout_seconds)
+    response = outbound_http.get(url, headers=headers)
     response.raise_for_status()
     return response
 

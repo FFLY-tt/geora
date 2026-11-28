@@ -71,6 +71,7 @@ _SERVICE_DIR = _BACKEND_DIR / "diagnose_service"
 sys.path.insert(0, str(_BACKEND_DIR))
 sys.path.insert(0, str(_SERVICE_DIR))
 
+from shared import outbound_http  # noqa: E402
 from shared.config import settings  # noqa: E402
 import engines.citation_engine as citation_engine  # noqa: E402
 import engines.evidence_engine as evidence_engine  # noqa: E402
@@ -138,8 +139,8 @@ def _robots_allows_homepage(domain: str, user_agent: str) -> bool:
     robots_url = full_url.rstrip("/") + "/robots.txt"
 
     try:
-        response = requests.get(
-            robots_url, headers={"User-Agent": user_agent}, timeout=settings.request_timeout_seconds
+        response = outbound_http.get(
+            robots_url, headers={"User-Agent": user_agent}
         )
         if response.status_code == 404:
             robots_content = ""
@@ -175,8 +176,8 @@ def _detect_redirect(domain: str, user_agent: str) -> str | None:
     """
     full_url = domain if domain.startswith("http") else f"https://{domain}"
     try:
-        response = requests.get(
-            full_url, headers={"User-Agent": user_agent}, timeout=settings.request_timeout_seconds
+        response = outbound_http.get(
+            full_url, headers={"User-Agent": user_agent}
         )
     except requests.RequestException:
         return None

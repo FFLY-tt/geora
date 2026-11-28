@@ -40,6 +40,9 @@ from models import (
     TechnicalPackageRequest,
     TechnicalPackageResponse,
 )
+from shared import outbound_http
+from shared.config import settings
+from shared.input_checks import register_validation_handler
 from technical_package_engine import generate_technical_package
 
 TECHNICAL_PACKAGE_CACHE = "technical_package"
@@ -48,17 +51,21 @@ ANSWER_CAPSULE_CACHE = "answer_capsules"
 app = FastAPI(title="Geora Agent API")
 
 # Allow local frontend dev servers to call this API during development.
+# In a real deployment set ALLOWED_ORIGINS (see shared/config.py); these are the local defaults.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
+    allow_origins=settings.cors_origins((
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:5174",
         "http://127.0.0.1:5174",
-    ],
+    )),
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Bad input answers 422 with one plain sentence.
+register_validation_handler(app)
 
 
 @app.get("/api/health")
@@ -75,6 +82,7 @@ async def technical_package(request: TechnicalPackageRequest) -> TechnicalPackag
     has no AI-API failure mode. Cached per domain for 24 hours,
     independent of /api/answer-capsules's cache.
     """
+    outbound_http.set_run_id()
     cached = await asyncio.to_thread(get_cached, TECHNICAL_PACKAGE_CACHE, request.domain)
     if cached:
         return TechnicalPackageResponse(**cached)
@@ -96,6 +104,7 @@ async def answer_capsules(request: AnswerCapsuleRequest) -> AnswerCapsuleRespons
     answer_capsule_engine.generate_answer_capsules. Cached per domain
     for 24 hours, independent of /api/technical-package's cache.
     """
+    outbound_http.set_run_id()
     cached = await asyncio.to_thread(get_cached, ANSWER_CAPSULE_CACHE, request.domain)
     if cached:
         return AnswerCapsuleResponse(**cached)

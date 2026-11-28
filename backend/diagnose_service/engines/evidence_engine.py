@@ -76,6 +76,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
+from shared import outbound_http
 from shared.config import settings
 from shared._fetch_utils import extract_text_from_html
 from engines._provenance import page_fingerprint
@@ -888,7 +889,7 @@ def _score_from_items(items: list[dict]) -> tuple[int, dict, dict]:
 def _fetch_html(url: str) -> tuple[str, str]:
     """(final URL, html) for `url`. Raises requests.RequestException on failure."""
     full_url = url if url.startswith("http") else f"https://{url}"
-    response = requests.get(full_url, headers={"User-Agent": settings.http_user_agent}, timeout=settings.request_timeout_seconds)
+    response = outbound_http.get(full_url, headers={"User-Agent": settings.http_user_agent})
     response.raise_for_status()
     return response.url, response.text
 

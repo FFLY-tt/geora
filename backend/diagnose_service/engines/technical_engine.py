@@ -41,6 +41,7 @@ import requests
 from bs4 import BeautifulSoup
 from urllib.robotparser import RobotFileParser
 
+from shared import outbound_http
 from shared.config import settings
 from shared._fetch_utils import extract_text_from_html, fetch_page_html
 from engines._plain_finding_generator import make_plain_finding
@@ -107,7 +108,7 @@ def _check_crawler_access(domain: str) -> dict:
 
     try:
         headers = {"User-Agent": settings.http_user_agent}
-        response = requests.get(robots_url, headers=headers, timeout=settings.request_timeout_seconds)
+        response = outbound_http.get(robots_url, headers=headers)
         if response.status_code == 404:
             existing_content = ""
         else:

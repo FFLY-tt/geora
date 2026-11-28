@@ -7,7 +7,7 @@ calling `os.getenv` / `os.environ` directly.
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -18,6 +18,53 @@ from dotenv import load_dotenv
 # different working directory. No-op in production, where the
 # variables are already injected by the platform.
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+
+@dataclass(frozen=True)
+class OutboundSettings:
+    """
+    Limits for every request that leaves our servers (shared/outbound_http.py).
+
+    These are starting points chosen by us, not measured values. Each can be
+    changed with the environment variable named OUTBOUND_<FIELD_NAME_UPPER>
+    without a code change, for example OUTBOUND_MAX_RETRIES=3.
+    """
+
+    # Time to open the connection, time to wait for the next piece of the
+    # answer, and the most time one attempt may take in total (redirects and
+    # reading the body included).
+    connect_timeout_seconds: float = 10.0
+    read_timeout_seconds: float = 20.0
+    total_timeout_seconds: float = 60.0
+
+    # Retries after the first try, only for timeouts, connection errors, 429 and 5xx.
+    max_retries: int = 2
+    backoff_base_seconds: float = 0.5
+    backoff_max_seconds: float = 8.0
+    # A Retry-After longer than this is not waited for: the answer is returned as it is.
+    retry_after_cap_seconds: float = 30.0
+
+    max_redirects: int = 10
+    # A body longer than this is cut off after this many (decoded) bytes.
+    max_response_bytes: int = 5 * 1024 * 1024
+
+    # How many requests may be in flight at once, per provider and per web host.
+    perplexity_concurrency: int = 5
+    deepseek_concurrency: int = 5
+    web_concurrency: int = 12
+    other_concurrency: int = 5
+    # Applies to the provider "web" only: at most this many at once to one third party host.
+    per_host_concurrency: int = 2
+    # How long a request may wait for a free slot before it gives up.
+    queue_wait_seconds: float = 300.0
+
+    def concurrency_for(self, provider: str) -> int:
+        """The most requests in flight at once for `provider`."""
+        return {
+            "perplexity": self.perplexity_concurrency,
+            "deepseek": self.deepseek_concurrency,
+            "web": self.web_concurrency,
+        }.get(provider, self.other_concurrency)
 
 
 @dataclass(frozen=True)
@@ -39,6 +86,16 @@ class Settings:
     # --- HTTP client tuning -------------------------------------------------
     request_timeout_seconds: int = 20
     http_user_agent: str = "Geora-Diagnostic-Bot/1.0 (+https://github.com/FFLY-tt/geora)"
+    outbound: OutboundSettings = OutboundSettings()
+
+    # Front end origins allowed to call the API (CORS). None means the
+    # service uses its own local development defaults. Set ALLOWED_ORIGINS
+    # to a comma separated list of full origins in any real deployment.
+    allowed_origins: tuple[str, ...] | None = None
+
+    def cors_origins(self, defaults: tuple[str, ...]) -> list[str]:
+        """The front end origins allowed to call the API: ALLOWED_ORIGINS when it is set, else the service's local development `defaults`."""
+        return list(self.allowed_origins if self.allowed_origins is not None else defaults)
 
     def has_perplexity_key(self) -> bool:
         """Return True if a Perplexity API key is configured."""
@@ -49,12 +106,44 @@ class Settings:
         return bool(self.deepseek_api_key)
 
 
+def _load_outbound() -> OutboundSettings:
+    """OutboundSettings with any OUTBOUND_<FIELD> environment overrides applied. A bad value stops the start with its name."""
+    overrides = {}
+    for field in fields(OutboundSettings):
+        raw = os.getenv(f"OUTBOUND_{field.name.upper()}")
+        if raw is None or raw.strip() == "":
+            continue
+        kind = type(getattr(OutboundSettings, field.name))
+        try:
+            value = kind(raw.strip())
+        except ValueError:
+            raise ValueError(f"OUTBOUND_{field.name.upper()} must be a {kind.__name__}, got {raw!r}") from None
+        if value < 0:
+            raise ValueError(f"OUTBOUND_{field.name.upper()} must not be negative")
+        overrides[field.name] = value
+    return OutboundSettings(**overrides)
+
+
+def _load_allowed_origins() -> tuple[str, ...] | None:
+    """ALLOWED_ORIGINS as a tuple of full origins, or None when it is not set."""
+    raw = os.getenv("ALLOWED_ORIGINS")
+    if raw is None or raw.strip() == "":
+        return None
+    origins = tuple(item.strip().rstrip("/") for item in raw.split(",") if item.strip())
+    for origin in origins:
+        if origin == "*" or not origin.startswith(("http://", "https://")):
+            raise ValueError("ALLOWED_ORIGINS must be a comma separated list of full origins such as https://app.example.com")
+    return origins
+
+
 def _load_settings() -> Settings:
     """Build a Settings instance from the current process environment."""
     return Settings(
         perplexity_api_key=os.getenv("PERPLEXITY_API_KEY") or None,
         deepseek_api_key=os.getenv("DEEPSEEK_API_KEY") or None,
         contact_email=os.getenv("CONTACT_EMAIL") or None,
+        outbound=_load_outbound(),
+        allowed_origins=_load_allowed_origins(),
     )
 
 

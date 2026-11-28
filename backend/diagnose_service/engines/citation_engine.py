@@ -74,6 +74,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 
+from shared import outbound_http
 from shared.config import settings
 from shared._fetch_utils import fetch_page_text
 from engines._plain_finding_generator import make_plain_finding
@@ -359,11 +360,11 @@ def _call_deepseek_for_common_word_disambiguation(
         ],
         "temperature": 0,
     }
-    response = requests.post(
+    response = outbound_http.post(
         url,
+        provider="deepseek",
         headers=headers,
         json=payload,
-        timeout=settings.request_timeout_seconds,
     )
     response.raise_for_status()
     raw_response = response.json()
@@ -453,11 +454,11 @@ def _post_deepseek_json(system_prompt: str, user_content: str) -> dict:
         ],
         "temperature": 0,
     }
-    response = requests.post(
+    response = outbound_http.post(
         url,
+        provider="deepseek",
         headers=headers,
         json=payload,
-        timeout=settings.request_timeout_seconds,
     )
     response.raise_for_status()
     raw_response = response.json()
@@ -1122,11 +1123,11 @@ def _call_perplexity(query: str) -> dict:
             {"role": "user", "content": query},
         ],
     }
-    response = requests.post(
+    response = outbound_http.post(
         url,
+        provider="perplexity",
         headers=headers,
         json=payload,
-        timeout=settings.request_timeout_seconds,
     )
     response.raise_for_status()
     return response.json()
@@ -1269,7 +1270,7 @@ def _run_queries_multiple_times(
 
     with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_CALLS) as executor:
         futures = [
-            executor.submit(_work, query, run_index)
+            executor.submit(outbound_http.run_in_context(_work), query, run_index)
             for query in queries
             for run_index in range(RUNS_PER_QUERY)
         ]

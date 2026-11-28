@@ -51,6 +51,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
+from shared import outbound_http
 from shared.config import settings
 from shared._fetch_utils import extract_text_from_html, fetch_page_text
 from engines._judgment_cache import get_cached_judgment, make_judgment_cache_key, save_judgment
@@ -125,7 +126,7 @@ def _fetch_homepage_response(domain: str) -> requests.Response:
     """Fetch `domain`'s homepage and return the raw response (URL + HTML). Raises requests.RequestException on failure."""
     full_url = domain if domain.startswith("http") else f"https://{domain}"
     headers = {"User-Agent": settings.http_user_agent}
-    response = requests.get(full_url, headers=headers, timeout=settings.request_timeout_seconds)
+    response = outbound_http.get(full_url, headers=headers)
     response.raise_for_status()
     return response
 
@@ -215,7 +216,7 @@ def _call_deepseek_for_relevance_judgment(question: str, pages_text: str) -> dic
         ],
         "temperature": 0,
     }
-    response = requests.post(url, headers=headers, json=payload, timeout=settings.request_timeout_seconds)
+    response = outbound_http.post(url, provider="deepseek", headers=headers, json=payload)
     response.raise_for_status()
     raw_response = response.json()
 

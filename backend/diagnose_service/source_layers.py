@@ -48,6 +48,7 @@ from engines._source_layers import (
 )
 from engines.citation_engine import _company_name_mentioned, _is_common_word_company_name
 from shared._fetch_utils import extract_text_from_html
+from shared import outbound_http
 from shared.config import settings
 
 # Bump whenever this analysis changes in a way that makes results computed
@@ -275,10 +276,9 @@ def analyze_page(html: str, company_name: str, domain: str) -> dict:
 
 def fetch_html(url: str) -> str:
     """The raw HTML of `url`. Raises requests.RequestException on any network or HTTP failure."""
-    response = requests.get(
+    response = outbound_http.get(
         url if url.startswith("http") else f"https://{url}",
         headers={"User-Agent": settings.http_user_agent},
-        timeout=settings.request_timeout_seconds,
     )
     response.raise_for_status()
     return response.text
@@ -399,7 +399,7 @@ def build_source_layers(company_name: str, domain: str, citation_details: dict, 
     candidates = sorted((u for u in page_counts if site_layer[u] != "own_site"), key=lambda u: (-page_counts[u], u))
     to_fetch = candidates[:MAX_PAGES_PER_COMPANY]
     with ThreadPoolExecutor(max_workers=_FETCH_WORKERS) as executor:
-        checks = dict(zip(to_fetch, executor.map(lambda u: _check_page(u, company_name, domain, fetch), to_fetch)))
+        checks = dict(zip(to_fetch, executor.map(outbound_http.run_in_context(lambda u: _check_page(u, company_name, domain, fetch)), to_fetch)))
 
     # assign every page to a group; other companies' pages by page type
     pages_by_group: dict[str, list[dict]] = {layer: [] for layer in LAYER_ORDER}
