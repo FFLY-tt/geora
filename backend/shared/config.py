@@ -7,7 +7,7 @@ calling `os.getenv` / `os.environ` directly.
 """
 
 import os
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -98,7 +98,7 @@ class Settings:
     free_diagnosis_per_ip_per_day: int = 3
 
     # PostgreSQL connection string. Read only from DATABASE_URL, never logged.
-    database_url: str | None = None
+    database_url: str | None = field(default=None, repr=False)
 
     def cors_origins(self, defaults: tuple[str, ...]) -> list[str]:
         """The front end origins allowed to call the API: ALLOWED_ORIGINS when it is set, else the service's local development `defaults`."""
