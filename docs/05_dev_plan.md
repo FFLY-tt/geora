@@ -29,16 +29,9 @@ below so that nothing is lost silently.
 Goal of the week: one `api` and one `worker` on PostgreSQL, every model call counted, every outside call
 safe, jobs in a queue.
 
-### T1.1 Providers module and cost records (size M)
-- **Goal.** One entry point for Perplexity, DeepSeek and Anthropic. Every call is written to
-  `api_call_log` with workspace, provider, model, purpose, tokens, duration and estimated cost. A price
-  table in git. A monthly cap per workspace. The place for a per workspace key, not used yet.
-- **Accept when.** You run the existing diagnosis and `SELECT sum(cost_usd) FROM api_call_log` returns the
-  cost of that run; a test with a fake provider shows the cap refusing a call and the refusal being
-  logged; no module outside `providers` makes a model request (a test searches the source); results of
-  the existing tests do not change.
-- **Cost.** Build: M. Run: no new bill; one small table.
-- **Depends on.** T1.3 for the table (the log can write to the logger first and to PostgreSQL after).
+Order inside the week: T1.2, T1.3, T1.1, T1.4, T1.5. Reason: the providers module (T1.1) is built on top
+of the safe call client (T1.2), and its cost records are written into a PostgreSQL table (T1.3), so the safe
+calls and the database come first.
 
 ### T1.2 Safe outside calls and input checks (size M)
 - **Goal.** One client for page fetches and provider requests: connect and read timeouts, a total time
@@ -47,8 +40,8 @@ safe, jobs in a queue.
   name and email format. Allowed origins from settings. (Old P1 and P2.)
 - **Accept when.** With a fake server: a `429` then success is retried; a timeout is retried then reported;
   `localhost`, a private address and a redirect to a private address are refused; a very large body is cut
-  off; 50 calls started at once stay under the limit; bad input gets a clear `422`; the 384 backend
-  tests still pass.
+  off; 50 calls started at once stay under the limit; bad input gets a clear `422`; all existing tests
+  still pass.
 - **Cost.** Build: M. Run: none; it saves money by stopping lost questions and runaway calls.
 - **Depends on.** None.
 
@@ -62,6 +55,17 @@ safe, jobs in a queue.
   writes to `state/` or `data/`.
 - **Cost.** Build: L. Run: none locally; on the VPS the database is part of the VPS cost.
 - **Depends on.** None for the code; the Mac database is ready.
+
+### T1.1 Providers module and cost records (size M)
+- **Goal.** One entry point for Perplexity, DeepSeek and Anthropic. Every call is written to
+  `api_call_log` with workspace, provider, model, purpose, tokens, duration and estimated cost. A price
+  table in git. A monthly cap per workspace. The place for a per workspace key, not used yet.
+- **Accept when.** You run the existing diagnosis and `SELECT sum(cost_usd) FROM api_call_log` returns the
+  cost of that run; a test with a fake provider shows the cap refusing a call and the refusal being
+  logged; no module outside `providers` makes a model request (a test searches the source); results of
+  the existing tests do not change.
+- **Cost.** Build: M. Run: no new bill; one small table.
+- **Depends on.** T1.2 (the providers module is built on the safe call client) and T1.3 (the cost records go into a table).
 
 ### T1.4 One api and one worker (size M)
 - **Goal.** Merge `diagnose_service` and `agent_service` into one package with an `api` and a `worker` entry
@@ -303,7 +307,7 @@ product in what it measures. The architecture work in `01_architecture.md` is ab
 | Result page | Headline, range, optional competitor list, two bar blocks ("Where AI looked for answers", "Is your website ready for AI?"), "Show details" with an email box. |
 | Customer text rules | In `CLAUDE.md`. Checked by `frontend/diagnose/src/pageText.test.js` on four saved real results. Backend written text is held to the same rules. |
 | Reproducibility | Frozen question sets, versioned methods, stored judgments, provenance in every result, `scripts/compare_runs.py`. |
-| Tests and CI | 384 backend tests and 104 front end tests, all offline. CI runs them and builds both front ends. |
+| Tests and CI | All existing backend and front end tests, all offline. CI runs them and builds both front ends. |
 
 ### Merged pull requests that shaped the current state
 
