@@ -328,6 +328,23 @@ rules out.
 
 **Think again when.** Planning needs a ranking idea from the old engine. Take the idea, not the code.
 
+## D20. Daily budget of the free diagnosis
+
+**Decision.** All free diagnoses together may spend 5 US dollars a day. One IP address may start 3 free
+diagnoses a day. The owner confirmed both numbers on 2026-11-28.
+
+**Reason.** The free diagnosis spends real money for anyone who can reach it (D7). A fixed daily total
+means the worst day has a known cost. The numbers come from the cost estimates in `05_dev_plan.md`,
+which are not measured yet.
+
+**Considered and not chosen.**
+- 10 diagnoses per IP (the first starting value in `01_architecture.md`, section 9): too much money for one visitor.
+- No total cap and only the IP limit: many IP addresses together could still spend the whole budget.
+
+**Think again when.** The cost records (`api_call_log`) show the real cost of one diagnosis, or honest
+visitors often hit the limit. Both numbers are settings (`FREE_DIAGNOSIS_DAILY_BUDGET_USD` and
+`FREE_DIAGNOSIS_PER_IP_PER_DAY`), so changing them needs no code change. The limit logic is built in T4.2.
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.
@@ -336,7 +353,4 @@ These are not decided. They have a default so that work can start.
 2. **When PR emails are sent automatically.** In the first month the email connector only creates drafts.
    The time to start automatic sending needs Gmail authorization, CASL checks and the founder's view of
    the customer's trust. Default: no automatic sending until a task type has a record of approved drafts.
-3. **Daily budget of the free diagnosis.** [PROPOSAL, waiting for the owner] A total of 5 dollars a day for
-   all free diagnoses, and 3 diagnoses per IP address per day. The number comes from the cost estimates in
-   `05_dev_plan.md`, which are not measured yet. It is set in settings, so changing it needs no code change.
-   This replaces the starting value of 10 per IP in `01_architecture.md`, section 9, once the owner agrees.
+3. **Daily budget of the free diagnosis.** Resolved on 2026-11-28: see D20.
