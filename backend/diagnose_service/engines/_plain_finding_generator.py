@@ -31,7 +31,7 @@ import re
 
 import requests
 
-from shared import outbound_http
+from shared import providers
 from shared.config import settings
 from shared._report_style_guide import PLAIN_LANGUAGE_SYSTEM_PROMPT
 from shared._text_format import find_report_violations, sanitize_banned_formatting, strip_leaked_label
@@ -49,12 +49,6 @@ def _call_deepseek_for_plain_finding(facts_summary: str) -> dict:
     response isn't valid JSON in the expected shape, and
     KeyError/IndexError if the response shape is otherwise unexpected.
     """
-    url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings.deepseek_key()}",
-        "Content-Type": "application/json",
-        "User-Agent": settings.http_user_agent,
-    }
     payload = {
         "model": settings.deepseek_model,
         "messages": [
@@ -63,12 +57,7 @@ def _call_deepseek_for_plain_finding(facts_summary: str) -> dict:
         ],
         "temperature": 0.2,
     }
-    response = outbound_http.post(
-        url,
-        provider="deepseek",
-        headers=headers,
-        json=payload,
-    )
+    response = providers.deepseek_chat(payload, purpose="draft")
     response.raise_for_status()
     raw_response = response.json()
     content = raw_response["choices"][0]["message"]["content"]
