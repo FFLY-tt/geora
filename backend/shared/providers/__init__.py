@@ -8,10 +8,13 @@ and estimated cost, and, for a workspace, is refused when the month's cap is use
 
 from shared.providers.core import (
     ProviderAuthError,
+    ProviderQuotaError,
     WorkspaceCapExceeded,
     anthropic_batch,
     anthropic_message,
     deepseek_chat,
+    gemini_generate,
+    gemini_list_models,
     perplexity_chat,
     set_workspace,
     take_auth_failure,
@@ -20,10 +23,13 @@ from shared.providers.core import (
 
 __all__ = [
     "ProviderAuthError",
+    "ProviderQuotaError",
     "WorkspaceCapExceeded",
     "anthropic_batch",
     "anthropic_message",
     "deepseek_chat",
+    "gemini_generate",
+    "gemini_list_models",
     "perplexity_chat",
     "set_workspace",
     "take_auth_failure",

@@ -51,6 +51,7 @@ class OutboundSettings:
     # How many requests may be in flight at once, per provider and per web host.
     perplexity_concurrency: int = 5
     deepseek_concurrency: int = 5
+    gemini_concurrency: int = 5
     web_concurrency: int = 12
     other_concurrency: int = 5
     # Applies to the provider "web" only: at most this many at once to one third party host.
@@ -63,6 +64,7 @@ class OutboundSettings:
         return {
             "perplexity": self.perplexity_concurrency,
             "deepseek": self.deepseek_concurrency,
+            "gemini": self.gemini_concurrency,
             "web": self.web_concurrency,
         }.get(provider, self.other_concurrency)
 
@@ -76,6 +78,7 @@ class Settings:
     perplexity_api_key: SecretStr | None
     deepseek_api_key: SecretStr | None
     anthropic_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
     contact_email: str | None = None
 
     # --- Perplexity API ---------------------------------------------------
@@ -85,6 +88,15 @@ class Settings:
     # --- DeepSeek API -------------------------------------------------------
     deepseek_api_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-flash"
+
+    # --- Google Gemini API (the second answer engine) ---------------------
+    # The model is chosen in the environment (GEMINI_MODEL), never in code. Empty means it is not chosen yet and
+    # the Gemini engine refuses to run.
+    gemini_api_base_url: str = "https://generativelanguage.googleapis.com"
+    gemini_model: str = ""
+
+    # Which AI answers the customer questions: "perplexity" or "gemini". Part of every result and every cache key.
+    answer_engine: str = "perplexity"
 
     # --- Anthropic API ------------------------------------------------------
     anthropic_api_base_url: str = "https://api.anthropic.com"
@@ -116,7 +128,7 @@ class Settings:
     database_url: SecretStr | None = None
 
     def __post_init__(self):
-        for name in ("perplexity_api_key", "deepseek_api_key", "anthropic_api_key", "database_url"):
+        for name in ("perplexity_api_key", "deepseek_api_key", "anthropic_api_key", "gemini_api_key", "database_url"):
             value = getattr(self, name)
             if isinstance(value, str):
                 object.__setattr__(self, name, SecretStr(value))
@@ -132,6 +144,16 @@ class Settings:
     def anthropic_key(self) -> str:
         """The Anthropic key as plain text, for the one place that builds the request header. Empty when not set."""
         return self.anthropic_api_key.get_secret_value() if self.anthropic_api_key else ""
+
+    def gemini_key(self) -> str:
+        """The Gemini key as plain text, for the one place that builds the request header. Empty when not set."""
+        return self.gemini_api_key.get_secret_value() if self.gemini_api_key else ""
+
+    def has_answer_engine_key(self) -> bool:
+        """True when the key of the chosen answer engine is set (and, for Gemini, a model is chosen)."""
+        if self.answer_engine == "gemini":
+            return bool(self.gemini_api_key) and bool(self.gemini_model)
+        return bool(self.perplexity_api_key)
 
     def database_url_value(self) -> str | None:
         """The connection string as plain text, only for creating the engine. Never log it."""
@@ -204,6 +226,17 @@ def _load_number(name: str, kind: type, default):
     return value
 
 
+ANSWER_ENGINES = ("perplexity", "gemini")
+
+
+def _load_answer_engine() -> str:
+    """ANSWER_ENGINE, perplexity when it is not set. Anything else stops the start with a plain message."""
+    value = (os.getenv("ANSWER_ENGINE") or "perplexity").strip().lower()
+    if value not in ANSWER_ENGINES:
+        raise ValueError(f"ANSWER_ENGINE must be one of {', '.join(ANSWER_ENGINES)}")
+    return value
+
+
 def _load_settings() -> Settings:
     """Build a Settings instance from the current process environment."""
     return Settings(
@@ -215,6 +248,9 @@ def _load_settings() -> Settings:
         free_diagnosis_daily_budget_usd=_load_number("FREE_DIAGNOSIS_DAILY_BUDGET_USD", float, 5.0),
         free_diagnosis_per_ip_per_day=_load_number("FREE_DIAGNOSIS_PER_IP_PER_DAY", int, 3),
         anthropic_api_key=_secret("ANTHROPIC_API_KEY"),
+        gemini_api_key=_secret("GEMINI_API_KEY"),
+        gemini_model=(os.getenv("GEMINI_MODEL") or "").strip(),
+        answer_engine=_load_answer_engine(),
         min_successful_answers=_load_number("MIN_SUCCESSFUL_ANSWERS", int, 10),
         database_url=_secret("DATABASE_URL"),
     )

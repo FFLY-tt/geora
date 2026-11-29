@@ -294,12 +294,15 @@ class OutboundClient:
         """GET `url`. `provider` is "web" for any page, or "perplexity" or "deepseek"."""
         return self.request("GET", url, provider=provider, headers=headers)
 
-    def post(self, url: str, *, provider: str, headers: dict | None = None, json: object = None) -> requests.Response:
-        """POST `json` to `url` for `provider`."""
-        return self.request("POST", url, provider=provider, headers=headers, json=json)
+    def post(
+        self, url: str, *, provider: str, headers: dict | None = None, json: object = None, retry_429: bool = True
+    ) -> requests.Response:
+        """POST `json` to `url` for `provider`. `retry_429=False` returns a 429 at once (a used up quota will not clear in seconds)."""
+        return self.request("POST", url, provider=provider, headers=headers, json=json, retry_429=retry_429)
 
     def request(
-        self, method: str, url: str, *, provider: str = "web", headers: dict | None = None, json: object = None
+        self, method: str, url: str, *, provider: str = "web", headers: dict | None = None, json: object = None,
+        retry_429: bool = True,
     ) -> requests.Response:
         """
         Send the request with timeouts, retries, limits and the address checks. Returns the final answer,
@@ -330,7 +333,7 @@ class OutboundClient:
                 self._log(provider, host, method, f"error:{type(error).__name__}", started, retries)
                 raise
 
-            if (response.status_code == 429 or response.status_code >= 500) and retries < self.settings.max_retries:
+            if ((response.status_code == 429 and retry_429) or response.status_code >= 500) and retries < self.settings.max_retries:
                 retry_after = self._retry_after(response)
                 if retry_after is None or retry_after <= self.settings.retry_after_cap_seconds:
                     self._sleep(self._backoff(retries, retry_after))
@@ -503,6 +506,6 @@ def get(url: str, *, provider: str = "web", headers: dict | None = None) -> requ
     return shared_client().get(url, provider=provider, headers=headers)
 
 
-def post(url: str, *, provider: str, headers: dict | None = None, json: object = None) -> requests.Response:
+def post(url: str, *, provider: str, headers: dict | None = None, json: object = None, retry_429: bool = True) -> requests.Response:
     """POST `json` to `url` with the shared client. See OutboundClient.post."""
-    return shared_client().post(url, provider=provider, headers=headers, json=json)
+    return shared_client().post(url, provider=provider, headers=headers, json=json, retry_429=retry_429)

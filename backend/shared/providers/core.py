@@ -42,6 +42,17 @@ class ProviderAuthError(Exception):
         self.status_code = status_code
 
 
+class ProviderQuotaError(ProviderAuthError):
+    """
+    A provider says our free quota is used up (HTTP 429, RESOURCE_EXHAUSTED). It is handled like a refused key: the
+    job fails at once with a plain reason and nothing is retried, because the quota does not come back in seconds.
+    """
+
+    def __init__(self, provider: str):
+        super().__init__(provider, 429)
+        self.args = (f"{provider} says the free quota is used up (HTTP 429)",)
+
+
 # Auth failures seen during a diagnosis, by diagnosis id. The job runner reads them after every step, so a
 # failure that an engine swallowed with a broad `except` still stops the diagnosis before more money is spent.
 _auth_failures: dict[str, ProviderAuthError] = {}
@@ -88,7 +99,7 @@ def _api_key(provider: str, workspace_id: int | None) -> str:
     """
     if workspace_id is not None and settings.workspace_own_keys_enabled:
         raise NotImplementedError("Keys of the customer's own are not built yet")
-    return {"perplexity": settings.perplexity_key, "deepseek": settings.deepseek_key, "anthropic": settings.anthropic_key}[provider]()
+    return {"perplexity": settings.perplexity_key, "gemini": settings.gemini_key, "deepseek": settings.deepseek_key, "anthropic": settings.anthropic_key}[provider]()
 
 
 def _record(**fields) -> None:
@@ -147,8 +158,8 @@ def _usage(provider: str, body: object) -> dict:
     return result
 
 
-def _call(provider: str, url: str, headers: dict, payload: dict, purpose: str) -> requests.Response:
-    model = payload.get("model")
+def _call(provider: str, url: str, headers: dict, payload: dict, purpose: str, model: str | None = None, quota_stops: bool = False) -> requests.Response:
+    model = model or payload.get("model")
     workspace_id = _workspace_id.get()
     diagnosis_id = _diagnosis_id()
     if workspace_id is not None:
@@ -157,7 +168,8 @@ def _call(provider: str, url: str, headers: dict, payload: dict, purpose: str) -
     started = time.monotonic()
     called_at = datetime.now(timezone.utc)
     try:
-        response = outbound_http.post(url, provider=provider, headers=headers, json=payload)
+        extra = {"retry_429": False} if quota_stops else {}
+        response = outbound_http.post(url, provider=provider, headers=headers, json=payload, **extra)
     except requests.RequestException:
         _record(
             provider=provider, model=model, purpose=purpose, status="error", diagnosis_id=diagnosis_id,
@@ -184,8 +196,8 @@ def _call(provider: str, url: str, headers: dict, payload: dict, purpose: str) -
         cost_usd=cost, estimated_cost_usd=estimated,
         cost_source=None if cost is None else ("provider" if reported is not None else "price_table"),
     )
-    if response.status_code in (401, 403):
-        error = ProviderAuthError(provider, response.status_code)
+    if response.status_code in (401, 403) or (quota_stops and response.status_code == 429):
+        error = ProviderQuotaError(provider) if response.status_code == 429 else ProviderAuthError(provider, response.status_code)
         logger.error("Diagnosis %s: %s", diagnosis_id, error)
         _note_auth_failure(diagnosis_id, error)
         raise error
@@ -196,6 +208,35 @@ def perplexity_chat(payload: dict, *, purpose: str) -> requests.Response:
     """One Perplexity chat completion. `purpose` is for example "answer". Returns the response, like requests."""
     headers = {"Authorization": f"Bearer {_api_key('perplexity', _workspace_id.get())}"}
     return _call("perplexity", f"{settings.perplexity_api_base_url}/chat/completions", headers, payload, purpose)
+
+
+def gemini_generate(payload: dict, *, purpose: str) -> requests.Response:
+    """
+    One Gemini generateContent call with the model chosen in settings (GEMINI_MODEL). The key goes in a header,
+    never in the address. A 429 (the free quota is used up) is not retried and stops the diagnosis.
+    """
+    model = settings.gemini_model
+    if not model:
+        raise RuntimeError("GEMINI_MODEL is not set")
+    headers = {"x-goog-api-key": _api_key("gemini", _workspace_id.get())}
+    url = f"{settings.gemini_api_base_url}/v1beta/models/{model}:generateContent"
+    return _call("gemini", url, headers, payload, purpose, model=model, quota_stops=True)
+
+
+def gemini_list_models() -> list[dict]:
+    """The models the key can use. This call is free. Returns the `models` list of the answer."""
+    headers = {"x-goog-api-key": _api_key("gemini", None), "User-Agent": settings.http_user_agent}
+    found, page_token = [], None
+    for _ in range(10):
+        url = f"{settings.gemini_api_base_url}/v1beta/models?pageSize=100" + (f"&pageToken={page_token}" if page_token else "")
+        response = outbound_http.get(url, provider="gemini", headers=headers)
+        response.raise_for_status()
+        body = response.json()
+        found += body.get("models", [])
+        page_token = body.get("nextPageToken")
+        if not page_token:
+            break
+    return found
 
 
 def deepseek_chat(payload: dict, *, purpose: str) -> requests.Response:
