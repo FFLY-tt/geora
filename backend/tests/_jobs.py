@@ -1,6 +1,7 @@
 """Helpers for tests of the queue: ask for a diagnosis through the real routes and let a real worker round do the work."""
 
 import threading
+from urllib.parse import quote
 
 from api import main as api_main
 from shared.db.repositories import jobs
@@ -16,19 +17,21 @@ def start(body: dict) -> tuple[int, dict]:
     return status, payload
 
 
-def read(diagnosis_id: str) -> tuple[int, dict]:
-    status, _, payload = call(api_main.app, "GET", f"/api/diagnoses/{diagnosis_id}")
+def read(diagnosis_id: str, competitors: str = "") -> tuple[int, dict]:
+    """GET /api/diagnoses/{id}. `competitors` is the list the asker typed, as the page sends it."""
+    query = f"?competitors={quote(competitors)}" if competitors else ""
+    status, _, payload = call(api_main.app, "GET", f"/api/diagnoses/{diagnosis_id}{query}")
     return status, payload
 
 
-def work_until_finished(diagnosis_id: str, worker_id: str = "test-worker", rounds: int = 10) -> dict:
+def work_until_finished(diagnosis_id: str, worker_id: str = "test-worker", rounds: int = 10, competitors: str = "") -> dict:
     """Run worker rounds until the job is done or failed. Returns the GET body."""
     for _ in range(rounds):
-        _, body = read(diagnosis_id)
+        _, body = read(diagnosis_id, competitors)
         if body["status"] in ("done", "failed"):
             return body
         runner.run_once(worker_id, NO_STOP, heartbeat_seconds=60)
-    return read(diagnosis_id)[1]
+    return read(diagnosis_id, competitors)[1]
 
 
 def diagnose(body: dict) -> dict:
@@ -38,7 +41,7 @@ def diagnose(body: dict) -> dict:
         raise AssertionError(f"POST answered {status}: {started}")
     if started["status"] == "done":
         return started
-    return work_until_finished(started["id"])
+    return work_until_finished(started["id"], competitors=body.get("competitors") or "")
 
 
 def force_stale(job_id: str) -> None:

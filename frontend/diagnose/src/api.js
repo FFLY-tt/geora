@@ -58,10 +58,11 @@ export class DiagnosisNotFound extends Error {}
  * Ask how a diagnosis is doing. Returns { id, status, progress_percent, progress_text, error, result }.
  * Throws DiagnosisNotFound for an unknown id, and an Error with a plain message when the servers cannot be reached.
  */
-export async function fetchDiagnosis(id) {
+export async function fetchDiagnosis(id, competitors = '') {
   let response
+  const query = competitors ? `?competitors=${encodeURIComponent(competitors)}` : ''
   try {
-    response = await fetch(`${API_BASE_URL}/api/diagnoses/${encodeURIComponent(id)}`)
+    response = await fetch(`${API_BASE_URL}/api/diagnoses/${encodeURIComponent(id)}${query}`)
   } catch (error) {
     console.error('Diagnosis status could not be read:', error)
     throw new Error(NO_CONNECTION)

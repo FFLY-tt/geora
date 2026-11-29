@@ -290,6 +290,28 @@ class ServerCompetitorFlowTests(DatabaseTestCase):
         self.assertEqual(first.model_dump(), second.model_dump())
         self.assertEqual(len(self.perplexity_calls), 15)
 
+    def test_two_people_with_different_lists_each_see_their_own_count(self):
+        """Same domain, same stored result: the list of one person never reaches the other, by POST or by GET."""
+        first = self._diagnose("HubSpot")
+        self.assertEqual([e["name"] for e in first.competitor_comparison["entries"]], ["HubSpot", COMPANY])
+
+        body = {"domain": DOMAIN, "company_name": COMPANY, "competitors": "Pipedrive (pipedrive.com)"}
+        status, other = _jobs.start(body)
+        self.assertEqual(status, 200)
+        self.assertEqual([e["name"] for e in other["result"]["competitor_comparison"]["entries"]], [COMPANY, "Pipedrive"])
+
+        # The first person asks again with the first list and still sees only HubSpot.
+        again = _jobs.start({"domain": DOMAIN, "company_name": COMPANY, "competitors": "HubSpot"})[1]["result"]
+        self.assertEqual([e["name"] for e in again["competitor_comparison"]["entries"]], ["HubSpot", COMPANY])
+
+        # Reading by id: each asker's list is applied, and no list at all means no comparison.
+        diagnosis_id = other["id"]
+        mine = _jobs.read(diagnosis_id, "Pipedrive")[1]["result"]
+        none = _jobs.read(diagnosis_id)[1]["result"]
+        self.assertEqual([e["name"] for e in mine["competitor_comparison"]["entries"]], [COMPANY, "Pipedrive"])
+        self.assertIsNone(none["competitor_comparison"])
+        self.assertEqual(len(self.perplexity_calls), 15)
+
     def test_too_many_competitors_is_rejected(self):
         status, body = _jobs.start({"domain": DOMAIN, "company_name": COMPANY, "competitors": "A, B, C, D, E, F"})
         self.assertEqual(status, 422)
