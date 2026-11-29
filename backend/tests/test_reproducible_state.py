@@ -355,7 +355,7 @@ class DeletingLocalCachesTests(_StateDirTestCase):
         prov = result["provenance"]
         self.assertEqual(set(prov["method_versions"]), {
             "citation_visibility", "topic_relevance", "evidence_density",
-            "content_recency", "technical_readability", "source_layers",
+            "content_recency", "technical_readability", "source_layers", "answer_engine",
         })
         self.assertEqual(prov["question_set"]["version"], 1)
         self.assertRegex(prov["run_date"], r"^\d{4}-\d{2}-\d{2}$")

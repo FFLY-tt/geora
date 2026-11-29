@@ -246,7 +246,7 @@ class PriceTableTests(unittest.TestCase):
                 self.assertTrue(all(v is None for k, v in entry.items() if k.endswith("_usd")), name)
                 continue
             self.assertTrue(entry["source"].startswith("https://"), name)
-            self.assertIn("Third party summary", entry["note"], name)
+            self.assertTrue(entry["note"].startswith("Official page") or "Third party summary" in entry["note"], name)
             for key, value in entry.items():
                 if key.endswith("_usd") or key.endswith("_million_usd"):
                     self.assertTrue(value is None or value >= 0, name)

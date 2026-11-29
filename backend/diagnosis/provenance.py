@@ -14,6 +14,7 @@ must be identical.
 from datetime import datetime, timezone
 
 from diagnosis import source_layers
+from shared.config import settings
 from diagnosis.engines._source_layers import LAYER_LIST_VERSION, PAGE_TYPE_RULES_VERSION
 
 from diagnosis.engines import (
@@ -60,7 +61,10 @@ def build_provenance(dimensions: list[dict]) -> dict:
     return {
         "run_date": now.date().isoformat(),
         "run_at": now.isoformat(),
-        "method_versions": dict(METHOD_VERSIONS),
+        "method_versions": {
+            **METHOD_VERSIONS,
+            "answer_engine": f"{settings.answer_engine}-{citation_engine.ANSWER_ENGINE_METHODS[settings.answer_engine]}",
+        },
         "source_layer_list_version": LAYER_LIST_VERSION,
         "page_type_rules_version": PAGE_TYPE_RULES_VERSION,
         "question_set": question_set,
