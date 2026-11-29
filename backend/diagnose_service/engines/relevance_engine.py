@@ -63,7 +63,8 @@ DIMENSION_NAME = "topic_relevance"
 
 # Bump whenever this dimension's measurement method changes in a way
 # that makes results computed before and after not directly comparable.
-METHOD_VERSION = "v1"
+# v2: the DeepSeek model is deepseek-flash, because deepseek-chat is gone.
+METHOD_VERSION = "v2"
 
 # Bump this whenever _RELEVANCE_JUDGE_SYSTEM_PROMPT's wording changes
 # in a way that could make a previously-cached judgment unrepresentative

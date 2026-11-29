@@ -100,7 +100,8 @@ DIMENSION_NAME = "citation_visibility"
 # v2: 15 different questions asked once each, instead of 5 questions asked 3 times.
 # v3: the questions are "which product to buy" questions, not how-to questions.
 # v4: the questions name no product, company or brand.
-METHOD_VERSION = "v4"
+# v5: the DeepSeek model is deepseek-flash, because deepseek-chat is gone (used for the ordinary word name check).
+METHOD_VERSION = "v5"
 
 # Recorded on every stored question-set version. Bump when the
 # generation/check method changes; existing frozen sets are NOT

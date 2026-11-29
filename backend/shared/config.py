@@ -85,7 +85,7 @@ class Settings:
 
     # --- DeepSeek API -------------------------------------------------------
     deepseek_api_base_url: str = "https://api.deepseek.com"
-    deepseek_model: str = "deepseek-chat"
+    deepseek_model: str = "deepseek-flash"
 
     # --- Anthropic API ------------------------------------------------------
     anthropic_api_base_url: str = "https://api.anthropic.com"
