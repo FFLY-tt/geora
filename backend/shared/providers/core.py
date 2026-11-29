@@ -36,21 +36,60 @@ class ProviderAuthError(Exception):
     way and costs time. The message names the provider and the status, never the key.
     """
 
-    def __init__(self, provider: str, status_code: int):
-        super().__init__(f"{provider} refused our key (HTTP {status_code})")
+    def __init__(self, provider: str, status_code: int, hint: str = ""):
+        super().__init__(hint or f"{provider} refused our key (HTTP {status_code})")
         self.provider = provider
         self.status_code = status_code
 
 
 class ProviderQuotaError(ProviderAuthError):
     """
-    A provider says our free quota is used up (HTTP 429, RESOURCE_EXHAUSTED). It is handled like a refused key: the
+    A provider says our quota is used up (HTTP 429, RESOURCE_EXHAUSTED). It is handled like a refused key: the
     job fails at once with a plain reason and nothing is retried, because the quota does not come back in seconds.
     """
 
     def __init__(self, provider: str):
         super().__init__(provider, 429)
-        self.args = (f"{provider} says the free quota is used up (HTTP 429)",)
+        self.args = (f"{provider} says its quota is used up (HTTP 429)",)
+
+
+VERTEX_LOGIN_HINT = (
+    "Google Cloud login is not valid or has no permission. Run gcloud auth application-default login again."
+)
+_VERTEX_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
+_VERTEX_TOKEN_TIMEOUT_SECONDS = 15
+
+_vertex_credentials = None
+_vertex_lock = threading.Lock()
+
+
+def _vertex_token() -> str:
+    """
+    An access token from the Application Default Credentials (the login made with
+    `gcloud auth application-default login`). It is refreshed when it has run out. The token is never logged.
+    Any failure to get one is a login problem: ProviderAuthError with the plain hint, and no retry.
+    """
+    global _vertex_credentials
+    import google.auth
+    import google.auth.exceptions
+    from google.auth.transport.requests import Request
+
+    class _TimedRequest(Request):
+        def __call__(self, url, method="GET", body=None, headers=None, timeout=_VERTEX_TOKEN_TIMEOUT_SECONDS, **kwargs):
+            return super().__call__(url, method=method, body=body, headers=headers, timeout=timeout, **kwargs)
+
+    with _vertex_lock:
+        try:
+            if _vertex_credentials is None:
+                _vertex_credentials, _ = google.auth.default(scopes=_VERTEX_SCOPES)
+            if not _vertex_credentials.valid:
+                _vertex_credentials.refresh(_TimedRequest())
+            return _vertex_credentials.token
+        except google.auth.exceptions.GoogleAuthError as error:
+            _vertex_credentials = None
+            # The class of the error only: its text can name files of the login.
+            logger.error("Diagnosis %s: Google Cloud login failed (%s)", _diagnosis_id(), type(error).__name__)
+            raise ProviderAuthError("vertex_gemini", 401, VERTEX_LOGIN_HINT) from None
 
 
 # Auth failures seen during a diagnosis, by diagnosis id. The job runner reads them after every step, so a
@@ -130,8 +169,17 @@ def _usage(provider: str, body: object) -> dict:
     What the answer says about use: tokens_in (every prompt token), tokens_out, cache_hit (prompt tokens served from the
     cache), and reported_cost (the money the provider says the call cost). A missing value is None.
     """
-    usage = body.get("usage") if isinstance(body, dict) else None
     result = {"tokens_in": None, "tokens_out": None, "cache_hit": None, "reported_cost": None}
+    if provider in ("gemini", "vertex_gemini"):
+        meta = body.get("usageMetadata") if isinstance(body, dict) else None
+        if isinstance(meta, dict):
+            result["tokens_in"] = _int(meta.get("promptTokenCount"))
+            candidates = _int(meta.get("candidatesTokenCount"))
+            # Thinking tokens are billed as output tokens.
+            result["tokens_out"] = None if candidates is None else candidates + (_int(meta.get("thoughtsTokenCount")) or 0)
+            result["cache_hit"] = _int(meta.get("cachedContentTokenCount"))
+        return result
+    usage = body.get("usage") if isinstance(body, dict) else None
     if not isinstance(usage, dict):
         return result
     if provider == "anthropic":
@@ -158,7 +206,10 @@ def _usage(provider: str, body: object) -> dict:
     return result
 
 
-def _call(provider: str, url: str, headers: dict, payload: dict, purpose: str, model: str | None = None, quota_stops: bool = False) -> requests.Response:
+def _call(
+    provider: str, url: str, headers: dict, payload: dict, purpose: str, model: str | None = None, quota_stops: bool = False,
+    auth_hint: str = "",
+) -> requests.Response:
     model = model or payload.get("model")
     workspace_id = _workspace_id.get()
     diagnosis_id = _diagnosis_id()
@@ -197,7 +248,7 @@ def _call(provider: str, url: str, headers: dict, payload: dict, purpose: str, m
         cost_source=None if cost is None else ("provider" if reported is not None else "price_table"),
     )
     if response.status_code in (401, 403) or (quota_stops and response.status_code == 429):
-        error = ProviderQuotaError(provider) if response.status_code == 429 else ProviderAuthError(provider, response.status_code)
+        error = ProviderQuotaError(provider) if response.status_code == 429 else ProviderAuthError(provider, response.status_code, auth_hint)
         logger.error("Diagnosis %s: %s", diagnosis_id, error)
         _note_auth_failure(diagnosis_id, error)
         raise error
@@ -221,6 +272,27 @@ def gemini_generate(payload: dict, *, purpose: str) -> requests.Response:
     headers = {"x-goog-api-key": _api_key("gemini", _workspace_id.get())}
     url = f"{settings.gemini_api_base_url}/v1beta/models/{model}:generateContent"
     return _call("gemini", url, headers, payload, purpose, model=model, quota_stops=True)
+
+
+def vertex_gemini_generate(payload: dict, *, purpose: str) -> requests.Response:
+    """
+    One Vertex AI generateContent call with the project, region and model of the settings. It signs in with the
+    Application Default Credentials, so there is no key. A 401 or 403 stops the diagnosis at once with a plain hint,
+    and a 429 is not retried. Used by the owner's Mac only; the engine of the VPS is decided later.
+    """
+    if not (settings.vertex_project_id and settings.vertex_model):
+        raise RuntimeError("VERTEX_PROJECT_ID and VERTEX_GEMINI_MODEL must be set")
+    location = settings.vertex_location
+    host = "aiplatform.googleapis.com" if location == "global" else f"{location}-aiplatform.googleapis.com"
+    url = (
+        f"https://{host}/v1/projects/{settings.vertex_project_id}/locations/{location}"
+        f"/publishers/google/models/{settings.vertex_model}:generateContent"
+    )
+    headers = {"Authorization": f"Bearer {_vertex_token()}"}
+    return _call(
+        "vertex_gemini", url, headers, payload, purpose, model=settings.vertex_model, quota_stops=True,
+        auth_hint=VERTEX_LOGIN_HINT,
+    )
 
 
 def gemini_list_models() -> list[dict]:

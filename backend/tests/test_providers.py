@@ -235,12 +235,17 @@ class PriceTableTests(unittest.TestCase):
         data = json.loads(prices.PRICE_FILE.read_text(encoding="utf-8"))
         self.assertRegex(data["updated"], r"^\d{4}-\d{2}-\d{2}$")
         self.assertIn("Check", data["needs_regular_check"])
-        for provider in ("perplexity", "deepseek", "anthropic"):
+        for provider in ("perplexity", "deepseek", "anthropic", "vertex_gemini"):
             self.assertTrue(data["official_pages"][provider].startswith("https://"))
         for name, entry in data["models"].items():
             self.assertIn(name.split("/")[0], data["official_pages"])
-            self.assertTrue(entry["source"].startswith("https://"), name)
             self.assertRegex(entry["source_date"], r"^\d{4}-\d{2}-\d{2}$")
+            if entry["source"] is None:
+                # A price nobody could confirm is all null and says so. It is never filled in from a guess.
+                self.assertTrue(entry["note"].startswith("UNKNOWN"), name)
+                self.assertTrue(all(v is None for k, v in entry.items() if k.endswith("_usd")), name)
+                continue
+            self.assertTrue(entry["source"].startswith("https://"), name)
             self.assertIn("Third party summary", entry["note"], name)
             for key, value in entry.items():
                 if key.endswith("_usd") or key.endswith("_million_usd"):

@@ -300,6 +300,40 @@ class OutboundClient:
         """POST `json` to `url` for `provider`. `retry_429=False` returns a 429 at once (a used up quota will not clear in seconds)."""
         return self.request("POST", url, provider=provider, headers=headers, json=json, retry_429=retry_429)
 
+    def redirect_target(self, url: str, *, provider: str) -> str | None:
+        """
+        Where `url` redirects to, read from the first answer only: the page behind it is not fetched. None when the
+        answer is not a redirect. One try, no retries: a link that cannot be resolved is left out by the caller.
+        Raises a requests.RequestException when no answer could be had.
+        """
+        host = (urlsplit(url).hostname or "").lower()
+        started = time.monotonic()
+        self._check_url(url)
+        with self._acquired(self._slot(self._provider_slots, provider, self.settings.concurrency_for(provider)), provider):
+            session = requests.Session()
+            session.trust_env = False
+            adapter = _PinnedAdapter(self.policy)
+            session.mount("http://", adapter)
+            session.mount("https://", adapter)
+            try:
+                response = session.get(
+                    url, allow_redirects=False, stream=True,
+                    timeout=(self.settings.connect_timeout_seconds, self.settings.read_timeout_seconds),
+                )
+                location = response.headers.get("Location")
+                response.close()
+            except requests.RequestException as error:
+                self._log(provider, host, "GET", f"error:{type(error).__name__}", started, 0)
+                raise self._without_url(error, host) from None
+            finally:
+                session.close()
+        self._log(provider, host, "GET", response.status_code, started, 0)
+        if response.status_code in _REDIRECT_STATUSES and location:
+            target = urljoin(url, location)
+            self._check_url(target)
+            return target
+        return None
+
     def request(
         self, method: str, url: str, *, provider: str = "web", headers: dict | None = None, json: object = None,
         retry_429: bool = True,
@@ -504,6 +538,11 @@ def shared_client() -> OutboundClient:
 def get(url: str, *, provider: str = "web", headers: dict | None = None) -> requests.Response:
     """GET `url` with the shared client. See OutboundClient.get."""
     return shared_client().get(url, provider=provider, headers=headers)
+
+
+def redirect_target(url: str, *, provider: str) -> str | None:
+    """Where `url` redirects to, from its first answer only. See OutboundClient.redirect_target."""
+    return shared_client().redirect_target(url, provider=provider)
 
 
 def post(url: str, *, provider: str, headers: dict | None = None, json: object = None, retry_429: bool = True) -> requests.Response:

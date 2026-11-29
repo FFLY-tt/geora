@@ -52,6 +52,7 @@ class OutboundSettings:
     perplexity_concurrency: int = 5
     deepseek_concurrency: int = 5
     gemini_concurrency: int = 5
+    vertex_gemini_concurrency: int = 5
     web_concurrency: int = 12
     other_concurrency: int = 5
     # Applies to the provider "web" only: at most this many at once to one third party host.
@@ -65,6 +66,7 @@ class OutboundSettings:
             "perplexity": self.perplexity_concurrency,
             "deepseek": self.deepseek_concurrency,
             "gemini": self.gemini_concurrency,
+            "vertex_gemini": self.vertex_gemini_concurrency,
             "web": self.web_concurrency,
         }.get(provider, self.other_concurrency)
 
@@ -95,7 +97,20 @@ class Settings:
     gemini_api_base_url: str = "https://generativelanguage.googleapis.com"
     gemini_model: str = ""
 
-    # Which AI answers the customer questions: "perplexity" or "gemini". Part of every result and every cache key.
+    # --- Google Vertex AI (Gemini with Google Search grounding) -------------
+    # Development engine for the owner's Mac only: it signs in with the Application Default Credentials of
+    # `gcloud auth application-default login`, so there is no key. Which engine runs on the VPS is decided later.
+    # The project and the region are not secrets. The model is chosen in the environment, never in code.
+    vertex_project_id: str = ""
+    vertex_location: str = "global"
+    # Checked on 2026-11-29 with one small grounded call: gemini-3.5-flash answered with search results. The newer
+    # gemini-3.8-flash answered without any (three tries), gemini-3.7-flash timed out and gemini-3.6-flash was not found.
+    vertex_model: str = "gemini-3.5-flash"
+
+    # The most diagnoses per UTC day that may start with the vertex_gemini engine. Over it, new ones are refused.
+    gemini_max_diagnoses_per_day: int = 10
+
+    # Which AI answers the customer questions: one of ANSWER_ENGINES. Part of every result and every cache key.
     answer_engine: str = "perplexity"
 
     # --- Anthropic API ------------------------------------------------------
@@ -150,9 +165,9 @@ class Settings:
         return self.gemini_api_key.get_secret_value() if self.gemini_api_key else ""
 
     def has_answer_engine_key(self) -> bool:
-        """True when the key of the chosen answer engine is set (and, for Gemini, a model is chosen)."""
-        if self.answer_engine == "gemini":
-            return bool(self.gemini_api_key) and bool(self.gemini_model)
+        """True when the chosen answer engine can be called: a key for Perplexity, a project and a model for Vertex."""
+        if self.answer_engine == "vertex_gemini":
+            return bool(self.vertex_project_id) and bool(self.vertex_model)
         return bool(self.perplexity_api_key)
 
     def database_url_value(self) -> str | None:
@@ -226,7 +241,7 @@ def _load_number(name: str, kind: type, default):
     return value
 
 
-ANSWER_ENGINES = ("perplexity", "gemini")
+ANSWER_ENGINES = ("perplexity", "vertex_gemini")
 
 
 def _load_answer_engine() -> str:
@@ -250,6 +265,10 @@ def _load_settings() -> Settings:
         anthropic_api_key=_secret("ANTHROPIC_API_KEY"),
         gemini_api_key=_secret("GEMINI_API_KEY"),
         gemini_model=(os.getenv("GEMINI_MODEL") or "").strip(),
+        vertex_project_id=(os.getenv("VERTEX_PROJECT_ID") or "").strip(),
+        vertex_location=(os.getenv("VERTEX_LOCATION") or "global").strip(),
+        vertex_model=(os.getenv("VERTEX_GEMINI_MODEL") or "gemini-3.5-flash").strip(),
+        gemini_max_diagnoses_per_day=_load_number("GEMINI_MAX_DIAGNOSES_PER_DAY", int, 10),
         answer_engine=_load_answer_engine(),
         min_successful_answers=_load_number("MIN_SUCCESSFUL_ANSWERS", int, 10),
         database_url=_secret("DATABASE_URL"),

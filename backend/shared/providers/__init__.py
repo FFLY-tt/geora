@@ -1,5 +1,5 @@
 """
-The one entry point for model APIs (Perplexity, DeepSeek, Anthropic).
+The one entry point for model APIs (Perplexity, DeepSeek, Anthropic, Gemini).
 
 Business code calls `perplexity_chat`, `deepseek_chat` or `anthropic_message` here and nowhere else makes a model
 request. Every call is built on shared/outbound_http.py, is written to the api_call_log table with its tokens, time
@@ -18,6 +18,7 @@ from shared.providers.core import (
     perplexity_chat,
     set_workspace,
     take_auth_failure,
+    vertex_gemini_generate,
     workspace_scope,
 )
 
@@ -33,5 +34,6 @@ __all__ = [
     "perplexity_chat",
     "set_workspace",
     "take_auth_failure",
+    "vertex_gemini_generate",
     "workspace_scope",
 ]
