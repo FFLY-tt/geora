@@ -24,7 +24,7 @@ import requests
 
 from shared._fetch_utils import fetch_page_text
 from shared._text_format import PLAIN_LANGUAGE_FORMAT_RULES, find_banned_formatting, sanitize_banned_formatting
-from shared import outbound_http
+from shared import providers
 from shared.config import settings
 
 REQUIRED_QUESTION_COUNT = 5
@@ -135,12 +135,6 @@ def _find_existing_answer(question: str, page_text: str) -> str | None:
 
 
 def _call_deepseek_for_category_and_questions(homepage_text: str) -> dict:
-    url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings.deepseek_key()}",
-        "Content-Type": "application/json",
-        "User-Agent": settings.http_user_agent,
-    }
     payload = {
         "model": settings.deepseek_model,
         "messages": [
@@ -149,7 +143,7 @@ def _call_deepseek_for_category_and_questions(homepage_text: str) -> dict:
         ],
         "temperature": 0,
     }
-    response = outbound_http.post(url, provider="deepseek", headers=headers, json=payload)
+    response = providers.deepseek_chat(payload, purpose="judgment")
     response.raise_for_status()
     raw_response = response.json()
 
@@ -205,12 +199,6 @@ def _suggest_placement(question: str) -> str:
 
 
 def _call_deepseek_for_capsule(question: str, page_text: str) -> dict:
-    url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings.deepseek_key()}",
-        "Content-Type": "application/json",
-        "User-Agent": settings.http_user_agent,
-    }
     user_content = f"Question: {question}\n\nReal page content:\n{page_text[:6000]}"
     payload = {
         "model": settings.deepseek_model,
@@ -220,7 +208,7 @@ def _call_deepseek_for_capsule(question: str, page_text: str) -> dict:
         ],
         "temperature": 0.2,
     }
-    response = outbound_http.post(url, provider="deepseek", headers=headers, json=payload)
+    response = providers.deepseek_chat(payload, purpose="draft")
     response.raise_for_status()
     raw_response = response.json()
 

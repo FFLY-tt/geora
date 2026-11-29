@@ -43,7 +43,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from shared import outbound_http
+from shared import outbound_http, providers
 from shared.config import settings
 from shared._fetch_utils import fetch_page_text
 from engines._judgment_cache import get_cached_judgment, make_judgment_cache_key, save_judgment
@@ -142,12 +142,6 @@ def _call_perplexity(query: str) -> dict:
     raw JSON response. Raises requests.RequestException on network/HTTP
     failure so the caller can distinguish "no data" from "empty result".
     """
-    url = f"{settings.perplexity_api_base_url}/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings.perplexity_key()}",
-        "Content-Type": "application/json",
-        "User-Agent": settings.http_user_agent,
-    }
     payload = {
         "model": settings.perplexity_model,
         "messages": [
@@ -155,12 +149,7 @@ def _call_perplexity(query: str) -> dict:
         ],
         "temperature": 0,
     }
-    response = outbound_http.post(
-        url,
-        provider="perplexity",
-        headers=headers,
-        json=payload,
-    )
+    response = providers.perplexity_chat(payload, purpose="answer")
     response.raise_for_status()
     return response.json()
 
@@ -171,12 +160,6 @@ def _call_deepseek_for_fact_comparison(company_name: str, official_text: str, th
     Raises requests.RequestException on network/HTTP failure, ValueError
     if the reply isn't a JSON object.
     """
-    url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings.deepseek_key()}",
-        "Content-Type": "application/json",
-        "User-Agent": settings.http_user_agent,
-    }
     third_party = {name: (third_party_values.get(name) or {}).get("value") for name in FACT_FIELDS}
     user_content = (
         f"Company: {company_name}\n\n"
@@ -191,7 +174,7 @@ def _call_deepseek_for_fact_comparison(company_name: str, official_text: str, th
         ],
         "temperature": 0,
     }
-    response = outbound_http.post(url, provider="deepseek", headers=headers, json=payload)
+    response = providers.deepseek_chat(payload, purpose="judgment")
     response.raise_for_status()
     return _parse_json_object(response.json()["choices"][0]["message"]["content"])
 

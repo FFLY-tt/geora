@@ -76,6 +76,7 @@ class Settings:
     # A plain str given to the constructor (tests) is wrapped. Read a value with the methods below.
     perplexity_api_key: SecretStr | None
     deepseek_api_key: SecretStr | None
+    anthropic_api_key: SecretStr | None = None
     contact_email: str | None = None
 
     # --- Perplexity API ---------------------------------------------------
@@ -85,6 +86,14 @@ class Settings:
     # --- DeepSeek API -------------------------------------------------------
     deepseek_api_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-chat"
+
+    # --- Anthropic API ------------------------------------------------------
+    anthropic_api_base_url: str = "https://api.anthropic.com"
+    anthropic_model: str = "claude-sonnet-5-5"
+
+    # Reserved (decision D14): a key of the customer's own per workspace. Not built and not offered.
+    # While it is False every call uses our keys. Turning it on does nothing yet but stop the call.
+    workspace_own_keys_enabled: bool = False
 
     # --- HTTP client tuning -------------------------------------------------
     http_user_agent: str = "Geora-Diagnostic-Bot/1.0 (+https://github.com/FFLY-tt/geora)"
@@ -104,7 +113,7 @@ class Settings:
     database_url: SecretStr | None = None
 
     def __post_init__(self):
-        for name in ("perplexity_api_key", "deepseek_api_key", "database_url"):
+        for name in ("perplexity_api_key", "deepseek_api_key", "anthropic_api_key", "database_url"):
             value = getattr(self, name)
             if isinstance(value, str):
                 object.__setattr__(self, name, SecretStr(value))
@@ -116,6 +125,10 @@ class Settings:
     def deepseek_key(self) -> str:
         """The DeepSeek key as plain text, for the one place that builds the request header. Empty when not set."""
         return self.deepseek_api_key.get_secret_value() if self.deepseek_api_key else ""
+
+    def anthropic_key(self) -> str:
+        """The Anthropic key as plain text, for the one place that builds the request header. Empty when not set."""
+        return self.anthropic_api_key.get_secret_value() if self.anthropic_api_key else ""
 
     def database_url_value(self) -> str | None:
         """The connection string as plain text, only for creating the engine. Never log it."""
@@ -198,6 +211,7 @@ def _load_settings() -> Settings:
         allowed_origins=_load_allowed_origins(),
         free_diagnosis_daily_budget_usd=_load_number("FREE_DIAGNOSIS_DAILY_BUDGET_USD", float, 5.0),
         free_diagnosis_per_ip_per_day=_load_number("FREE_DIAGNOSIS_PER_IP_PER_DAY", int, 3),
+        anthropic_api_key=_secret("ANTHROPIC_API_KEY"),
         database_url=_secret("DATABASE_URL"),
     )
 

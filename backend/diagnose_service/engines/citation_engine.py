@@ -74,7 +74,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 
-from shared import outbound_http
+from shared import outbound_http, providers
 from shared.config import settings
 from shared._fetch_utils import fetch_page_text
 from engines._plain_finding_generator import make_plain_finding
@@ -339,12 +339,6 @@ def _call_deepseek_for_common_word_disambiguation(
     Raises requests.RequestException on network/HTTP failure, ValueError
     if the response isn't valid JSON in the expected shape.
     """
-    url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings.deepseek_key()}",
-        "Content-Type": "application/json",
-        "User-Agent": settings.http_user_agent,
-    }
     user_content = (
         f"Company name: {company_name}\n"
         f"Company domain: {domain}\n"
@@ -360,12 +354,7 @@ def _call_deepseek_for_common_word_disambiguation(
         ],
         "temperature": 0,
     }
-    response = outbound_http.post(
-        url,
-        provider="deepseek",
-        headers=headers,
-        json=payload,
-    )
+    response = providers.deepseek_chat(payload, purpose="judgment")
     response.raise_for_status()
     raw_response = response.json()
 
@@ -440,12 +429,6 @@ def _post_deepseek_json(system_prompt: str, user_content: str) -> dict:
     object. Raises requests.RequestException on network/HTTP failure,
     ValueError / json.JSONDecodeError if the reply isn't a JSON object.
     """
-    url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings.deepseek_key()}",
-        "Content-Type": "application/json",
-        "User-Agent": settings.http_user_agent,
-    }
     payload = {
         "model": settings.deepseek_model,
         "messages": [
@@ -454,12 +437,7 @@ def _post_deepseek_json(system_prompt: str, user_content: str) -> dict:
         ],
         "temperature": 0,
     }
-    response = outbound_http.post(
-        url,
-        provider="deepseek",
-        headers=headers,
-        json=payload,
-    )
+    response = providers.deepseek_chat(payload, purpose="judgment")
     response.raise_for_status()
     raw_response = response.json()
 
@@ -1111,24 +1089,13 @@ def _call_perplexity(query: str) -> dict:
     raw JSON response. Raises requests.RequestException on network/HTTP
     failure so the caller can distinguish "no data" from "empty result".
     """
-    url = f"{settings.perplexity_api_base_url}/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings.perplexity_key()}",
-        "Content-Type": "application/json",
-        "User-Agent": settings.http_user_agent,
-    }
     payload = {
         "model": settings.perplexity_model,
         "messages": [
             {"role": "user", "content": query},
         ],
     }
-    response = outbound_http.post(
-        url,
-        provider="perplexity",
-        headers=headers,
-        json=payload,
-    )
+    response = providers.perplexity_chat(payload, purpose="answer")
     response.raise_for_status()
     return response.json()
 

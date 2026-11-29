@@ -51,7 +51,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from shared import outbound_http
+from shared import outbound_http, providers
 from shared.config import settings
 from shared._fetch_utils import extract_text_from_html, fetch_page_text
 from engines._judgment_cache import get_cached_judgment, make_judgment_cache_key, save_judgment
@@ -201,12 +201,6 @@ def _call_deepseek_for_relevance_judgment(question: str, pages_text: str) -> dic
     Raises requests.RequestException on network/HTTP failure, ValueError
     if the response isn't valid JSON in the expected shape.
     """
-    url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings.deepseek_key()}",
-        "Content-Type": "application/json",
-        "User-Agent": settings.http_user_agent,
-    }
     user_content = f"Question: {question}\n\nWebsite pages:\n\n{pages_text}"
     payload = {
         "model": settings.deepseek_model,
@@ -216,7 +210,7 @@ def _call_deepseek_for_relevance_judgment(question: str, pages_text: str) -> dic
         ],
         "temperature": 0,
     }
-    response = outbound_http.post(url, provider="deepseek", headers=headers, json=payload)
+    response = providers.deepseek_chat(payload, purpose="judgment")
     response.raise_for_status()
     raw_response = response.json()
 
