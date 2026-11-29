@@ -11,7 +11,7 @@ import {
   unplacedDimensions,
 } from './sourceLayers.js'
 
-const dims = ['citation_visibility', 'topic_relevance', 'evidence_density', 'content_recency', 'fact_consistency', 'technical_readability'].map(
+const dims = ['citation_visibility', 'topic_relevance', 'evidence_density', 'content_recency', 'technical_readability'].map(
   (dimension) => ({ dimension, score: 50 }),
 )
 
@@ -22,8 +22,8 @@ test('percentages', () => {
   assert.equal(formatPercent(undefined), 'Not checked')
 })
 
-test('fact_consistency sits under review media, the other four under your website', () => {
-  assert.deepEqual(dimensionsForLayer('review_media', dims).map((d) => d.dimension), ['fact_consistency'])
+test('the four checks of the site sit under your website and nothing sits under review media', () => {
+  assert.deepEqual(dimensionsForLayer('review_media', dims), [])
   assert.deepEqual(dimensionsForLayer('own_site', dims).map((d) => d.dimension), [
     'topic_relevance',
     'evidence_density',

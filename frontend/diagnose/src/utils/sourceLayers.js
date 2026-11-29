@@ -37,7 +37,6 @@ export const STATUS_LABELS = {
 
 // Which of the older diagnostic dimensions are shown inside which layer.
 export const DIMENSIONS_BY_LAYER = {
-  review_media: ['fact_consistency'],
   own_site: ['topic_relevance', 'evidence_density', 'content_recency', 'technical_readability'],
 }
 
