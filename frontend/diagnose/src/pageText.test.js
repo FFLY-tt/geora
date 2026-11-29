@@ -37,12 +37,13 @@ let ResultPage
 let Hero
 let SearchForm
 let EmailGate
+let DiagnosisProgress
 
 before(async () => {
   renderer = await startRenderer()
-  ;[ResultPage, Hero, SearchForm, EmailGate] = (
+  ;[ResultPage, Hero, SearchForm, EmailGate, DiagnosisProgress] = (
     await Promise.all(
-      ['ResultPage', 'Hero', 'SearchForm', 'EmailGate'].map((name) => renderer.load(`/src/components/${name}.jsx`)),
+      ['ResultPage', 'Hero', 'SearchForm', 'EmailGate', 'DiagnosisProgress'].map((name) => renderer.load(`/src/components/${name}.jsx`)),
     )
   ).map((module) => module.default)
 })
@@ -105,28 +106,76 @@ describe('every piece of text on the result page follows the rules', () => {
 
 describe('error and empty messages follow the rules too', () => {
   test('messages from the diagnose request', async () => {
-    const { runDiagnosis } = await renderer.load('/src/api.js')
+    const { startDiagnosis, fetchDiagnosis } = await renderer.load('/src/api.js')
     const real = globalThis.fetch
+    const realError = console.error
+    console.error = () => {}
     const messages = []
+    const message = async (call) => (await call().catch((error) => error)).message
     try {
       globalThis.fetch = async () => {
         throw new Error('offline')
       }
-      messages.push((await runDiagnosis('A', 'a.com').catch((error) => error)).message)
+      messages.push(await message(() => startDiagnosis('A', 'a.com')))
+      messages.push(await message(() => fetchDiagnosis('abc')))
       globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => 'server error' })
-      messages.push((await runDiagnosis('A', 'a.com').catch((error) => error)).message)
+      messages.push(await message(() => startDiagnosis('A', 'a.com')))
+      messages.push(await message(() => fetchDiagnosis('abc')))
       globalThis.fetch = async () => ({ ok: false, status: 422, text: async () => JSON.stringify({ detail: 'Add at most 5 competitors.' }) })
-      messages.push((await runDiagnosis('A', 'a.com', 'a, b, c, d, e, f').catch((error) => error)).message)
+      messages.push(await message(() => startDiagnosis('A', 'a.com', 'a, b, c, d, e, f')))
+      globalThis.fetch = async () => ({ ok: false, status: 404, text: async () => '{}' })
+      messages.push(await message(() => fetchDiagnosis('abc')))
     } finally {
       globalThis.fetch = real
+      console.error = realError
     }
-    const originalError = console.error
-    for (const message of messages) {
-      assert.ok(message && message.length > 10, 'a message was produced')
-      assertClean(message, 'api message')
-      assertNoInternalWords(message, 'api message')
+    assert.equal(messages.length, 6)
+    for (const text of messages) {
+      assert.ok(text && text.length > 10, 'a message was produced')
+      assertClean(text, 'api message')
+      assertNoInternalWords(text, 'api message')
     }
-    console.error = originalError
+  })
+
+  test('the progress line, the bar and the failure texts', async () => {
+    const { WAITING_TEXT, LOST_TOUCH, RETRY_LABEL } = await renderer.load('/src/utils/progressText.js')
+    const lines = [
+      WAITING_TEXT,
+      'Asking AI the questions your customers ask',
+      'Reading the pages AI used',
+      'Checking your website',
+      'Putting your results together',
+      'Your results are ready',
+      LOST_TOUCH,
+      'AI search tools did not answer enough of our questions this time. Please try again in a few minutes.',
+      'One of the services we rely on is not available right now. Please try again later.',
+    ]
+    for (const line of lines) {
+      for (const percent of [0, 37, 99, 100]) {
+        const markup = renderToStaticMarkup(createElement(DiagnosisProgress, { text: line, percent }))
+        const { all } = visibleText(markup)
+        assertClean(all, `progress "${line}" at ${percent}`)
+        assertNoInternalWords(all, `progress "${line}" at ${percent}`)
+        assert.ok(all.includes(`${percent}%`))
+      }
+    }
+    assertClean(RETRY_LABEL, 'retry label')
+    const failed = renderToStaticMarkup(createElement(DiagnosisProgress, { text: LOST_TOUCH, percent: 37, failed: true }))
+    assert.match(failed, /progress-failed/)
+  })
+
+  test('the bar tells a screen reader how far along it is', () => {
+    const markup = renderToStaticMarkup(createElement(DiagnosisProgress, { text: 'Checking your website', percent: 37 }))
+    assert.match(markup, /role="progressbar"/)
+    assert.match(markup, /aria-valuenow="37"/)
+    assert.match(markup, /aria-valuemin="0"/)
+    assert.match(markup, /aria-valuemax="100"/)
+    assert.match(markup, /style="width:37%"/)
+  })
+
+  test('the bar stops its animation when the visitor asks for less motion', () => {
+    const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    assert.match(page, /prefers-reduced-motion: reduce\)\s*\{\s*\.progress-fill\s*\{\s*transition: none/)
   })
 
   test('messages written in the form and the email box', async () => {

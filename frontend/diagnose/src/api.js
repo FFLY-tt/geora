@@ -1,15 +1,29 @@
-// Backend base URL. Hardcoded for now; swap for an env var
-// (e.g. import.meta.env.VITE_API_BASE_URL) once a real deployment target exists.
-const API_BASE_URL = 'http://localhost:8000'
+// Backend base URL, from the environment (VITE_API_BASE_URL). Empty means the same address as the page, which is
+// what the dev server does too: it passes /api on to the backend (see vite.config.js).
+const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+
+const SERVER_TROUBLE = 'Something went wrong while running the check. Please try again in a few minutes.'
+const NO_CONNECTION = "We couldn't reach our servers. Check your internet connection and try again."
+
+/** The one sentence the backend wrote for a 422, or undefined. */
+function plainDetail(errorBody) {
+  try {
+    const detail = JSON.parse(errorBody).detail
+    return typeof detail === 'string' ? detail : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /**
- * Run the diagnosis for a company/domain against the backend.
- * Throws an Error with a clear message on network failure or non-200 response.
+ * Start a diagnosis for a company and domain. The backend answers at once with an id, and with the result when one
+ * from the last 24 hours exists. Returns { id, status, progress_percent, progress_text, error, result }.
+ * Throws an Error with a plain message on network failure or a failed request.
  */
-export async function runDiagnosis(companyName, domain, competitors = '') {
+export async function startDiagnosis(companyName, domain, competitors = '') {
   let response
   try {
-    response = await fetch(`${API_BASE_URL}/api/diagnose`, {
+    response = await fetch(`${API_BASE_URL}/api/diagnoses`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -20,7 +34,7 @@ export async function runDiagnosis(companyName, domain, competitors = '') {
     })
   } catch (error) {
     console.error('Diagnosis request could not be sent:', error)
-    throw new Error("We couldn't reach our servers. Check your internet connection and try again.")
+    throw new Error(NO_CONNECTION)
   }
 
   if (!response.ok) {
@@ -28,15 +42,37 @@ export async function runDiagnosis(companyName, domain, competitors = '') {
     console.error(`Diagnosis request failed (${response.status}):`, errorBody)
     // The one input problem the backend explains in plain words (e.g. too many competitors).
     if (response.status === 422) {
-      let detail
-      try {
-        detail = JSON.parse(errorBody).detail
-      } catch {
-        detail = undefined
-      }
-      if (typeof detail === 'string') throw new Error(detail)
+      const detail = plainDetail(errorBody)
+      if (detail) throw new Error(detail)
     }
-    throw new Error('Something went wrong while running the check. Please try again in a few minutes.')
+    throw new Error(SERVER_TROUBLE)
+  }
+
+  return response.json()
+}
+
+/** The error thrown when the id is not known. The page then goes back to the form. */
+export class DiagnosisNotFound extends Error {}
+
+/**
+ * Ask how a diagnosis is doing. Returns { id, status, progress_percent, progress_text, error, result }.
+ * Throws DiagnosisNotFound for an unknown id, and an Error with a plain message when the servers cannot be reached.
+ */
+export async function fetchDiagnosis(id) {
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}/api/diagnoses/${encodeURIComponent(id)}`)
+  } catch (error) {
+    console.error('Diagnosis status could not be read:', error)
+    throw new Error(NO_CONNECTION)
+  }
+
+  if (response.status === 404) {
+    throw new DiagnosisNotFound(plainDetail(await response.text()) ?? 'We could not find this check. Please start a new one.')
+  }
+  if (!response.ok) {
+    console.error(`Diagnosis status failed (${response.status}):`, await response.text())
+    throw new Error(SERVER_TROUBLE)
   }
 
   return response.json()
