@@ -16,7 +16,7 @@ target_metadata = Base.metadata
 
 
 def _url() -> str:
-    url = config.attributes.get("url") or settings.database_url
+    url = config.attributes.get("url") or settings.database_url_value()
     if not url:
         raise SystemExit("DATABASE_URL is not set")
     return url

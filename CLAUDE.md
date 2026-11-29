@@ -111,11 +111,12 @@ it is true, with one sentence of why.
 - Test database (once per Mac): `/opt/homebrew/opt/postgresql@16/bin/psql -d postgres -c "CREATE DATABASE geora_test OWNER geora_app;"`
   run as your Mac user (the Homebrew superuser). The tests build the same tables in it by themselves.
   They find it from `DATABASE_URL` with the database name changed to `geora_test`, or from `TEST_DATABASE_URL`.
-  A test database name must end with `_test`, and tests never touch the real database.
+  A test database name must end with `_test`. `GEORA_ENV=test` is what makes the code refuse any other database,
+  so always set it when you run the diagnose_service tests.
 - Import the old local files (`state/` and `data/`) into the database, safe to run again, never deletes the files:
   `cd backend/diagnose_service && ../venv/bin/python ../scripts/import_local_state.py`. It prints counts only.
 - Tests, same as CI: `cd backend/agent_service && python -m unittest discover tests`,
-  `cd backend/diagnose_service && python -m unittest discover tests`,
+  `cd backend/diagnose_service && GEORA_ENV=test python -m unittest discover tests`,
   `cd frontend/diagnose && npm test`.
 - Never read, print, cat or grep the contents of `backend/.env`. To check it, list variable
   names only (`cut -d= -f1 backend/.env`) or count one name (`grep -c '^DATABASE_URL=' backend/.env`).

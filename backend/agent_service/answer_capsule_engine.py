@@ -137,7 +137,7 @@ def _find_existing_answer(question: str, page_text: str) -> str | None:
 def _call_deepseek_for_category_and_questions(homepage_text: str) -> dict:
     url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
     headers = {
-        "Authorization": f"Bearer {settings.deepseek_api_key}",
+        "Authorization": f"Bearer {settings.deepseek_key()}",
         "Content-Type": "application/json",
         "User-Agent": settings.http_user_agent,
     }
@@ -207,7 +207,7 @@ def _suggest_placement(question: str) -> str:
 def _call_deepseek_for_capsule(question: str, page_text: str) -> dict:
     url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
     headers = {
-        "Authorization": f"Bearer {settings.deepseek_api_key}",
+        "Authorization": f"Bearer {settings.deepseek_key()}",
         "Content-Type": "application/json",
         "User-Agent": settings.http_user_agent,
     }

@@ -42,6 +42,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      GEORA_ENV: test
       # A throwaway database that exists only for this job. The name must end with _test.
       DATABASE_URL: postgresql+psycopg://geora_app:ci_only_password@localhost:5432/geora_test
       TEST_DATABASE_URL: postgresql+psycopg://geora_app:ci_only_password@localhost:5432/geora_test

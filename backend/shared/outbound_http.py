@@ -62,7 +62,7 @@ _run_id: contextvars.ContextVar[str] = contextvars.ContextVar("outbound_run_id",
 
 def set_run_id(value: str | None = None) -> str:
     """Set the run id for the current request or task (made up when not given) and return it. It appears in every outbound log line."""
-    run_id = value or uuid.uuid4().hex[:12]
+    run_id = value or str(uuid.uuid4())
     _run_id.set(run_id)
     return run_id
 

@@ -18,7 +18,7 @@ from alembic.config import Config  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 
-from shared.config import settings  # noqa: E402
+from shared.config import running_in_test, settings  # noqa: E402
 from shared.db import session as db_session  # noqa: E402
 from shared.db.models import Base  # noqa: E402
 
@@ -28,11 +28,13 @@ _migrated_url: str | None = None
 
 def test_database_url() -> str:
     """TEST_DATABASE_URL, else the settings URL pointed at the geora_test database."""
+    if not running_in_test():
+        raise RuntimeError("Set GEORA_ENV=test to run the tests, for example: GEORA_ENV=test python -m unittest discover tests")
     explicit = os.getenv("TEST_DATABASE_URL")
     if explicit:
         url = make_url(explicit)
-    elif settings.database_url:
-        url = make_url(settings.database_url).set(database="geora_test")
+    elif settings.database_url_value():
+        url = make_url(settings.database_url_value()).set(database="geora_test")
     else:
         raise unittest.SkipTest("No test database: set TEST_DATABASE_URL or DATABASE_URL (see CLAUDE.md, Mac setup)")
     if not (url.database or "").endswith("_test"):

@@ -117,4 +117,4 @@ def save_result(domain: str, result: dict, diagnosis_id: str | None = None) -> d
     Saving the same `diagnosis_id` again returns the row already stored
     and adds nothing, so a retry of one run is safe.
     """
-    return results.add_result(domain, result, CACHE_TTL, diagnosis_id or uuid.uuid4().hex)
+    return results.add_result(domain, result, CACHE_TTL, diagnosis_id or str(uuid.uuid4()))

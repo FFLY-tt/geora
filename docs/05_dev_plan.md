@@ -46,6 +46,8 @@ calls and the database come first.
 - **Depends on.** None.
 
 ### T1.3 PostgreSQL and Alembic (size M)
+- **Status.** Done, merged in pull request #30 (2026-11-28). The follow up fixes are in the pull requests of the
+  task after it: secrets and ids, question sets in the database, and the providers module.
 - **Goal.** SQLAlchemy 2 and Alembic. Tables `diagnosis_results`, `leads`, `api_call_log`, `workspaces`,
   `judgments`, `company_categories`. The result cache, the leads store and the judgment cache move from
   files to the database. CI gets a `postgres:16` service and a migration check. (Old P3 and P4.)
@@ -75,6 +77,8 @@ calls and the database come first.
 - **Accept when.** `uvicorn` and the worker start from one code base; the diagnosis response has the same
   shape as before except for the fact check; the retired code and its tests are gone and the rest of the
   tests pass in CI.
+- **Also.** The answer capsule cache of `agent_service` (`_cache_store.py`, files under `agent_service/data/`)
+  moves into the database in this task, when the two services are merged. Decided 2026-11-28.
 - **Cost.** Build: M. Run: saves the fact check calls on every free diagnosis.
 - **Depends on.** T1.3.
 
@@ -229,6 +233,9 @@ a backup.
   builds the images. Deploy to the VPS. (Old P10.)
 - **Accept when.** `docker compose up` on a clean machine gives a working site over HTTPS; the health
   endpoint fails when the database is down; the runbook steps work as written.
+- **Also.** After the deployment and the import on the VPS (`import_local_state.py`), delete the old files
+  under `diagnose_service/state/` that were only kept as an import source (`company_categories.json`,
+  `judgments/`, and `question_sets.json` once it is imported). Decided 2026-11-28.
 - **Cost.** Build: M. Run: the VPS, about 5 to 10 euro a month [ASSUMPTION].
 - **Depends on.** T1.4, T1.5.
 

@@ -7,10 +7,11 @@ calling `os.getenv` / `os.environ` directly.
 """
 
 import os
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 from dotenv import load_dotenv
+from pydantic import SecretStr
 
 # Load variables from backend/.env (shared by every service under
 # backend/, one API-key set for all of them) rather than a cwd-relative
@@ -71,8 +72,10 @@ class OutboundSettings:
 class Settings:
     """Immutable snapshot of the application configuration."""
 
-    perplexity_api_key: str | None
-    deepseek_api_key: str | None
+    # Secrets are SecretStr: printing, repr, logs and error texts show only '**********'.
+    # A plain str given to the constructor (tests) is wrapped. Read a value with the methods below.
+    perplexity_api_key: SecretStr | None
+    deepseek_api_key: SecretStr | None
     contact_email: str | None = None
 
     # --- Perplexity API ---------------------------------------------------
@@ -98,7 +101,25 @@ class Settings:
     free_diagnosis_per_ip_per_day: int = 3
 
     # PostgreSQL connection string. Read only from DATABASE_URL, never logged.
-    database_url: str | None = field(default=None, repr=False)
+    database_url: SecretStr | None = None
+
+    def __post_init__(self):
+        for name in ("perplexity_api_key", "deepseek_api_key", "database_url"):
+            value = getattr(self, name)
+            if isinstance(value, str):
+                object.__setattr__(self, name, SecretStr(value))
+
+    def perplexity_key(self) -> str:
+        """The Perplexity key as plain text, for the one place that builds the request header. Empty when not set."""
+        return self.perplexity_api_key.get_secret_value() if self.perplexity_api_key else ""
+
+    def deepseek_key(self) -> str:
+        """The DeepSeek key as plain text, for the one place that builds the request header. Empty when not set."""
+        return self.deepseek_api_key.get_secret_value() if self.deepseek_api_key else ""
+
+    def database_url_value(self) -> str | None:
+        """The connection string as plain text, only for creating the engine. Never log it."""
+        return self.database_url.get_secret_value() if self.database_url else None
 
     def cors_origins(self, defaults: tuple[str, ...]) -> list[str]:
         """The front end origins allowed to call the API: ALLOWED_ORIGINS when it is set, else the service's local development `defaults`."""
@@ -111,6 +132,16 @@ class Settings:
     def has_deepseek_key(self) -> bool:
         """Return True if a DeepSeek API key is configured."""
         return bool(self.deepseek_api_key)
+
+
+def running_in_test() -> bool:
+    """True when GEORA_ENV=test. Read each time, so a test runner may set it late. The tests and CI set it."""
+    return os.getenv("GEORA_ENV", "").strip().lower() == "test"
+
+
+def _secret(name: str) -> SecretStr | None:
+    value = os.getenv(name)
+    return SecretStr(value) if value else None
 
 
 def _load_outbound() -> OutboundSettings:
@@ -160,14 +191,14 @@ def _load_number(name: str, kind: type, default):
 def _load_settings() -> Settings:
     """Build a Settings instance from the current process environment."""
     return Settings(
-        perplexity_api_key=os.getenv("PERPLEXITY_API_KEY") or None,
-        deepseek_api_key=os.getenv("DEEPSEEK_API_KEY") or None,
+        perplexity_api_key=_secret("PERPLEXITY_API_KEY"),
+        deepseek_api_key=_secret("DEEPSEEK_API_KEY"),
         contact_email=os.getenv("CONTACT_EMAIL") or None,
         outbound=_load_outbound(),
         allowed_origins=_load_allowed_origins(),
         free_diagnosis_daily_budget_usd=_load_number("FREE_DIAGNOSIS_DAILY_BUDGET_USD", float, 5.0),
         free_diagnosis_per_ip_per_day=_load_number("FREE_DIAGNOSIS_PER_IP_PER_DAY", int, 3),
-        database_url=os.getenv("DATABASE_URL") or None,
+        database_url=_secret("DATABASE_URL"),
     )
 
 

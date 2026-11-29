@@ -25,7 +25,7 @@ def add_result(domain: str, result: dict, ttl: timedelta, diagnosis_id: str | No
     `diagnosis_id` twice keeps the first row and returns it, so a retry adds nothing.
     """
     created = created_at or _utcnow()
-    run_id = diagnosis_id or uuid.uuid4().hex
+    run_id = diagnosis_id or str(uuid.uuid4())
     with session_scope() as session:
         session.execute(
             insert(DiagnosisResult)

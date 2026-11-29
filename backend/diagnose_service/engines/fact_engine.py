@@ -144,7 +144,7 @@ def _call_perplexity(query: str) -> dict:
     """
     url = f"{settings.perplexity_api_base_url}/chat/completions"
     headers = {
-        "Authorization": f"Bearer {settings.perplexity_api_key}",
+        "Authorization": f"Bearer {settings.perplexity_key()}",
         "Content-Type": "application/json",
         "User-Agent": settings.http_user_agent,
     }
@@ -173,7 +173,7 @@ def _call_deepseek_for_fact_comparison(company_name: str, official_text: str, th
     """
     url = f"{settings.deepseek_api_base_url}/v1/chat/completions"
     headers = {
-        "Authorization": f"Bearer {settings.deepseek_api_key}",
+        "Authorization": f"Bearer {settings.deepseek_key()}",
         "Content-Type": "application/json",
         "User-Agent": settings.http_user_agent,
     }
