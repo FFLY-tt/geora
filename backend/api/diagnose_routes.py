@@ -17,11 +17,7 @@ from diagnosis import pipeline
 from diagnosis.competitors import CompetitorInputError, parse_competitors, signature
 from diagnosis.leads_store import save_lead
 from diagnosis.models import DiagnosisRequest, DiagnosisResponse, LeadCaptureRequest
-from diagnosis.result_cache import (
-    get_cached_result_with_id,
-    get_result_by_diagnosis_id,
-    update_cached_competitors,
-)
+from diagnosis.result_cache import get_cached_result_with_id, get_result_by_diagnosis_id
 from diagnosis.site_readiness import build_site_readiness
 from diagnosis.source_bars import build_source_bars
 from shared.db.repositories import jobs
@@ -51,6 +47,26 @@ def _shape(entry: dict) -> dict:
     return DiagnosisResponse(**entry).model_dump()
 
 
+def _for_requester(entry: dict, competitors: list[dict]) -> dict:
+    """
+    The stored result with the competitor list of the person who asks. The stored entry is shared by everyone
+    who asks for the same domain, so it is never changed here: the count is made again from the stored answers
+    for each request. No AI call and no write.
+    """
+    if signature(entry.get("competitors")) != signature(competitors):
+        comparison = pipeline.comparison(entry.get("company_name", ""), entry.get("domain", ""), competitors, entry)
+        entry = {**entry, "competitors": competitors or None, "competitor_comparison": comparison}
+    return entry
+
+
+def _requester_competitors(entry: dict, text: str | None) -> list[dict]:
+    """The list the requester typed, or none. A list that cannot be read counts as none when only reading."""
+    try:
+        return parse_competitors(text, entry.get("company_name", ""), entry.get("domain", ""))
+    except CompetitorInputError:
+        return []
+
+
 @router.post("/api/diagnoses")
 async def start_diagnosis(request: DiagnosisRequest) -> JSONResponse:
     """
@@ -70,12 +86,8 @@ async def start_diagnosis(request: DiagnosisRequest) -> JSONResponse:
     found = await asyncio.to_thread(get_cached_result_with_id, request.domain)
     if found:
         diagnosis_id, cached = found
-        if signature(cached.get("competitors")) != signature(competitors):
-            # A different competitor list: recount from the answers stored with the result. No new diagnosis
-            # and no new AI call.
-            comparison = await asyncio.to_thread(pipeline.comparison, request.company_name, request.domain, competitors, cached)
-            updated = await asyncio.to_thread(update_cached_competitors, request.domain, competitors, comparison)
-            cached = updated or {**cached, "competitors": competitors or None, "competitor_comparison": comparison}
+        # This person's own list, counted again from the stored answers. No new diagnosis, no AI call, no write.
+        cached = await asyncio.to_thread(_for_requester, {**cached, "company_name": request.company_name}, competitors)
         # "Since last time" belongs to the run that made the result, not to a repeat visit.
         cached = {key: value for key, value in cached.items() if not key.startswith("previous_")}
         logger.info("Diagnosis %s: answered from the stored result for %s", diagnosis_id, request.domain)
@@ -91,8 +103,11 @@ async def start_diagnosis(request: DiagnosisRequest) -> JSONResponse:
 
 
 @router.get("/api/diagnoses/{diagnosis_id}")
-async def read_diagnosis(diagnosis_id: str) -> dict:
-    """The state of one diagnosis: status, progress, and the result once it is done. A page reload asks this with the id in its address."""
+async def read_diagnosis(diagnosis_id: str, competitors: str | None = None) -> dict:
+    """
+    The state of one diagnosis: status, progress, and the result once it is done. A page reload asks this with the
+    id in its address. `competitors` is the asker's own list; the result shows that list and no one else's.
+    """
     if len(diagnosis_id) > 64:
         raise HTTPException(status_code=404, detail=NOT_FOUND_MESSAGE)
     job = await asyncio.to_thread(jobs.get, diagnosis_id)
@@ -101,10 +116,12 @@ async def read_diagnosis(diagnosis_id: str) -> dict:
         entry = await asyncio.to_thread(get_result_by_diagnosis_id, diagnosis_id)
         if entry is None:
             raise HTTPException(status_code=404, detail=NOT_FOUND_MESSAGE)
+        entry = await asyncio.to_thread(_for_requester, entry, _requester_competitors(entry, competitors))
         return _status_body(diagnosis_id, "done", 100, _DONE_TEXT, result=_shape(entry))
     if job.status == "done":
         entry = await asyncio.to_thread(get_result_by_diagnosis_id, job.id)
         if entry is not None:
+            entry = await asyncio.to_thread(_for_requester, entry, _requester_competitors(entry, competitors))
             return _status_body(job.id, "done", 100, job.progress_text, result=_shape(entry))
         # Done, but the result is not readable: say so, never show an empty page.
         return _status_body(job.id, "failed", job.progress_percent, job.progress_text, error=pipeline.REASON_TOO_MANY_TRIES)

@@ -67,7 +67,7 @@ export default function App() {
 
     async function poll() {
       try {
-        const body = await fetchDiagnosis(diagnosisId)
+        const body = await fetchDiagnosis(diagnosisId, lastInputs.current?.[2] ?? '')
         if (cancelled) return
         missed = 0
         setTracker((current) => receive(current, body.status, body.progress_percent))

@@ -344,6 +344,22 @@ competitors, buying questions without product names, plain text rules, the two b
 8. **`KNOWN_PRODUCT_NAMES` is written by hand** and will miss names. It is our own judgment and easy to extend.
 9. **Pages that could not be opened.** Some third party sites block our requests. These pages are left out of
    the bars, which is correct but means the bars can show fewer pages than AI read.
+10. **A kill in the middle of the "answering the questions" step is paid for again.** That step stores its
+    output only when all 15 answers are done. A worker that dies half way repeats the paid calls. Fix when real
+    paid volume exists: store each answer on its own as it arrives.
+11. **No daily budget and no limit per IP yet.** Both wait for T4.2. Until then the api must not be reachable
+    from the public internet.
+12. **A page reload loses the competitor list.** The list is kept only in the open page and sent with each
+    status request. After a reload the result shows no competitor part until the form is filled in again.
+
+### Waiting for the real engine
+
+These need one real diagnosis with a paid answer engine. They are not done and must not be guessed.
+
+- Step 0: one real diagnosis, with timing of every step.
+- Cost calibration: replace the estimated cost per diagnosis with the measured one.
+- Progress weight calibration: set the share of each step from the measured times.
+- Whether the steps should run in parallel: decide from the measured times.
 
 ## Next steps
 
@@ -426,7 +442,7 @@ packages it.
 - **Does.** `diagnosis_jobs` and the worker with `FOR UPDATE SKIP LOCKED`, heartbeat and retry. Steps with
   stored output. The job key and sharing of a running job. `POST /api/diagnoses` returns an id and
   `GET /api/diagnoses/{id}` returns the status, a progress label and the result. Competitors are applied per
-  request. The old `POST /api/diagnose` stays for one release and is marked as old.
+  request. The old synchronous `POST /api/diagnose` route was removed.
 - **Does not.** No front end change, no abuse limits yet.
 - **Closes.** G8, G10, G11, G19, G22, G23, G25, G38. (G37, the hand written product name list, stays as it is.)
 - **Accept when.** Two identical requests at once make one job and one set of API calls; a worker killed in

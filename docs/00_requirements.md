@@ -105,3 +105,13 @@ can see (see `CLAUDE.md`).
 | # | Date | Requirement |
 |---|---|---|
 | R29 | 2026-11-28 | After every pull request is finished, the planner explains it to the owner in plain words: what changed, what it is good for, and what the owner has to do. No technical language. |
+
+## How the employee's skills are built (recorded 2026-11-29)
+
+| # | Date | Requirement |
+|---|---|---|
+| R30 | 2026-11-29 | The professional ability of the digital employee is built as skills. A skill is a folder in the repository: a `SKILL.md` and optional templates and scripts. It says when to use it and how to do it. It is versioned in git. The owner can improve how the employee works by editing the text, without changing code. |
+| R31 | 2026-11-29 | Use a fixed flow plus skills. Code decides the steps, the approvals, the publishing, the measuring and the spending cap. A step that needs AI judgment or writing loads the matching skill. The agent never decides the flow by itself. |
+| R32 | 2026-11-29 | SEO and GEO both use skills. Each row of the diagnosis result has a skill that closes its gap. Best tools lists: get into the list. Guides and articles: get into the article. Review sites and news: improve the profile on review sites. Community discussions: draft answers, a person posts them. Your own website: pages written for AI to read, comparison pages and alternative pages. Site readiness: fix what AI cannot read. Two skills cut across all rows: brand fact consistency and brand voice. `answer_capsule_engine` becomes the "pages written for AI to read" skill later. |
+| R33 | 2026-11-29 | Later, skills plus an MCP interface to geora data can be packaged as a plugin and sold to teams and agencies that use Claude (Phase 3 and later). |
+
