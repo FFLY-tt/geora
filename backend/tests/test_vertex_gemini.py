@@ -7,6 +7,7 @@ engine name in the cache keys and in the result.
 import logging
 import unittest
 from datetime import timedelta
+from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 import google.auth.exceptions
@@ -26,9 +27,14 @@ from tests._question_fixtures import QUESTIONS_15
 SECRET_TOKEN = "ya29.fake-secret-token"
 VERTEX = Settings(
     perplexity_api_key=None, deepseek_api_key=None, answer_engine="vertex_gemini",
-    vertex_project_id="my-project", vertex_location="global", vertex_model="gemini-test",
+    vertex_project_id="my-project", vertex_location="global", vertex_model="gemini-3.5-flash",
 )
 REDIRECT = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/"
+
+
+def _to_column(value: Decimal) -> Decimal:
+    """The column keeps 6 decimals."""
+    return value.quantize(Decimal("0.000001"))
 
 
 def _response(status: int, body: dict | None = None) -> requests.Response:
@@ -83,7 +89,7 @@ class VertexCallTests(DatabaseTestCase):
         response, post, credentials = self._generate(_response(200, _answer()))
         self.assertEqual(response.status_code, 200)
         url = post.call_args.args[0]
-        self.assertEqual(url, "https://aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/google/models/gemini-test:generateContent")
+        self.assertEqual(url, "https://aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/google/models/gemini-3.5-flash:generateContent")
         self.assertNotIn(SECRET_TOKEN, url)
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], f"Bearer {SECRET_TOKEN}")
         self.assertEqual(post.call_args.kwargs["provider"], "vertex_gemini")
@@ -139,17 +145,76 @@ class VertexCallTests(DatabaseTestCase):
         self.assertIsInstance(error, providers.ProviderAuthError)
         self.assertEqual(post.call_count, 1)
 
-    def test_a_used_up_quota_is_not_retried(self):
-        error, post, _ = self._generate(_response(429))
-        self.assertIsInstance(error, providers.ProviderQuotaError)
-        self.assertEqual(post.call_args.kwargs["retry_429"], False)
+    def test_a_429_is_a_pause_and_a_retry_not_the_end_of_the_diagnosis(self):
+        response, post, _ = self._generate(_response(429))
+        self.assertEqual(response.status_code, 429)  # left to the caller as an error of that one answer
+        self.assertTrue(post.call_args.kwargs.get("retry_429", True))  # the client keeps its pauses and retries
+        with self.assertRaises(requests.HTTPError):
+            response.raise_for_status()
 
-    def test_tokens_include_thinking_and_an_unknown_price_gives_an_empty_cost(self):
-        self._generate(_response(200, _answer()))
-        usage = core._usage("vertex_gemini", _answer())
-        self.assertEqual((usage["tokens_in"], usage["tokens_out"]), (41, 65 + 373))
-        entry = prices.load_prices()["vertex_gemini/gemini-3.5-flash"]
-        self.assertTrue(all(v is None for k, v in entry.items() if k.endswith("_usd")))
+    def test_tokens_include_thinking_and_the_searches_are_counted_from_the_answer(self):
+        body = _answer()
+        body["candidates"][0]["groundingMetadata"]["webSearchQueries"] = ["a", "b"]
+        usage = core._usage("vertex_gemini", body)
+        self.assertEqual((usage["tokens_in"], usage["tokens_out"], usage["search_queries"]), (41, 65 + 373, 2))
+        self.assertEqual(core._usage("vertex_gemini", _answer())["search_queries"], 0)  # no grounding, no search
+
+    def _cost_of_one_call(self, searches, before=0):
+        """Make one call that did `searches` web searches in a month that already had `before`. Returns the logged row."""
+        from shared.db.models import ApiCallLog
+        from shared.db.session import session_scope
+
+        if before:
+            with session_scope() as session:
+                session.add(ApiCallLog(provider="vertex_gemini", model="other-model", status="ok", search_queries=before))
+        body = _answer()
+        body["candidates"][0]["groundingMetadata"]["webSearchQueries"] = [f"q{i}" for i in range(searches)]
+        self._generate(_response(200, body))
+        with session_scope() as session:
+            from sqlalchemy import select
+
+            rows = list(session.scalars(select(ApiCallLog).where(ApiCallLog.model == VERTEX.vertex_model).order_by(ApiCallLog.id)))
+            return rows[-1]
+
+    def test_the_cost_is_the_tokens_at_the_official_price_and_searches_inside_the_free_allowance_cost_nothing(self):
+        row = self._cost_of_one_call(searches=2)
+        self.assertEqual(row.search_queries, 2)
+        self.assertEqual(row.cost_usd, row.estimated_cost_usd)
+        # 41 prompt tokens at 1.5 and 438 output tokens at 9.0 dollars per million
+        self.assertEqual(row.cost_usd, _to_column((Decimal("1.5") * 41 + Decimal("9.0") * 438) / 1_000_000))
+        self.assertEqual(row.cost_source, "price_table")
+
+    def test_searches_over_the_free_allowance_cost_14_dollars_per_1000(self):
+        tokens = (Decimal("1.5") * 41 + Decimal("9.0") * 438) / 1_000_000
+        crossing = self._cost_of_one_call(searches=3, before=4999)  # 4999 used, this call brings it to 5002: two are paid
+        self.assertEqual(crossing.cost_usd, _to_column(tokens + Decimal("14.0") * 2 / 1000))
+
+    def test_once_the_allowance_is_used_every_search_is_paid(self):
+        tokens = (Decimal("1.5") * 41 + Decimal("9.0") * 438) / 1_000_000
+        row = self._cost_of_one_call(searches=3, before=6000)
+        self.assertEqual(row.cost_usd, _to_column(tokens + Decimal("14.0") * 3 / 1000))
+
+    def test_last_months_searches_do_not_use_this_months_allowance(self):
+        from datetime import datetime, timezone
+
+        from shared.db.models import ApiCallLog
+        from shared.db.repositories import api_calls
+        from shared.db.session import session_scope
+
+        with session_scope() as session:
+            session.add(ApiCallLog(provider="vertex_gemini", status="ok", search_queries=9000,
+                                   created_at=api_calls.month_start(datetime.now(timezone.utc)) - timedelta(days=1)))
+        self.assertEqual(api_calls.search_queries_this_month("vertex_gemini"), 0)
+
+    def test_when_the_count_of_earlier_searches_cannot_be_read_the_cost_is_empty_not_a_guess(self):
+        from shared.db.repositories import api_calls
+
+        with patch.object(api_calls, "search_queries_this_month", side_effect=RuntimeError("db")):
+            row = self._cost_of_one_call(searches=2)
+        self.assertIsNone(row.cost_usd)
+        self.assertEqual(row.search_queries, 2)
+
+    def test_a_search_price_without_a_count_gives_no_cost(self):
         self.assertIsNone(prices.estimate_cost_usd("vertex_gemini", "gemini-3.5-flash", 41, 438))
 
     def test_no_project_or_model_refuses_to_call(self):
@@ -188,6 +253,27 @@ class GroundingLinkTests(unittest.TestCase):
     def test_a_redirect_that_leads_back_to_google_or_nowhere_is_dropped(self):
         raw = self._call(_answer(links=[REDIRECT + "a", REDIRECT + "b"]), {REDIRECT + "a": None, REDIRECT + "b": REDIRECT + "x"})
         self.assertEqual((raw["citations"], raw["links_unresolved"]), ([], 2))
+
+    def test_the_thinking_level_of_the_settings_is_sent_and_empty_means_the_model_default(self):
+        for level, expected in (("minimal", {"thinkingConfig": {"thinkingLevel": "minimal"}}), ("", None)):
+            settings = Settings(**{**VERTEX.__dict__, "vertex_thinking_level": level})
+            with patch.object(citation_engine, "settings", settings), \
+                 patch.object(citation_engine.providers, "vertex_gemini_generate", return_value=_response(200, _answer())) as generate:
+                citation_engine._call_vertex_gemini("q")
+            self.assertEqual(generate.call_args.args[0].get("generationConfig"), expected)
+
+    def test_vertex_waits_longer_for_an_answer_than_other_services(self):
+        self.assertEqual(Settings(perplexity_api_key=None, deepseek_api_key=None).vertex_thinking_level, "minimal")
+        outbound = VERTEX.outbound
+        self.assertEqual(outbound.timeouts_for("vertex_gemini"), (90.0, 120.0))
+        self.assertEqual(outbound.timeouts_for("deepseek"), (outbound.read_timeout_seconds, outbound.total_timeout_seconds))
+        self.assertLess(outbound.read_timeout_seconds, 90.0)
+
+    def test_the_engine_method_is_part_of_the_job_key(self):
+        with patch.object(pipeline, "settings", VERTEX):
+            key = pipeline.job_key("ExampleCo", "exampleco.com")
+            with patch.dict(citation_engine.ANSWER_ENGINE_METHODS, {"vertex_gemini": "v99"}):
+                self.assertNotEqual(key, pipeline.job_key("ExampleCo", "exampleco.com"))
 
     def test_an_answer_with_no_search_has_no_citations_and_is_still_an_answer(self):
         raw = self._call({"candidates": [{"content": {"parts": [{"text": "Plain answer."}]}}]}, {})

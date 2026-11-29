@@ -47,7 +47,7 @@ class DimensionScore(BaseModel):
 
 
 class DiagnosisResponse(BaseModel):
-    """Full response body for POST /api/diagnose."""
+    """The result of one diagnosis: the body of GET /api/diagnoses/{id} once it is done."""
 
     company_name: str = Field(..., description="Target company name, echoed back from the request.")
     domain: str = Field(..., description="Target company domain, echoed back from the request.")

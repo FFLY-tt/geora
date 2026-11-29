@@ -84,6 +84,7 @@ def job_key(company_name: str, domain: str) -> str:
         "question_set_method": citation_engine.QUESTION_SET_METHOD_VERSION,
         # Answers of different engines are never mixed.
         "answer_engine": settings.answer_engine,
+        "answer_engine_method": citation_engine.ANSWER_ENGINE_METHODS[settings.answer_engine],
     }
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
 

@@ -9,13 +9,14 @@
   },
   "models": {
     "vertex_gemini/gemini-3.5-flash": {
-      "input_per_million_usd": null,
-      "output_per_million_usd": null,
-      "cache_hit_input_per_million_usd": null,
-      "per_request_usd": null,
-      "source": null,
+      "input_per_million_usd": 1.5,
+      "output_per_million_usd": 9.0,
+      "cache_hit_input_per_million_usd": 0.15,
+      "search_free_per_month": 5000,
+      "search_per_1000_usd": 14.0,
+      "source": "https://cloud.google.com/model-garden/pricing",
       "source_date": "2026-11-29",
-      "note": "UNKNOWN. No reliable source was found for the token prices or for the price of one search grounded request, so every price is null and the cost of a call is stored as empty. Tokens are still counted, and tokens_out includes the thinking tokens. Fill these in from the official page, never from a guess."
+      "note": "Official page. Global endpoint, Standard tier. The output price includes thinking tokens. Flex and Batch cost half and are not used. Grounding with Google Search is billed per search query, not per request: the first 5000 queries of a month are free (Gemini 3 and 4 together, counted here over the whole vertex_gemini provider), after that 14 dollars per 1000 queries. The number of queries of a call is read from the answer and kept in api_call_log.search_queries."
     },
     "perplexity/sonar": {
       "input_per_million_usd": 0.25,

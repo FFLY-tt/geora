@@ -101,8 +101,8 @@ it is true, with one sentence of why.
   directory to PATH. Start the database with `brew services start postgresql@16` (port 5432).
 - Gemini on Vertex AI (`ANSWER_ENGINE=vertex_gemini`) is a development engine for the owner's Mac only. It signs in
   with the Application Default Credentials from `gcloud auth application-default login`, so there is no key.
-  `VERTEX_PROJECT_ID` and `VERTEX_LOCATION` (default `global`) go in `backend/.env`, and `VERTEX_GEMINI_MODEL` can
-  change the model. Never read or print anything under `~/.config/gcloud/` or an access token. At most
+  `VERTEX_PROJECT_ID` and `VERTEX_LOCATION` (default `global`) go in `backend/.env`, and `VERTEX_GEMINI_MODEL` and
+  `VERTEX_GEMINI_THINKING_LEVEL` (default `minimal`) can change the model and how much it thinks. Never read or print anything under `~/.config/gcloud/` or an access token. At most
   `GEMINI_MAX_DIAGNOSES_PER_DAY` (default 10) diagnoses start per day with it. CI has no Google login, so tests use
   fake responses. The engine of the VPS is decided later.
 - Backend venv is per machine, never copied: `python3.13 -m venv backend/venv`, then

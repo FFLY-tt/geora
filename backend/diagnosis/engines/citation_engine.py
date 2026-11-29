@@ -116,6 +116,11 @@ METHOD_VERSION = "v5"
 # v4: no product, company or brand names in a question (rule check + review).
 QUESTION_SET_METHOD_VERSION = "v4"
 
+# How the answers of each engine are asked. A change in how an engine is asked changes its answers, so it gets a new
+# version here: it is part of the job key and of the provenance, and results of an older version are not compared.
+#   vertex_gemini v1: the model's own thinking level. v2: thinking level set by VERTEX_GEMINI_THINKING_LEVEL (minimal).
+ANSWER_ENGINE_METHODS = {"perplexity": "v1", "vertex_gemini": "v2"}
+
 MAX_GENERATION_ATTEMPTS = 3
 
 # Each brand-free query is sent to Perplexity this many times. It used to be
@@ -1153,6 +1158,8 @@ def _call_vertex_gemini(query: str) -> dict:
     resolved are counted in `links_unresolved`. Raises requests.RequestException when there is no usable answer.
     """
     payload = {"contents": [{"role": "user", "parts": [{"text": query}]}], "tools": [{"google_search": {}}]}
+    if settings.vertex_thinking_level:
+        payload["generationConfig"] = {"thinkingConfig": {"thinkingLevel": settings.vertex_thinking_level}}
     response = providers.vertex_gemini_generate(payload, purpose="answer")
     response.raise_for_status()
     body = response.json()

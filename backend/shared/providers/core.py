@@ -13,6 +13,7 @@ import requests
 from shared import outbound_http
 from shared.config import settings
 from shared.db.repositories import api_calls
+from shared.providers import prices as prices_module
 from shared.providers.prices import estimate_cost_usd
 
 logger = logging.getLogger(__name__)
@@ -138,7 +139,7 @@ def _api_key(provider: str, workspace_id: int | None) -> str:
     """
     if workspace_id is not None and settings.workspace_own_keys_enabled:
         raise NotImplementedError("Keys of the customer's own are not built yet")
-    return {"perplexity": settings.perplexity_key, "gemini": settings.gemini_key, "deepseek": settings.deepseek_key, "anthropic": settings.anthropic_key}[provider]()
+    return {"perplexity": settings.perplexity_key, "deepseek": settings.deepseek_key, "anthropic": settings.anthropic_key}[provider]()
 
 
 def _record(**fields) -> None:
@@ -169,8 +170,8 @@ def _usage(provider: str, body: object) -> dict:
     What the answer says about use: tokens_in (every prompt token), tokens_out, cache_hit (prompt tokens served from the
     cache), and reported_cost (the money the provider says the call cost). A missing value is None.
     """
-    result = {"tokens_in": None, "tokens_out": None, "cache_hit": None, "reported_cost": None}
-    if provider in ("gemini", "vertex_gemini"):
+    result = {"tokens_in": None, "tokens_out": None, "cache_hit": None, "reported_cost": None, "search_queries": None}
+    if provider == "vertex_gemini":
         meta = body.get("usageMetadata") if isinstance(body, dict) else None
         if isinstance(meta, dict):
             result["tokens_in"] = _int(meta.get("promptTokenCount"))
@@ -178,6 +179,11 @@ def _usage(provider: str, body: object) -> dict:
             # Thinking tokens are billed as output tokens.
             result["tokens_out"] = None if candidates is None else candidates + (_int(meta.get("thoughtsTokenCount")) or 0)
             result["cache_hit"] = _int(meta.get("cachedContentTokenCount"))
+        # The searches of a grounded answer, as the answer lists them. No grounding means no search.
+        candidates_list = body.get("candidates") if isinstance(body, dict) else None
+        grounding = (candidates_list[0].get("groundingMetadata") if candidates_list and isinstance(candidates_list[0], dict) else None) or {}
+        queries = grounding.get("webSearchQueries")
+        result["search_queries"] = len(queries) if isinstance(queries, list) else 0
         return result
     usage = body.get("usage") if isinstance(body, dict) else None
     if not isinstance(usage, dict):
@@ -206,6 +212,24 @@ def _usage(provider: str, body: object) -> dict:
     return result
 
 
+def _billable_searches(provider: str, model: str | None, searches: int | None, at: datetime) -> int | None:
+    """
+    How many of this call's web searches are paid for. The first `search_free_per_month` searches of a provider in a UTC
+    month are free (counted over every model of the provider), so only the searches beyond that count. None when it
+    cannot be known (the count of earlier searches could not be read).
+    """
+    entry = prices_module.load_prices().get(f"{provider}/{model}") or {}
+    free = entry.get("search_free_per_month")
+    if not searches or free is None:
+        return 0 if searches is not None or free is None else None
+    try:
+        before = api_calls.search_queries_this_month(provider, at)
+    except Exception as error:
+        logger.error("Diagnosis %s: could not read the searches of the month (%s)", _diagnosis_id(), type(error).__name__)
+        return None
+    return max(0, before + searches - free) - max(0, before - free)
+
+
 def _call(
     provider: str, url: str, headers: dict, payload: dict, purpose: str, model: str | None = None, quota_stops: bool = False,
     auth_hint: str = "",
@@ -228,7 +252,7 @@ def _call(
         )
         raise
     duration_ms = int((time.monotonic() - started) * 1000)
-    usage = {"tokens_in": None, "tokens_out": None, "cache_hit": None, "reported_cost": None}
+    usage = {"tokens_in": None, "tokens_out": None, "cache_hit": None, "reported_cost": None, "search_queries": None}
     estimated = None
     if response.ok:
         try:
@@ -237,13 +261,14 @@ def _call(
             pass
         estimated = estimate_cost_usd(
             provider, model, usage["tokens_in"], usage["tokens_out"], cache_hit_tokens=usage["cache_hit"], at=called_at,
+            search_queries_billable=_billable_searches(provider, model, usage["search_queries"], called_at),
         )
     reported = usage["reported_cost"]
     cost = reported if reported is not None else estimated
     _record(
         provider=provider, model=model, purpose=purpose, status="ok" if response.ok else f"http_{response.status_code}",
         diagnosis_id=diagnosis_id, workspace_id=workspace_id, duration_ms=duration_ms, tokens_in=usage["tokens_in"],
-        tokens_out=usage["tokens_out"], tokens_cache_hit=usage["cache_hit"], response_bytes=len(response.content or b""),
+        tokens_out=usage["tokens_out"], tokens_cache_hit=usage["cache_hit"], search_queries=usage["search_queries"], response_bytes=len(response.content or b""),
         cost_usd=cost, estimated_cost_usd=estimated,
         cost_source=None if cost is None else ("provider" if reported is not None else "price_table"),
     )
@@ -261,24 +286,11 @@ def perplexity_chat(payload: dict, *, purpose: str) -> requests.Response:
     return _call("perplexity", f"{settings.perplexity_api_base_url}/chat/completions", headers, payload, purpose)
 
 
-def gemini_generate(payload: dict, *, purpose: str) -> requests.Response:
-    """
-    One Gemini generateContent call with the model chosen in settings (GEMINI_MODEL). The key goes in a header,
-    never in the address. A 429 (the free quota is used up) is not retried and stops the diagnosis.
-    """
-    model = settings.gemini_model
-    if not model:
-        raise RuntimeError("GEMINI_MODEL is not set")
-    headers = {"x-goog-api-key": _api_key("gemini", _workspace_id.get())}
-    url = f"{settings.gemini_api_base_url}/v1beta/models/{model}:generateContent"
-    return _call("gemini", url, headers, payload, purpose, model=model, quota_stops=True)
-
-
 def vertex_gemini_generate(payload: dict, *, purpose: str) -> requests.Response:
     """
     One Vertex AI generateContent call with the project, region and model of the settings. It signs in with the
     Application Default Credentials, so there is no key. A 401 or 403 stops the diagnosis at once with a plain hint,
-    and a 429 is not retried. Used by the owner's Mac only; the engine of the VPS is decided later.
+    and a 429 (too many requests in a minute) is retried by the client with a pause, then left to the caller as an error of that one answer. Used by the owner's Mac only; the engine of the VPS is decided later.
     """
     if not (settings.vertex_project_id and settings.vertex_model):
         raise RuntimeError("VERTEX_PROJECT_ID and VERTEX_GEMINI_MODEL must be set")
@@ -290,25 +302,9 @@ def vertex_gemini_generate(payload: dict, *, purpose: str) -> requests.Response:
     )
     headers = {"Authorization": f"Bearer {_vertex_token()}"}
     return _call(
-        "vertex_gemini", url, headers, payload, purpose, model=settings.vertex_model, quota_stops=True,
+        "vertex_gemini", url, headers, payload, purpose, model=settings.vertex_model,
         auth_hint=VERTEX_LOGIN_HINT,
     )
-
-
-def gemini_list_models() -> list[dict]:
-    """The models the key can use. This call is free. Returns the `models` list of the answer."""
-    headers = {"x-goog-api-key": _api_key("gemini", None), "User-Agent": settings.http_user_agent}
-    found, page_token = [], None
-    for _ in range(10):
-        url = f"{settings.gemini_api_base_url}/v1beta/models?pageSize=100" + (f"&pageToken={page_token}" if page_token else "")
-        response = outbound_http.get(url, provider="gemini", headers=headers)
-        response.raise_for_status()
-        body = response.json()
-        found += body.get("models", [])
-        page_token = body.get("nextPageToken")
-        if not page_token:
-            break
-    return found
 
 
 def deepseek_chat(payload: dict, *, purpose: str) -> requests.Response:

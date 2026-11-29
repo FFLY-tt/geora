@@ -25,7 +25,7 @@ def is_peak(entry: dict, at: datetime) -> bool:
 
 def estimate_cost_usd(
     provider: str, model: str | None, tokens_in: int | None, tokens_out: int | None, prices: dict | None = None,
-    *, cache_hit_tokens: int | None = None, at: datetime | None = None,
+    *, cache_hit_tokens: int | None = None, at: datetime | None = None, search_queries_billable: int | None = None,
 ) -> Decimal | None:
     """
     The cost of one call in US dollars from the token counts, or None when it cannot be known: the model is not in
@@ -34,7 +34,8 @@ def estimate_cost_usd(
     `tokens_in` counts every prompt token. `cache_hit_tokens` of them were served from the provider's cache and cost the
     cache hit price, the rest cost the normal input price. A model with peak windows costs `off_peak_multiplier` times the
     listed price outside them, judged from `at` (the time of the call, UTC). A per request fee is added when the model
-    has `per_request_usd`.
+    has `per_request_usd`. A model with `search_per_1000_usd` adds that price for `search_queries_billable` searches (the ones
+beyond its free allowance); without the count the cost is unknown.
     """
     entry = (prices if prices is not None else load_prices()).get(f"{provider}/{model}")
     if entry is None or tokens_in is None or tokens_out is None:
@@ -51,6 +52,10 @@ def estimate_cost_usd(
         total += Decimal(str(price_hit)) * hit / MILLION
     if entry.get("peak_windows_utc") and not is_peak(entry, at or datetime.now(timezone.utc)):
         total *= Decimal(str(entry.get("off_peak_multiplier", 1)))
+    if entry.get("search_per_1000_usd") is not None and search_queries_billable is not None:
+        total += Decimal(str(entry["search_per_1000_usd"])) * search_queries_billable / 1000
+    elif "search_per_1000_usd" in entry:
+        return None  # a search price that is not known, or a count of billable searches that is not known
     if "per_request_usd" in entry:
         if entry["per_request_usd"] is None:
             return None

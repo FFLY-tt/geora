@@ -384,10 +384,11 @@ class OutboundClient:
         # Host first, then provider: always the same order, so two requests cannot wait on each other.
         with self._acquired(host_slot, host), self._acquired(provider_slot, provider):
             # The clock starts when the place is won, not while waiting for it.
-            deadline = time.monotonic() + self.settings.total_timeout_seconds
-            return self._send_following_redirects(method, url, headers, json, deadline)
+            read_timeout, total_timeout = self.settings.timeouts_for(provider)
+            deadline = time.monotonic() + total_timeout
+            return self._send_following_redirects(method, url, headers, json, deadline, read_timeout)
 
-    def _send_following_redirects(self, method, url, headers, json, deadline) -> requests.Response:
+    def _send_following_redirects(self, method, url, headers, json, deadline, read_timeout) -> requests.Response:
         session = requests.Session()
         session.trust_env = False
         adapter = _PinnedAdapter(self.policy)
@@ -403,7 +404,7 @@ class OutboundClient:
                 self._check_url(current_url)
                 response = session.request(
                     current_method, current_url, headers=current_headers, json=current_json,
-                    timeout=(self.settings.connect_timeout_seconds, self.settings.read_timeout_seconds),
+                    timeout=(self.settings.connect_timeout_seconds, read_timeout),
                     allow_redirects=False, stream=True,
                 )
                 location = response.headers.get("Location")

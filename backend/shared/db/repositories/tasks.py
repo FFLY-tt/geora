@@ -35,7 +35,7 @@ class TaskView:
     """A copy of a task row, safe to use after the session is closed."""
 
     id: str
-    workspace_id: int | None
+    workspace_id: int
     kind: str
     title: str
     status: str
@@ -92,7 +92,10 @@ def log_lines(task_id: str) -> list[dict]:
         return [{"event": r.event, "message": r.message, "details": r.details} for r in rows]
 
 
-def create(kind: str, title: str = "", workspace_id: int | None = None, content: dict | None = None) -> TaskView:
+def create(kind: str, workspace_id: int, title: str = "", content: dict | None = None) -> TaskView:
+    """A task always belongs to a workspace: its spending is counted against the monthly cap of that workspace."""
+    if not isinstance(workspace_id, int) or isinstance(workspace_id, bool):
+        raise ValueError("A task must belong to a workspace")
     task_id = str(uuid.uuid4())
     with session_scope() as session:
         row = Task(id=task_id, kind=kind, title=title, workspace_id=workspace_id, content=content or {}, status=task_states.PROPOSED)
