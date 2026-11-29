@@ -42,6 +42,13 @@ def has_diagnosis(diagnosis_id: str) -> bool:
         return session.scalars(select(DiagnosisResult.id).where(DiagnosisResult.diagnosis_id == diagnosis_id)).first() is not None
 
 
+def entry_by_diagnosis_id(diagnosis_id: str) -> dict | None:
+    """The stored entry of one diagnosis run, expired or not, or None."""
+    with session_scope() as session:
+        row = session.scalars(select(DiagnosisResult).where(DiagnosisResult.diagnosis_id == diagnosis_id)).first()
+        return _as_entry(row) if row else None
+
+
 def newest_entry(domain: str) -> dict | None:
     """The newest stored entry for `domain`, expired or not."""
     with session_scope() as session:
@@ -56,6 +63,15 @@ def newest_fresh_entry(domain: str, now: datetime | None = None) -> dict | None:
         if row is None or row.expires_at <= (now or _utcnow()):
             return None
         return _as_entry(row)
+
+
+def newest_fresh_with_id(domain: str, now: datetime | None = None) -> tuple[str, dict] | None:
+    """Like newest_fresh_entry, with the diagnosis id of the row: (diagnosis_id, entry), or None."""
+    with session_scope() as session:
+        row = session.scalars(_newest(domain)).first()
+        if row is None or row.expires_at <= (now or _utcnow()):
+            return None
+        return row.diagnosis_id, _as_entry(row)
 
 
 def replace_competitors(domain: str, competitors: list[dict] | None, comparison: dict | None) -> dict | None:
