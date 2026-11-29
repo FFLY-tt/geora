@@ -15,8 +15,7 @@ from pydantic import SecretStr
 
 # Load variables from backend/.env (shared by every service under
 # backend/, one API-key set for all of them) rather than a cwd-relative
-# .env, since diagnose_service/ and agent_service/ each run with a
-# different working directory. No-op in production, where the
+# .env, so every process finds it whatever its working directory. No-op in production, where the
 # variables are already injected by the platform.
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 

@@ -1,8 +1,8 @@
 """
-Batch-run diagnose_service's 6 scoring engines over a list of companies
+Batch-run the diagnosis engines (and the fact check) over a list of companies
 read from a CSV file.
 
-Imports the real check_* functions from diagnose_service/engines/ and
+Imports the real check_* functions from diagnosis/engines/ and
 calls them directly — no scoring logic is duplicated here. Companies
 are processed strictly one at a time, never in parallel, with a pause
 between each (see SECONDS_BETWEEN_COMPANIES): this script makes many
@@ -14,7 +14,7 @@ result_cache.py's 24-hour result cache entirely (it is simply never
 imported), since the whole point of a batch run is a fresh diagnosis
 for every company. citation_engine's frozen per-category question sets
 and the LLM judgment cache (both committed under
-diagnose_service/state/) still apply — they are what keep the scores
+diagnosis/state/) still apply — they are what keep the scores
 reproducible, not something a batch run should defeat. Each record
 carries the same `provenance` the live API returns.
 
@@ -63,23 +63,20 @@ import requests
 
 _THIS_DIR = Path(__file__).resolve().parent
 _BACKEND_DIR = _THIS_DIR.parent
-_SERVICE_DIR = _BACKEND_DIR / "diagnose_service"
+_SERVICE_DIR = _BACKEND_DIR / "diagnosis"
 
-# Make both backend/ ("shared") and backend/diagnose_service/ ("engines",
-# "models") importable, the same sys.path setup server.py and the
-# diagnose_service tests use.
+# Make backend/ importable ("shared", "diagnosis", "agent").
 sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
 
 from shared import outbound_http  # noqa: E402
 from shared.config import settings  # noqa: E402
-import engines.citation_engine as citation_engine  # noqa: E402
-import engines.evidence_engine as evidence_engine  # noqa: E402
-import engines.recency_engine as recency_engine  # noqa: E402
-import engines.fact_engine as fact_engine  # noqa: E402
-import engines.relevance_engine as relevance_engine  # noqa: E402
-import engines.technical_engine as technical_engine  # noqa: E402
-from provenance import build_provenance  # noqa: E402
+import diagnosis.engines.citation_engine as citation_engine  # noqa: E402
+import diagnosis.engines.evidence_engine as evidence_engine  # noqa: E402
+import diagnosis.engines.recency_engine as recency_engine  # noqa: E402
+import agent.fact_engine as fact_engine  # noqa: E402
+import diagnosis.engines.relevance_engine as relevance_engine  # noqa: E402
+import diagnosis.engines.technical_engine as technical_engine  # noqa: E402
+from diagnosis.provenance import build_provenance  # noqa: E402
 
 OUTPUT_DIR = _THIS_DIR / "output"
 RESULTS_FILE = OUTPUT_DIR / "results.jsonl"
@@ -406,7 +403,7 @@ def _confirm(remaining_count: int, skip_confirmation: bool) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Batch-run diagnose_service's engines over a CSV of companies.")
+    parser = argparse.ArgumentParser(description="Batch-run the diagnosis engines over a CSV of companies.")
     parser.add_argument("companies_csv", type=Path, help="CSV file with company_name,domain columns")
     parser.add_argument("--yes", action="store_true", help="Skip the confirmation prompt")
     args = parser.parse_args()

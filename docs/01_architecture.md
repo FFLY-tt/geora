@@ -86,9 +86,22 @@ Parts:
 - **Git**. Holds the question sets and the rule lists as versioned files. The services only read them.
 - **Caddy**. Terminates HTTPS and gets certificates by itself.
 
-There is one api and one worker. Today the code is two services, `diagnose_service` and `agent_service`.
-They are merged (decision D16), and the old Decide engine is retired and replaced by the task planning
-module (decision D19). The dashboard front end is paused (decision D17).
+There is one api and one worker. The code was two services, `diagnose_service` and `agent_service`. They were
+merged in T1.4 (decision D16), and the old Decide engine was retired (decision D19). The task planning module that
+replaces it is not built yet. The dashboard front end is paused (decision D17).
+
+The folders of `backend/` after the merge:
+
+| Folder | Holds |
+|---|---|
+| `api/` | The one FastAPI app (`main.py`) and its routes: the free diagnosis and the agent routes |
+| `worker/` | The worker process, `python -m worker`. An empty loop until the queue exists (T1.5) |
+| `diagnosis/` | The engines of the free diagnosis and their helpers. `state/` holds the seed files for the import |
+| `agent/` | The future digital employee: technical package, answer capsules, the fact check kept for drafts, the agent cache |
+| `shared/` | Settings, database, providers, safe outside requests, text rules |
+| `migrations/`, `scripts/`, `tests/` | Alembic migrations, one off scripts, all backend tests |
+
+Start it with `uvicorn api.main:app` and `python -m worker`, from any folder after `pip install -e backend`.
 
 ### 3.1 Modules and boundaries [DECISION]
 
@@ -498,8 +511,8 @@ Totals: High 16, Medium 15, Low 7, 38 items (G1 to G39; G34 was removed because 
 5. **Email at submit.** The limit per email needs an email before the diagnosis starts. Today the email is
    asked only to unlock the details. Do you want to ask for it earlier?
 6. **`docs/product_positioning.md`.** Resolved on 2026-11-28: the file now exists.
-7. **The old Decide engine and the other engines of `agent_service`.** Decision D19 retires Decide. The
-   answer capsule engine and the technical package engine are not mentioned in the decisions. [PROPOSAL]
-   Review them when the services are merged and keep only what the technical fix line can reuse.
+7. **The other engines of `agent_service`.** Resolved in T1.4 (2026-11-28): Decide is deleted. The technical
+   package engine and the answer capsule engine are kept in `agent/`, because the paused dashboard still calls
+   their routes. Whether the answer capsule engine stays is for the owner to decide when the technical fix line is planned.
 8. **Open decisions** are listed at the end of `02_decisions.md`: the first CMS, and when PR emails start
    to be sent automatically.

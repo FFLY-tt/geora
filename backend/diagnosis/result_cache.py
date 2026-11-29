@@ -1,0 +1,142 @@
+"""
+Database cache for full diagnosis results, keyed by domain.
+
+Individual engine calls have residual run-to-run variance even after
+freezing the buyer questions (see engines/_question_sets.py and the
+citation_visibility/topic_relevance investigation) — Perplexity's own
+answer generation is not deterministic even for an identical query.
+Rather than chasing that at the engine level, this cache makes the whole
+/api/diagnose response itself stable for a fixed 24-hour window per
+domain: a repeated check against the same domain within that window
+always returns the exact same result, computed once. There is
+deliberately no way to force a recompute from the request — see
+server.py's diagnose route.
+
+Results live in the diagnosis_results table (shared.db). Every process
+sees the same rows and they survive a restart. A row is never changed
+or deleted when it expires: it stops being served as a fresh result
+(expires_at is compared with the clock at read time) but stays as "the
+previous result" for the before/after comparison. If the database
+cannot be reached these functions raise shared.db.DatabaseUnavailable
+and the API answers 503.
+"""
+
+import uuid
+from datetime import timedelta
+
+from shared.db.repositories import results
+
+CACHE_TTL = timedelta(hours=24)
+
+# Dimensions that are no longer part of the free diagnosis (decision D18). Results stored before that still carry
+# them. They are left out when a stored result is read, so the response has the same shape as a new one.
+RETIRED_DIMENSIONS = ("fact_consistency",)
+
+
+def _without_retired(entry: dict | None) -> dict | None:
+    """`entry` without the retired dimensions, and without their method versions and page lists in the provenance."""
+    if entry is None:
+        return None
+    cleaned = dict(entry)
+    cleaned["dimensions"] = [
+        dim for dim in entry.get("dimensions") or []
+        if not (isinstance(dim, dict) and dim.get("dimension") in RETIRED_DIMENSIONS)
+    ]
+    provenance = entry.get("provenance")
+    if isinstance(provenance, dict):
+        cleaned["provenance"] = {
+            key: ({k: v for k, v in value.items() if k not in RETIRED_DIMENSIONS} if isinstance(value, dict) else value)
+            for key, value in provenance.items()
+        }
+    return cleaned
+
+
+def get_cached_result(domain: str) -> dict | None:
+    """
+    Return the stored diagnosis entry for `domain` (company_name,
+    domain, dimensions, cached_at, ...) if one that has not expired
+    exists, else None.
+    """
+    return _without_retired(results.newest_fresh_entry(domain))
+
+
+def get_previous_provenance(domain: str) -> dict | None:
+    """
+    The `provenance` of whatever entry currently exists for `domain`
+    (expired or not), or None — including for entries stored before
+    provenance was recorded. The frontend only compares scores when the
+    previous and current method/question-set versions match. Call this
+    BEFORE save_result adds the new entry.
+    """
+    entry = _without_retired(results.newest_entry(domain))
+    if entry is None:
+        return None
+    provenance = entry.get("provenance")
+    return provenance if isinstance(provenance, dict) else None
+
+
+def get_previous_citation_interval(domain: str) -> dict | None:
+    """
+    {mentions, total, ci_low, ci_high} from the previous result's
+    citation_visibility details, or None if there is no previous result
+    or it predates the interval fields. Lets the frontend tell a real
+    change from noise (overlapping intervals). Call this BEFORE save_result.
+    """
+    entry = _without_retired(results.newest_entry(domain))
+    if entry is None:
+        return None
+    for dim in entry.get("dimensions") or []:
+        if isinstance(dim, dict) and dim.get("dimension") == "citation_visibility":
+            details = dim.get("details") or {}
+            if details.get("ci_low") is None or details.get("ci_high") is None:
+                return None
+            return {key: details.get(key) for key in ("mentions", "total", "ci_low", "ci_high")}
+    return None
+
+
+def update_cached_competitors(domain: str, competitors: list[dict] | None, comparison: dict | None) -> dict | None:
+    """
+    Replace the competitor list and comparison stored with `domain`'s entry,
+    leaving everything else, including `cached_at`, untouched (recounting
+    competitors from stored answers does not make the diagnosis any newer).
+    Returns the updated entry, or None if there is no entry.
+    """
+    return _without_retired(results.replace_competitors(domain, competitors, comparison))
+
+
+def get_previous_scores(domain: str) -> dict | None:
+    """
+    Return {dimension: score} from whatever entry currently exists for
+    `domain`, regardless of whether it is still within CACHE_TTL — an
+    expired entry's scores still count as "the previous result" for a
+    before/after comparison. Returns None if no entry exists at all (this
+    domain has never been checked before), which the caller should treat
+    as "nothing to compare against", not as all-zero scores.
+
+    Call this BEFORE save_result adds the new entry for the same domain.
+    """
+    entry = _without_retired(results.newest_entry(domain))
+    if entry is None:
+        return None
+    dimensions = entry.get("dimensions")
+    if not isinstance(dimensions, list):
+        return None
+    scores = {
+        dim["dimension"]: dim["score"]
+        for dim in dimensions
+        if isinstance(dim, dict) and "dimension" in dim and "score" in dim
+    }
+    return scores or None
+
+
+def save_result(domain: str, result: dict, diagnosis_id: str | None = None) -> dict:
+    """
+    Store `result` (a dict with company_name/domain/dimensions) for
+    `domain`, stamped with the current time, and return the stored entry
+    (result plus `cached_at`) so the caller can return it immediately
+    without a second read.
+
+    Saving the same `diagnosis_id` again returns the row already stored
+    and adds nothing, so a retry of one run is safe.
+    """
+    return results.add_result(domain, result, CACHE_TTL, diagnosis_id or str(uuid.uuid4()))

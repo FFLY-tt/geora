@@ -20,10 +20,6 @@ export const DIMENSION_LABELS = {
     label: 'Fresh and up to date',
     description: 'How recently key pages were last updated',
   },
-  fact_consistency: {
-    label: 'Review sites agree with you',
-    description: 'Whether key facts match across the web',
-  },
   technical_readability: {
     label: 'Easy for AI to read',
     description: 'Whether AI crawlers can reach and understand your pages',

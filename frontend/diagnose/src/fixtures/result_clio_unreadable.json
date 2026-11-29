@@ -63,19 +63,6 @@
    }
   },
   {
-   "dimension": "fact_consistency",
-   "score": -1,
-   "details": {
-    "status": "insufficient_data",
-    "reason": "Failed to fetch domain homepage 'clio.com'",
-    "plain_finding": {
-     "what_we_found": "We could not open your homepage at clio.com, so we could not check whether the facts there match what review sites and independent listings say about you. That leaves any mismatch between your site and those listings unseen and uncorrected.",
-     "what_it_costs_you": "A customer who sees one set of facts on a review site and a different set on your site may trust neither and pick a competitor.",
-     "fix_it_today": "Confirm your homepage loads for outside visitors, then compare your pricing, features, and contact details against your top three review site listings and correct any differences."
-    }
-   }
-  },
-  {
    "dimension": "technical_readability",
    "score": -1,
    "details": {
@@ -100,7 +87,6 @@
    "topic_relevance": "v1",
    "evidence_density": "v3.2-rules",
    "content_recency": "v1",
-   "fact_consistency": "v4",
    "technical_readability": "v1",
    "source_layers": "v3"
   },

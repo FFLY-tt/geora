@@ -4,7 +4,7 @@ likely range, the source group with the biggest gap, and whether the change in
 mention rate is bigger than the margin of error.
 
 Each input is a saved JSON diagnosis: the body returned by POST /api/diagnose,
-or the result cache file (backend/diagnose_service/data/result_cache.json,
+or the result cache file (an old result_cache.json,
 which holds one such entry per domain; then pass --domain).
 
 Usage:
@@ -25,11 +25,9 @@ import json
 import sys
 from pathlib import Path
 
-_SERVICE_DIR = Path(__file__).resolve().parent.parent / "diagnose_service"
-sys.path.insert(0, str(_SERVICE_DIR))
-sys.path.insert(0, str(_SERVICE_DIR.parent))
+_SERVICE_DIR = Path(__file__).resolve().parent.parent / "diagnosis"
 
-from engines._stats import wilson_interval  # noqa: E402
+from diagnosis.engines._stats import wilson_interval  # noqa: E402
 
 
 class CompareError(Exception):

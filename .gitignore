@@ -30,14 +30,14 @@ __pycache__/
 .env.local
 
 # Local lead capture data (user PII, must not be committed)
-backend/diagnose_service/data/
+backend/diagnosis/data/
 
-# backend/diagnose_service/state/ IS committed (shared state), but not
+# backend/diagnosis/state/ IS committed (shared state), but not
 # its write-lock sidecar files or interrupted temp writes
-backend/diagnose_service/state/**/*.lock
-backend/diagnose_service/state/**/*.tmp
+backend/diagnosis/state/**/*.lock
+backend/diagnosis/state/**/*.tmp
 
-# agent_service's own runtime cache, kept separate from diagnose_service's
+# The old agent cache files. The service no longer writes them.
 backend/agent_service/data/
 
 # backend/scripts/batch_diagnose.py's own output (full results + summary
@@ -46,3 +46,6 @@ backend/scripts/output/
 
 # Local handoff between the planner and Claude Code (never committed)
 .handoff/
+
+# pip install -e backend
+backend/*.egg-info/

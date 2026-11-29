@@ -195,3 +195,21 @@ class QuestionSet(Base):
         CheckConstraint("version >= 1", name="version_positive"),
         CheckConstraint("jsonb_typeof(questions) = 'array'", name="questions_is_list"),
     )
+
+
+class AgentResult(Base):
+    """A stored answer of the agent routes (technical package, answer capsules), fresh until expires_at. Rows are only added."""
+
+    __tablename__ = "agent_results"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    cache_name: Mapped[str] = mapped_column(Text)
+    domain: Mapped[str] = mapped_column(Text)
+    result: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_agent_results_cache_name_domain_created_at", "cache_name", "domain", text("created_at DESC"), text("id DESC")),
+        CheckConstraint("expires_at > created_at", name="expires_after_created"),
+    )
