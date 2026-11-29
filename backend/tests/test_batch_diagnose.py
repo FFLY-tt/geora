@@ -4,7 +4,7 @@ Tests for backend/scripts/batch_diagnose.py.
 Every network call (robots.txt fetch, homepage fetch for redirect
 detection) and every engine check_* call is mocked: no API key is
 required, and none of this ever touches the network, so it runs the
-same locally and in CI. Lives under diagnose_service/tests (the
+same locally and in CI. Lives under backend/tests (the
 directory CI already discovers) even though the module under test is
 in backend/scripts/, the same way test_fetch_utils.py here tests
 backend/shared/_fetch_utils.py.

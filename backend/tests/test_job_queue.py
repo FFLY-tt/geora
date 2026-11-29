@@ -412,17 +412,17 @@ class QueueHealthTests(DatabaseTestCase):
 class ProgressTests(DatabaseTestCase):
     def test_the_percent_follows_the_weights_at_every_step_boundary(self):
         self.assertEqual(progress.percent("answers", 0, 15), 0)
-        self.assertEqual(progress.percent("answers", 15, 15), 40)
-        self.assertEqual(progress.percent("cited_pages", 0, 20), 40)
-        self.assertEqual(progress.percent("cited_pages", 20, 20), 85)
-        self.assertEqual(progress.percent("own_site", 0, 4), 85)
+        self.assertEqual(progress.percent("answers", 15, 15), 78)
+        self.assertEqual(progress.percent("cited_pages", 0, 20), 78)
+        self.assertEqual(progress.percent("cited_pages", 20, 20), 86)
+        self.assertEqual(progress.percent("own_site", 0, 4), 86)
         self.assertEqual(progress.percent("own_site", 4, 4), 99)
         self.assertLess(progress.percent("answers", 5, 15), progress.percent("answers", 6, 15))
 
     def test_the_percent_stays_inside_its_step_for_odd_input(self):
-        self.assertEqual(progress.percent("answers", 99, 15), 40)
+        self.assertEqual(progress.percent("answers", 99, 15), 78)
         self.assertEqual(progress.percent("answers", -3, 15), 0)
-        self.assertEqual(progress.percent("cited_pages", 0, 0), 40)  # nothing to read: the step stays at its own start
+        self.assertEqual(progress.percent("cited_pages", 0, 0), 78)  # nothing to read: the step stays at its own start
 
     def test_a_running_job_never_shows_100_and_the_number_never_goes_down(self):
         jobs.enqueue("k", "Acme", DOMAIN, [])

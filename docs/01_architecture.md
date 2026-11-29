@@ -46,6 +46,13 @@ What one diagnosis costs today, from the code (see section 13):
 - up to 60 third party pages fetched, plus the company's own pages
 - about 1 to 3 minutes of waiting
 
+Measured once, 2026-11-29 (one diagnosis of feroot.com, Gemini on Vertex AI as the answer engine, one sample only):
+131 seconds in all. 15 answer calls (14 answered, one timed out after 61 s), 4 DeepSeek calls costing 0.004 dollars,
+about 227 prompt tokens and 46,272 output tokens (with thinking) on Gemini, 179 grounding links all resolved.
+The cost of the Gemini calls is not known, because its prices are not in the price table. So the real cost of
+one diagnosis cannot be given yet. The answers took 80 percent of the time, reading pages 6, the website check 8,
+saving 6. Perplexity has not been measured.
+
 Conclusion: at 300 diagnoses a day the whole load is about 4,500 Perplexity calls and a few thousand
 page fetches a day. One small web process and one small worker process can handle that. **The
 bottleneck is the cost and the rate limits of the external APIs, not the servers.** So the design

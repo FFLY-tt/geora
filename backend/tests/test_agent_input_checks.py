@@ -1,4 +1,4 @@
-"""Tests that agent_service refuses a bad website address or company name before any request leaves the server."""
+"""Tests that agent refuses a bad website address or company name before any request leaves the server."""
 
 import sys
 import unittest

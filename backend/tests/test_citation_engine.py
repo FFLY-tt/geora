@@ -1,7 +1,7 @@
 """
 Tests for citation_engine's multi-run mention-rate scoring.
 
-Handles its own import path (backend/diagnose_service and backend/ on
+Handles its own import path (backend/diagnosis and backend/ on
 sys.path) instead of requiring any change to existing code. Every
 Perplexity and DeepSeek call is mocked: no API key is required, and
 none of this ever touches the network, so it runs the same locally and
