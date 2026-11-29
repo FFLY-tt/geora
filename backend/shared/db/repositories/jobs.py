@@ -8,13 +8,22 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from shared.db.models import DiagnosisJob, DiagnosisJobStep
 from shared.db.session import session_scope
 
 ACTIVE = ("queued", "running")
+
+
+class DailyLimitReached(Exception):
+    """The engine of a job has started as many diagnoses today as the daily limit allows. Nothing was added."""
+
+    def __init__(self, engine: str, limit: int):
+        super().__init__(f"{engine} has reached its limit of {limit} diagnoses for today")
+        self.engine = engine
+        self.limit = limit
 
 
 class LostJob(Exception):
@@ -53,18 +62,41 @@ def _job(row: DiagnosisJob) -> Job:
     )
 
 
-def enqueue(job_key: str, company_name: str, domain: str, competitors: list[dict]) -> tuple[Job, bool]:
+def _day_start(now: datetime) -> datetime:
+    return now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def enqueue(
+    job_key: str, company_name: str, domain: str, competitors: list[dict],
+    answer_engine: str = "perplexity", daily_limit: int | None = None,
+) -> tuple[Job, bool]:
     """
     Add a job, or return the queued or running job that already has this key. Returns (job, created). The partial
     unique index decides when two requests arrive together: one insert wins, the other reads the winner.
+
+    `daily_limit` is the most jobs of `answer_engine` that may be created per UTC day. Joining a job that already
+    exists costs nothing and is always allowed. A new job over the limit raises DailyLimitReached. The count and the
+    insert happen under one advisory lock of the engine, so two requests at once cannot both take the last place.
     """
     for _ in range(3):
         with session_scope() as session:
+            if daily_limit is not None:
+                session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:name))"), {"name": f"daily_limit:{answer_engine}"})
+                existing = session.scalars(select(DiagnosisJob).where(DiagnosisJob.job_key == job_key, DiagnosisJob.status.in_(ACTIVE))).first()
+                if existing is not None:
+                    return _job(existing), False
+                started_today = session.scalar(
+                    select(func.count()).select_from(DiagnosisJob).where(
+                        DiagnosisJob.answer_engine == answer_engine, DiagnosisJob.created_at >= _day_start(_utcnow())
+                    )
+                )
+                if started_today >= daily_limit:
+                    raise DailyLimitReached(answer_engine, daily_limit)
             inserted = session.scalars(
                 insert(DiagnosisJob)
                 .values(
                     id=str(uuid.uuid4()), job_key=job_key, company_name=company_name, domain=domain,
-                    competitors=competitors or [], status="queued", progress_text="Waiting for a free spot",
+                    competitors=competitors or [], answer_engine=answer_engine, status="queued", progress_text="Waiting for a free spot",
                 )
                 .on_conflict_do_nothing(index_elements=["job_key"], index_where=DiagnosisJob.status.in_(ACTIVE))
                 .returning(DiagnosisJob)

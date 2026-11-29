@@ -41,7 +41,8 @@ export async function startDiagnosis(companyName, domain, competitors = '') {
     const errorBody = await response.text()
     console.error(`Diagnosis request failed (${response.status}):`, errorBody)
     // The one input problem the backend explains in plain words (e.g. too many competitors).
-    if (response.status === 422) {
+    // 429: the number of checks for today is used up.
+    if (response.status === 422 || response.status === 429) {
       const detail = plainDetail(errorBody)
       if (detail) throw new Error(detail)
     }

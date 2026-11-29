@@ -269,7 +269,7 @@ class FailureTests(DatabaseTestCase):
     def test_the_lowest_number_of_answers_is_a_setting(self):
         for minimum, answered, expected in ((10, 10, "done"), (10, 9, "failed"), (3, 3, "done"), (0, 0, "done")):
             with self.subTest(minimum=minimum, answered=answered), \
-                 patch.object(pipeline, "settings", SimpleNamespace(min_successful_answers=minimum)), \
+                 patch.object(pipeline, "settings", SimpleNamespace(min_successful_answers=minimum, answer_engine="perplexity")), \
                  FakeEngines(answered=answered):
                 name = f"c{minimum}-{answered}"
                 _, started = _jobs.start({"company_name": name, "domain": f"{name}.com"})

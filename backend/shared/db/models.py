@@ -230,6 +230,8 @@ class DiagnosisJob(Base):
     domain: Mapped[str] = mapped_column(Text)
     # The competitors the asker typed, already parsed. They are not part of the key.
     competitors: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    # The answer engine the job was started for. The daily limit of an engine counts the jobs of the day by it.
+    answer_engine: Mapped[str] = mapped_column(Text, server_default="perplexity")
     # queued, running, done or failed.
     status: Mapped[str] = mapped_column(Text, server_default="queued")
     step: Mapped[str | None] = mapped_column(Text)

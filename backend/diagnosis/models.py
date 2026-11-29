@@ -56,6 +56,10 @@ class DiagnosisResponse(BaseModel):
         ...,
         description="ISO 8601 timestamp of when this result was computed. Results for a domain are reused as-is for 24 hours; there is no way to force a recompute.",
     )
+    answer_engine: str = Field(
+        "perplexity",
+        description="Which AI answered the buyer questions: perplexity or vertex_gemini. A result is only ever reused for the same engine. Results stored before this field existed were all made with perplexity.",
+    )
     previous_scores: dict[str, int] | None = Field(
         None,
         description="Map of dimension name to score from the last time this domain was checked, before this run. Only populated when this response is a fresh recompute (not a cache hit) and a prior result exists; null otherwise.",
