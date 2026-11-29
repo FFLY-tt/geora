@@ -101,10 +101,16 @@ it is true, with one sentence of why.
   directory to PATH. Start the database with `brew services start postgresql@16` (port 5432).
 - Backend venv is per machine, never copied: `python3.13 -m venv backend/venv`, then
   `pip install -r backend/requirements.txt`, and `pip install -e backend` once, so the code can be started from any folder.
-- Backend api: `uvicorn api.main:app --port 8000 --reload` (from any folder after `pip install -e backend`, or from `backend/`).
-  Worker: `python -m worker`. The frontend in `frontend/dashboard` is paused (D17) and expects the api on port 8001,
+- Backend, two processes. Both must run for a diagnosis to finish: the api only takes the request and answers
+  the status questions, and the worker does the work.
+  Api: `uvicorn api.main:app --port 8000 --reload` (from any folder after `pip install -e backend`, or from `backend/`).
+  Worker: `python -m worker` (a second terminal; start more than one to run more diagnoses at once).
+  Ctrl+C or SIGTERM lets the worker finish the step it is on, put the job back in the queue and stop.
+  Queue state: `curl localhost:8000/api/health/queue`. The frontend in `frontend/dashboard` is paused (D17) and expects the api on port 8001,
   so start a second api with `--port 8001` if you want to use it.
 - Frontend: `cd frontend/diagnose && npm ci && npm run dev` (port 5173).
+  In development the page asks its own address for `/api` and the dev server passes it to port 8000
+  (`DEV_API_TARGET` changes that). For a build, set `VITE_API_BASE_URL` to the api address.
 - Database tables are created by Alembic. After the database exists and `DATABASE_URL` is in `backend/.env`:
   `cd backend && venv/bin/alembic upgrade head`. Roll back everything with `alembic downgrade base`.
   After a model change in `backend/shared/db/models.py`, write a new migration with
