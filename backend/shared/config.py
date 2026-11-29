@@ -146,9 +146,11 @@ class Settings:
 
     # PostgreSQL connection string. Read only from DATABASE_URL, never logged.
     database_url: SecretStr | None = None
+    # The token of the founder's own tools (fact library routes). Until login exists (T4.1) those routes only work with it.
+    admin_token: SecretStr | None = None
 
     def __post_init__(self):
-        for name in ("perplexity_api_key", "deepseek_api_key", "anthropic_api_key", "database_url"):
+        for name in ("perplexity_api_key", "deepseek_api_key", "anthropic_api_key", "database_url", "admin_token"):
             value = getattr(self, name)
             if isinstance(value, str):
                 object.__setattr__(self, name, SecretStr(value))
@@ -170,6 +172,10 @@ class Settings:
         if self.answer_engine == "vertex_gemini":
             return bool(self.vertex_project_id) and bool(self.vertex_model)
         return bool(self.perplexity_api_key)
+
+    def admin_token_value(self) -> str:
+        """The admin token as plain text, only to compare with the one sent. Empty when not set."""
+        return self.admin_token.get_secret_value() if self.admin_token else ""
 
     def database_url_value(self) -> str | None:
         """The connection string as plain text, only for creating the engine. Never log it."""
@@ -272,6 +278,7 @@ def _load_settings() -> Settings:
         answer_engine=_load_answer_engine(),
         min_successful_answers=_load_number("MIN_SUCCESSFUL_ANSWERS", int, 10),
         database_url=_secret("DATABASE_URL"),
+        admin_token=_secret("ADMIN_TOKEN"),
     )
 
 
