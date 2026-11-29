@@ -123,6 +123,8 @@ class ApiCallLog(Base):
     cost_source: Mapped[str | None] = mapped_column(Text)
     # Prompt tokens that were served from the provider's cache, when the answer says so.
     tokens_cache_hit: Mapped[int | None] = mapped_column(Integer)
+    # The web searches a grounded answer made, as the provider reports them. They are billed apart from the tokens.
+    search_queries: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
@@ -285,7 +287,7 @@ class Task(Base):
     __tablename__ = "tasks"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    workspace_id: Mapped[int | None] = mapped_column(ForeignKey("workspaces.id", ondelete="SET NULL"))
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="RESTRICT"))
     kind: Mapped[str] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text, server_default="")
     status: Mapped[str] = mapped_column(Text, server_default="proposed")

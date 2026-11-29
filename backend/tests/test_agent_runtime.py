@@ -43,7 +43,8 @@ class RuntimeCase(FakeProviders):
         self.runtime = AgentRuntime(self.fx.registry)
 
     def new_task(self, **kw):
-        return tasks.create("article", "A test task", **kw)
+        workspace_id = kw.pop("workspace_id", None) or self.make_workspace(None)
+        return tasks.create("article", workspace_id, "A test task", **kw)
 
     def approve(self, task):
         for state in (task_states.DRAFTED, task_states.AWAITING_APPROVAL):
@@ -94,6 +95,25 @@ class StatePathTests(RuntimeCase):
         task = self.new_task()
         with self.assertRaises(IntegrityError):
             self._put_in(task.id, "flying")
+
+
+class WorkspaceTests(RuntimeCase):
+    def test_a_task_without_a_workspace_is_refused(self):
+        for bad in (None, "3", True):
+            with self.assertRaises(ValueError):
+                tasks.create("article", bad)
+
+    def test_the_database_refuses_a_task_without_a_workspace_and_a_workspace_with_tasks_stays(self):
+        from sqlalchemy import text
+        from sqlalchemy.exc import IntegrityError
+
+        from shared.db.session import session_scope
+
+        with self.assertRaises(IntegrityError), session_scope() as session:
+            session.execute(text("INSERT INTO tasks (id, kind) VALUES ('x', 'article')"))
+        task = self.new_task()
+        with self.assertRaises(IntegrityError), session_scope() as session:
+            session.execute(text("DELETE FROM workspaces WHERE id = :id"), {"id": task.workspace_id})
 
 
 class ToolTests(RuntimeCase):
