@@ -1,0 +1,49 @@
+"""
+The states of an agent task and the moves between them. This is the only place that says which move is allowed;
+the repository, the runner and the database check constraint all read it from here.
+
+    proposed -> drafted -> awaiting_approval -> approved -> executed -> measured
+    awaiting_approval -> rejected
+    any state that is not final -> failed
+
+measured, rejected and failed are final: nothing leaves them.
+"""
+
+PROPOSED = "proposed"
+DRAFTED = "drafted"
+AWAITING_APPROVAL = "awaiting_approval"
+APPROVED = "approved"
+EXECUTED = "executed"
+MEASURED = "measured"
+REJECTED = "rejected"
+FAILED = "failed"
+
+ALL_STATES = (PROPOSED, DRAFTED, AWAITING_APPROVAL, APPROVED, EXECUTED, MEASURED, REJECTED, FAILED)
+
+ALLOWED_MOVES: dict[str, frozenset[str]] = {
+    PROPOSED: frozenset({DRAFTED, FAILED}),
+    DRAFTED: frozenset({AWAITING_APPROVAL, FAILED}),
+    AWAITING_APPROVAL: frozenset({APPROVED, REJECTED, FAILED}),
+    APPROVED: frozenset({EXECUTED, FAILED}),
+    EXECUTED: frozenset({MEASURED, FAILED}),
+    MEASURED: frozenset(),
+    REJECTED: frozenset(),
+    FAILED: frozenset(),
+}
+
+FINAL_STATES = frozenset(state for state, moves in ALLOWED_MOVES.items() if not moves)
+
+# A step that fails this many times ends the task as failed.
+MAX_STEP_TRIES = 3
+
+
+class InvalidMove(Exception):
+    """The task cannot move from one state to the other."""
+
+    def __init__(self, task_id: str, current: str, wanted: str):
+        super().__init__(f"Task {task_id} cannot move from {current} to {wanted}")
+        self.task_id, self.current, self.wanted = task_id, current, wanted
+
+
+def can_move(current: str, wanted: str) -> bool:
+    return wanted in ALLOWED_MOVES.get(current, frozenset())

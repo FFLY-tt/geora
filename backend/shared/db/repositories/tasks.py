@@ -1,0 +1,247 @@
+"""
+Tasks of the digital employee: the task row, its steps, the approval and the log. Every change of state goes
+through `move`, which checks shared/task_states.py under a row lock, so two workers cannot take a task along
+two different paths.
+"""
+
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+
+from shared import task_states
+from shared.db.models import Approval, Task, TaskLog, TaskStep
+from shared.db.session import session_scope
+
+logger = logging.getLogger(__name__)
+
+# How long a worker owns a step it started. A worker that died leaves the step to the next one after this.
+STEP_LEASE = timedelta(minutes=15)
+
+
+class AlreadyDecided(Exception):
+    """The task already has a decision, and it is the other one."""
+
+
+class TaskNotFound(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class TaskView:
+    """A copy of a task row, safe to use after the session is closed."""
+
+    id: str
+    workspace_id: int | None
+    kind: str
+    title: str
+    status: str
+    content: dict
+    failure_reason: str | None
+
+
+@dataclass(frozen=True)
+class StepView:
+    task_id: str
+    step: str
+    status: str
+    attempts: int
+    output: dict | None
+    skills: list
+    error: str | None
+
+
+@dataclass(frozen=True)
+class ApprovalView:
+    task_id: str
+    approver: str
+    decision: str
+    content_seen: dict
+    decided_at: datetime
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _task(row: Task) -> TaskView:
+    return TaskView(row.id, row.workspace_id, row.kind, row.title, row.status, dict(row.content or {}), row.failure_reason)
+
+
+def _step(row: TaskStep) -> StepView:
+    return StepView(row.task_id, row.step, row.status, row.attempts, row.output, list(row.skills or []), row.error)
+
+
+def _add_log(session, task_id: str, event: str, message: str, details: dict | None) -> None:
+    session.add(TaskLog(task_id=task_id, event=event, message=message, details=details or {}))
+    logger.info("Task %s: %s %s", task_id, event, message)
+
+
+def log(task_id: str, event: str, message: str = "", details: dict | None = None) -> None:
+    """Add a line to the log of a task. The line is also written to the process log with the task id."""
+    with session_scope() as session:
+        _add_log(session, task_id, event, message, details)
+
+
+def log_lines(task_id: str) -> list[dict]:
+    with session_scope() as session:
+        rows = session.scalars(select(TaskLog).where(TaskLog.task_id == task_id).order_by(TaskLog.id)).all()
+        return [{"event": r.event, "message": r.message, "details": r.details} for r in rows]
+
+
+def create(kind: str, title: str = "", workspace_id: int | None = None, content: dict | None = None) -> TaskView:
+    task_id = str(uuid.uuid4())
+    with session_scope() as session:
+        row = Task(id=task_id, kind=kind, title=title, workspace_id=workspace_id, content=content or {}, status=task_states.PROPOSED)
+        session.add(row)
+        session.flush()
+        _add_log(session, task_id, "created", f"{kind} {title}".strip(), None)
+        return _task(row)
+
+
+def get(task_id: str) -> TaskView:
+    with session_scope() as session:
+        row = session.get(Task, task_id)
+        if row is None:
+            raise TaskNotFound(task_id)
+        return _task(row)
+
+
+def _locked(session, task_id: str) -> Task:
+    row = session.scalars(select(Task).where(Task.id == task_id).with_for_update()).first()
+    if row is None:
+        raise TaskNotFound(task_id)
+    return row
+
+
+def _move(session, row: Task, wanted: str, reason: str | None = None) -> None:
+    if not task_states.can_move(row.status, wanted):
+        raise task_states.InvalidMove(row.id, row.status, wanted)
+    _add_log(session, row.id, "moved", f"{row.status} -> {wanted}", {"from": row.status, "to": wanted})
+    row.status, row.updated_at = wanted, _utcnow()
+    if wanted == task_states.FAILED:
+        row.failure_reason = reason
+
+
+def move(task_id: str, wanted: str, reason: str | None = None) -> TaskView:
+    """Move the task to `wanted`. Raises InvalidMove when the path is not allowed. `reason` is for failed."""
+    with session_scope() as session:
+        row = _locked(session, task_id)
+        _move(session, row, wanted, reason)
+        return _task(row)
+
+
+def fail(task_id: str, reason: str) -> TaskView:
+    """End the task as failed with one plain sentence. A task that is already final stays as it is."""
+    with session_scope() as session:
+        row = _locked(session, task_id)
+        if row.status in task_states.FINAL_STATES:
+            return _task(row)
+        _move(session, row, task_states.FAILED, reason)
+        return _task(row)
+
+
+def update_content(task_id: str, content: dict) -> TaskView:
+    """Replace the draft. Not allowed once the task is final. An approval keeps its own copy of what was seen."""
+    with session_scope() as session:
+        row = _locked(session, task_id)
+        if row.status in task_states.FINAL_STATES:
+            raise task_states.InvalidMove(task_id, row.status, "edited")
+        row.content, row.updated_at = dict(content), _utcnow()
+        _add_log(session, task_id, "content_changed", "", None)
+        return _task(row)
+
+
+# -- steps --
+
+
+def claim_step(task_id: str, step: str, now: datetime | None = None) -> tuple[str, StepView]:
+    """
+    Take a step to run. Returns ("run", step) when the caller owns it now, ("done", step) when it was finished before
+    (its stored output is to be used), or ("busy", step) when another worker holds it. A step that failed is taken
+    again, with its count of tries kept.
+    """
+    now = now or _utcnow()
+    with session_scope() as session:
+        inserted = session.scalars(
+            insert(TaskStep).values(task_id=task_id, step=step, status="running", lease_until=now + STEP_LEASE)
+            .on_conflict_do_nothing(index_elements=["task_id", "step"]).returning(TaskStep)
+        ).first()
+        if inserted is not None:
+            return "run", _step(inserted)
+        row = session.scalars(select(TaskStep).where(TaskStep.task_id == task_id, TaskStep.step == step).with_for_update()).one()
+        if row.status == "done":
+            return "done", _step(row)
+        if row.status == "running" and row.lease_until and row.lease_until > now:
+            return "busy", _step(row)
+        row.status, row.lease_until, row.updated_at = "running", now + STEP_LEASE, now
+        return "run", _step(row)
+
+
+def finish_step(task_id: str, step: str, output: dict, skills: list[dict]) -> None:
+    with session_scope() as session:
+        row = session.scalars(select(TaskStep).where(TaskStep.task_id == task_id, TaskStep.step == step).with_for_update()).one()
+        row.status, row.output, row.skills, row.error, row.lease_until, row.updated_at = "done", output, skills, None, None, _utcnow()
+        _add_log(session, task_id, "step_done", step, {"skills": skills})
+
+
+def fail_step(task_id: str, step: str, error: str, skills: list[dict]) -> StepView:
+    """Count one failed try of a step and keep the error text. Returns the step with its new count."""
+    with session_scope() as session:
+        row = session.scalars(select(TaskStep).where(TaskStep.task_id == task_id, TaskStep.step == step).with_for_update()).one()
+        row.status, row.attempts, row.error, row.skills = "failed", row.attempts + 1, error, skills
+        row.lease_until, row.updated_at = None, _utcnow()
+        _add_log(session, task_id, "step_failed", step, {"attempt": row.attempts, "error": error})
+        return _step(row)
+
+
+def get_step(task_id: str, step: str) -> StepView | None:
+    with session_scope() as session:
+        row = session.get(TaskStep, (task_id, step))
+        return _step(row) if row else None
+
+
+# -- approvals --
+
+
+def decide(task_id: str, approver: str, decision: str) -> tuple[ApprovalView, bool]:
+    """
+    Record the decision of a person and move the task. The task must be awaiting_approval. A copy of its content
+    at this moment is stored with the decision. Deciding the same thing twice returns the first record and
+    changes nothing (second value False); the other decision raises AlreadyDecided.
+    """
+    wanted = task_states.APPROVED if decision == "approved" else task_states.REJECTED
+    with session_scope() as session:
+        row = _locked(session, task_id)
+        existing = session.scalars(select(Approval).where(Approval.task_id == task_id)).first()
+        if existing is not None:
+            if existing.decision != decision:
+                raise AlreadyDecided(task_id)
+            return _approval(existing), False
+        _move(session, row, wanted)
+        approval = Approval(task_id=task_id, approver=approver, decision=decision, content_seen=dict(row.content or {}))
+        session.add(approval)
+        session.flush()
+        _add_log(session, task_id, "decided", f"{decision} by {approver}", {"approver": approver, "decision": decision})
+        return _approval(approval), True
+
+
+def get_approval(task_id: str) -> ApprovalView | None:
+    with session_scope() as session:
+        row = session.scalars(select(Approval).where(Approval.task_id == task_id)).first()
+        return _approval(row) if row else None
+
+
+def _approval(row: Approval) -> ApprovalView:
+    return ApprovalView(row.task_id, row.approver, row.decision, row.content_seen, row.decided_at)
+
+
+def release_step(task_id: str, step: str, error: str, skills: list[dict]) -> None:
+    """Give a step back without counting a try: it did not fail, it was not allowed to run or was stopped on purpose."""
+    with session_scope() as session:
+        row = session.scalars(select(TaskStep).where(TaskStep.task_id == task_id, TaskStep.step == step).with_for_update()).one()
+        row.status, row.error, row.skills, row.lease_until, row.updated_at = "failed", error, skills, None, _utcnow()
+        _add_log(session, task_id, "step_stopped", step, {"error": error})
