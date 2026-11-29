@@ -1,7 +1,7 @@
 """
 Progress of a diagnosis, as a whole number from 0 to 100, and the plain words shown next to it.
 
-The weights are a first guess, to be set from real timings. Each step owns a part of the bar and moves
+The weights come from one real run (see the comment at the weights). They are to be checked again with more runs. Each step owns a part of the bar and moves
 inside it as its own work gets done: answering moves with the answers that came back, reading pages moves with
 the pages read, the check of the website moves with the checks that finished. The bar never reaches 100 while a
 job runs. Only a saved result does that (shared.db.repositories.jobs.finish).
@@ -12,9 +12,13 @@ from contextlib import contextmanager
 from typing import Callable
 
 # (start, end) in percent. The last step to 99, so that 100 means the result is saved.
-ANSWERS = (0, 40)
-CITED_PAGES = (40, 85)
-OWN_SITE = (85, 99)
+# Measured 2026-11-29: one diagnosis of feroot.com with Gemini on Vertex AI took 131 seconds. Answering the 15 questions
+# took about 105 s (80 percent, and one slow call of 61 s is in it), reading the cited pages about 6 s, checking the
+# website about 10 s, putting the result together about 8 s. One sample, one engine: the share of the answers will
+# differ with Perplexity. Check again with more runs.
+ANSWERS = (0, 78)
+CITED_PAGES = (78, 86)
+OWN_SITE = (86, 99)
 
 STEP_RANGES = {"answers": ANSWERS, "cited_pages": CITED_PAGES, "own_site": OWN_SITE}
 STEP_TEXT = {
