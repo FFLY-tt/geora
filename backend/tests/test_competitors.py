@@ -5,7 +5,6 @@ a changed competitor list never causes a new Perplexity call. Everything
 external is mocked; no key or network is needed.
 """
 
-import asyncio
 import sys
 import tempfile
 import unittest
@@ -24,8 +23,9 @@ from diagnosis import competitors  # noqa: E402
 import diagnosis.engines.citation_engine as citation_engine  # noqa: E402
 from diagnosis import result_cache  # noqa: E402
 from tests._db import DatabaseTestCase  # noqa: E402
-from api import diagnose_routes as server  # noqa: E402
-from diagnosis.models import DiagnosisRequest, DimensionScore  # noqa: E402
+from diagnosis import pipeline as server  # noqa: E402
+from tests import _jobs  # noqa: E402
+from diagnosis.models import DiagnosisResponse, DimensionScore  # noqa: E402
 from shared.config import Settings  # noqa: E402
 from tests._question_fixtures import QUESTIONS_15  # noqa: E402
 
@@ -224,7 +224,7 @@ class CompareCompetitorsTests(unittest.TestCase):
 
 
 class ServerCompetitorFlowTests(DatabaseTestCase):
-    """The /api/diagnose route: no competitors -> no block; a changed list recounts from the cache without a Perplexity call."""
+    """The /api/diagnoses route and the worker: no competitors -> no block; a changed list recounts from the cache without a Perplexity call."""
 
     def setUp(self):
         super().setUp()
@@ -243,14 +243,16 @@ class ServerCompetitorFlowTests(DatabaseTestCase):
              patch.object(citation_engine, "_call_perplexity", side_effect=counting), \
              patch.object(citation_engine, "make_plain_finding", return_value=_FAKE_PLAIN_FINDING), \
              patch.object(server, "check_citation_visibility", citation_engine.check_citation_visibility), \
-             patch.object(server, "check_evidence_density", lambda domain: other("evidence_density")), \
-             patch.object(server, "check_recency", lambda domain: other("content_recency")), \
-             patch.object(server, "check_technical_readability", lambda domain: other("technical_readability")), \
+             patch.dict(server.OWN_SITE_CHECKS, {
+                 "evidence": lambda domain: other("evidence_density"),
+                 "recency": lambda domain: other("content_recency"),
+                 "technical": lambda domain: other("technical_readability"),
+             }), \
              patch.object(server, "check_topic_relevance", lambda domain, citation: other("topic_relevance")), \
              patch.object(server, "build_source_layers", lambda *a, **k: None), \
              patch.object(server, "build_provenance", lambda dimensions: {}):
-            request = DiagnosisRequest(domain=DOMAIN, company_name=COMPANY, competitors=competitor_text)
-            return asyncio.run(server.diagnose(request))
+            body = {"domain": DOMAIN, "company_name": COMPANY, **({"competitors": competitor_text} if competitor_text else {})}
+            return DiagnosisResponse(**_jobs.diagnose(body)["result"])
 
     def test_no_competitors_means_no_competitor_part_and_no_matching(self):
         with patch.object(competitors, "compare_competitors", wraps=competitors.compare_competitors) as compare, \
@@ -289,11 +291,9 @@ class ServerCompetitorFlowTests(DatabaseTestCase):
         self.assertEqual(len(self.perplexity_calls), 15)
 
     def test_too_many_competitors_is_rejected(self):
-        from fastapi import HTTPException
-
-        with self.assertRaises(HTTPException) as caught:
-            self._diagnose("A, B, C, D, E, F")
-        self.assertEqual(caught.exception.status_code, 422)
+        status, body = _jobs.start({"domain": DOMAIN, "company_name": COMPANY, "competitors": "A, B, C, D, E, F"})
+        self.assertEqual(status, 422)
+        self.assertIsInstance(body["detail"], str)
 
 
 if __name__ == "__main__":

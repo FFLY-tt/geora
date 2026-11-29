@@ -108,6 +108,10 @@ class Settings:
     free_diagnosis_daily_budget_usd: float = 5.0
     free_diagnosis_per_ip_per_day: int = 3
 
+    # The fewest answers (out of 15) that must come back for a diagnosis to go on. Under it the diagnosis fails and
+    # no more paid calls are made.
+    min_successful_answers: int = 10
+
     # PostgreSQL connection string. Read only from DATABASE_URL, never logged.
     database_url: SecretStr | None = None
 
@@ -211,6 +215,7 @@ def _load_settings() -> Settings:
         free_diagnosis_daily_budget_usd=_load_number("FREE_DIAGNOSIS_DAILY_BUDGET_USD", float, 5.0),
         free_diagnosis_per_ip_per_day=_load_number("FREE_DIAGNOSIS_PER_IP_PER_DAY", int, 3),
         anthropic_api_key=_secret("ANTHROPIC_API_KEY"),
+        min_successful_answers=_load_number("MIN_SUCCESSFUL_ANSWERS", int, 10),
         database_url=_secret("DATABASE_URL"),
     )
 

@@ -213,3 +213,55 @@ class AgentResult(Base):
         Index("ix_agent_results_cache_name_domain_created_at", "cache_name", "domain", text("created_at DESC"), text("id DESC")),
         CheckConstraint("expires_at > created_at", name="expires_after_created"),
     )
+
+
+class DiagnosisJob(Base):
+    """
+    One free diagnosis as a job. The id is the diagnosis id: the same text is the id in the URL, in the call log and
+    in diagnosis_results. At most one queued or running job exists for one job_key (a partial unique index), so two
+    identical requests at the same time share one job.
+    """
+
+    __tablename__ = "diagnosis_jobs"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    job_key: Mapped[str] = mapped_column(Text)
+    company_name: Mapped[str] = mapped_column(Text)
+    domain: Mapped[str] = mapped_column(Text)
+    # The competitors the asker typed, already parsed. They are not part of the key.
+    competitors: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    # queued, running, done or failed.
+    status: Mapped[str] = mapped_column(Text, server_default="queued")
+    step: Mapped[str | None] = mapped_column(Text)
+    progress_text: Mapped[str] = mapped_column(Text, server_default="")
+    progress_percent: Mapped[int] = mapped_column(Integer, server_default="0")
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    locked_by: Mapped[str | None] = mapped_column(Text)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    error_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("uq_diagnosis_jobs_one_active_per_key", "job_key", unique=True, postgresql_where=text("status IN ('queued', 'running')")),
+        Index("ix_diagnosis_jobs_status_run_after", "status", "run_after"),
+        CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
+        CheckConstraint("progress_percent BETWEEN 0 AND 100", name="percent_in_range"),
+        CheckConstraint("attempts >= 0", name="attempts_not_negative"),
+    )
+
+
+class DiagnosisJobStep(Base):
+    """
+    The stored output of one finished step of a job. Writing a step is an upsert on (job_id, step), and a job
+    that starts again skips every step that has a row here, so a paid call is not repeated. A separate table
+    keeps the job row small and the queue scan fast.
+    """
+
+    __tablename__ = "diagnosis_job_steps"
+
+    job_id: Mapped[str] = mapped_column(ForeignKey("diagnosis_jobs.id", ondelete="CASCADE"), primary_key=True)
+    step: Mapped[str] = mapped_column(Text, primary_key=True)
+    output: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

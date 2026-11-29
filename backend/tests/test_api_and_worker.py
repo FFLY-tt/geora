@@ -13,9 +13,10 @@ from unittest.mock import patch
 from agent import cache_store
 from api import diagnose_routes
 from api import main as api_main
-from diagnosis import result_cache
-from diagnosis.models import DiagnosisRequest, DimensionScore
+from diagnosis import pipeline, result_cache
+from diagnosis.models import DiagnosisResponse, DimensionScore
 from shared.db.repositories import agent_results
+from tests import _jobs
 from tests._asgi import call
 from tests._db import DatabaseTestCase
 from worker import __main__ as worker_main
@@ -27,7 +28,8 @@ DOMAIN = "acme.com"
 class RouteTests(unittest.TestCase):
     def test_the_one_app_has_every_route_and_no_decide_route(self):
         paths = {route.path for route in api_main.app.routes}
-        self.assertTrue({"/api/diagnose", "/api/capture-lead", "/api/technical-package", "/api/answer-capsules", "/api/health"} <= paths)
+        self.assertTrue({"/api/diagnoses", "/api/diagnoses/{diagnosis_id}", "/api/capture-lead", "/api/technical-package", "/api/answer-capsules", "/api/health", "/api/health/queue"} <= paths)
+        self.assertNotIn("/api/diagnose", paths)
         self.assertNotIn("/api/decide", paths)
 
     def test_health_answers_without_the_database(self):
@@ -36,7 +38,7 @@ class RouteTests(unittest.TestCase):
 
     def test_both_front_ends_may_call_the_api_in_development(self):
         for origin in ("http://localhost:5173", "http://localhost:5174"):
-            _, headers, _ = call(api_main.app, "OPTIONS", "/api/diagnose", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+            _, headers, _ = call(api_main.app, "OPTIONS", "/api/diagnoses", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
             self.assertEqual(headers.get("access-control-allow-origin"), origin)
 
     def test_the_services_start_from_another_folder(self):
@@ -45,8 +47,9 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(output.stdout.strip(), "ok", output.stderr[-300:])
 
 
-def _score(name: str) -> DimensionScore:
-    return DimensionScore(dimension=name, score=50, label="x", details={}, plain_finding={})
+def _score(name: str, answered: int | None = None) -> DimensionScore:
+    details = {"per_query_results": [{"successful_runs": answered}]} if answered is not None else {}
+    return DimensionScore(dimension=name, score=50, details=details)
 
 
 class FreeDiagnosisWithoutFactCheckTests(DatabaseTestCase):
@@ -54,13 +57,11 @@ class FreeDiagnosisWithoutFactCheckTests(DatabaseTestCase):
         def other(name):
             return lambda *args, **kwargs: _score(name)
 
-        with patch.object(diagnose_routes, "check_citation_visibility", other("citation_visibility")), \
-             patch.object(diagnose_routes, "check_evidence_density", other("evidence_density")), \
-             patch.object(diagnose_routes, "check_recency", other("content_recency")), \
-             patch.object(diagnose_routes, "check_technical_readability", other("technical_readability")), \
-             patch.object(diagnose_routes, "check_topic_relevance", other("topic_relevance")), \
-             patch.object(diagnose_routes, "build_source_layers", lambda *a, **k: None):
-            return asyncio.run(diagnose_routes.diagnose(DiagnosisRequest(company_name="Acme", domain=DOMAIN)))
+        with patch.object(pipeline, "check_citation_visibility", lambda *a, **k: _score("citation_visibility", answered=15)), \
+             patch.dict(pipeline.OWN_SITE_CHECKS, {"evidence": other("evidence_density"), "recency": other("content_recency"), "technical": other("technical_readability")}), \
+             patch.object(pipeline, "check_topic_relevance", other("topic_relevance")), \
+             patch.object(pipeline, "build_source_layers", lambda *a, **k: None):
+            return DiagnosisResponse(**_jobs.diagnose({"company_name": "Acme", "domain": DOMAIN})["result"])
 
     def test_the_result_has_five_dimensions_and_no_fact_consistency(self):
         response = self._run()
@@ -69,9 +70,10 @@ class FreeDiagnosisWithoutFactCheckTests(DatabaseTestCase):
         self.assertNotIn("fact_consistency", response.provenance["method_versions"])
 
     def test_the_free_diagnosis_does_not_import_the_fact_engine(self):
-        source = (_BACKEND_DIR / "api" / "diagnose_routes.py").read_text(encoding="utf-8")
-        self.assertNotIn("fact_engine", source)
-        self.assertNotIn("check_fact_consistency", source)
+        for path in (("api", "diagnose_routes.py"), ("diagnosis", "pipeline.py")):
+            source = _BACKEND_DIR.joinpath(*path).read_text(encoding="utf-8")
+            self.assertNotIn("fact_engine", source)
+            self.assertNotIn("check_fact_consistency", source)
 
     def test_an_older_stored_result_is_served_without_the_retired_dimension(self):
         old = {

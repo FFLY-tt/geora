@@ -91,6 +91,7 @@ from diagnosis.engines._question_sets import (
 from diagnosis.engines._source_map import _extract_domain, _is_own_domain, build_source_map
 from diagnosis.engines._stats import wilson_interval
 from shared._text_format import PLAIN_LANGUAGE_FORMAT_RULES, find_banned_formatting, sanitize_banned_formatting
+from diagnosis import progress
 from diagnosis.models import DimensionScore
 
 DIMENSION_NAME = "citation_visibility"
@@ -1242,9 +1243,10 @@ def _run_queries_multiple_times(
             for query in queries
             for run_index in range(RUNS_PER_QUERY)
         ]
-        for future in as_completed(futures):
+        for finished, future in enumerate(as_completed(futures), start=1):
             query, run_index, result = future.result()
             runs_by_query[query][run_index] = result
+            progress.report(finished, len(futures))
 
     return runs_by_query
 

@@ -7,21 +7,25 @@ and estimated cost, and, for a workspace, is refused when the month's cap is use
 """
 
 from shared.providers.core import (
+    ProviderAuthError,
     WorkspaceCapExceeded,
     anthropic_batch,
     anthropic_message,
     deepseek_chat,
     perplexity_chat,
     set_workspace,
+    take_auth_failure,
     workspace_scope,
 )
 
 __all__ = [
+    "ProviderAuthError",
     "WorkspaceCapExceeded",
     "anthropic_batch",
     "anthropic_message",
     "deepseek_chat",
     "perplexity_chat",
     "set_workspace",
+    "take_auth_failure",
     "workspace_scope",
 ]

@@ -30,7 +30,7 @@ other four under own_site).
 """
 
 import re
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from fractions import Fraction
 from urllib.parse import urlparse
 
@@ -48,6 +48,7 @@ from diagnosis.engines._source_layers import (
 )
 from diagnosis.engines.citation_engine import _company_name_mentioned, _is_common_word_company_name
 from shared._fetch_utils import extract_text_from_html
+from diagnosis import progress
 from shared import outbound_http
 from shared.config import settings
 
@@ -398,8 +399,13 @@ def build_source_layers(company_name: str, domain: str, citation_details: dict, 
     # check the most-cited pages (own site excluded: a citation of it is presence by itself)
     candidates = sorted((u for u in page_counts if site_layer[u] != "own_site"), key=lambda u: (-page_counts[u], u))
     to_fetch = candidates[:MAX_PAGES_PER_COMPANY]
+    checks = {}
     with ThreadPoolExecutor(max_workers=_FETCH_WORKERS) as executor:
-        checks = dict(zip(to_fetch, executor.map(outbound_http.run_in_context(lambda u: _check_page(u, company_name, domain, fetch)), to_fetch)))
+        check = outbound_http.run_in_context(lambda u: _check_page(u, company_name, domain, fetch))
+        futures = {executor.submit(check, url): url for url in to_fetch}
+        for finished, future in enumerate(as_completed(futures), start=1):
+            checks[futures[future]] = future.result()
+            progress.report(finished, len(futures))
 
     # assign every page to a group; other companies' pages by page type
     pages_by_group: dict[str, list[dict]] = {layer: [] for layer in LAYER_ORDER}

@@ -60,6 +60,17 @@ def get_cached_result(domain: str) -> dict | None:
     return _without_retired(results.newest_fresh_entry(domain))
 
 
+def get_cached_result_with_id(domain: str) -> tuple[str, dict] | None:
+    """Like get_cached_result, with the diagnosis id: (diagnosis_id, entry), or None."""
+    found = results.newest_fresh_with_id(domain)
+    return None if found is None else (found[0], _without_retired(found[1]))
+
+
+def get_result_by_diagnosis_id(diagnosis_id: str) -> dict | None:
+    """The stored entry of one diagnosis run, expired or not, or None. This is what a page reload asks for."""
+    return _without_retired(results.entry_by_diagnosis_id(diagnosis_id))
+
+
 def get_previous_provenance(domain: str) -> dict | None:
     """
     The `provenance` of whatever entry currently exists for `domain`

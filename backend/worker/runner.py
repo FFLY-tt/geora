@@ -1,0 +1,119 @@
+"""
+What the worker does with the queue: take a job, keep its heartbeat alive while it runs, and decide what happens
+when it ends (done, try again, failed, or put back because the worker is stopping).
+"""
+
+import logging
+import threading
+import uuid
+from datetime import timedelta
+
+from diagnosis import pipeline
+from shared import providers
+from shared.db import DatabaseUnavailable
+from shared.db.repositories import jobs
+
+logger = logging.getLogger("worker")
+
+HEARTBEAT_SECONDS = 15.0
+# A running job with no heartbeat for this long lost its worker and goes back to the queue.
+STALE_AFTER = timedelta(minutes=2)
+# After this many tries a job ends as failed. Attempts are counted when a step fails and when a worker is lost.
+MAX_ATTEMPTS = 3
+# Wait before the next try, times the number of tries so far.
+RETRY_DELAY = timedelta(seconds=10)
+
+
+def new_worker_id() -> str:
+    return f"worker-{uuid.uuid4().hex[:8]}"
+
+
+class _Heartbeat:
+    """Touches the job every few seconds on its own thread, so a long step does not look like a dead worker."""
+
+    def __init__(self, job_id: str, worker_id: str, every: float):
+        self._job_id, self._worker_id, self._every = job_id, worker_id, every
+        self._done = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name=f"heartbeat-{job_id[:8]}", daemon=True)
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc_info):
+        self._done.set()
+        self._thread.join(timeout=5)
+
+    def _loop(self) -> None:
+        while not self._done.wait(self._every):
+            try:
+                jobs.heartbeat(self._job_id, self._worker_id)
+            except jobs.LostJob:
+                return
+            except Exception as error:
+                logger.warning("Diagnosis %s: heartbeat not written (%s)", self._job_id, type(error).__name__)
+
+
+def process(job: jobs.Job, worker_id: str, stop: threading.Event, heartbeat_seconds: float = HEARTBEAT_SECONDS) -> str:
+    """
+    Run one claimed job to its end. Returns what happened: done, released, retry, failed or lost.
+    A job that cannot succeed (a refused key, too few answers) is failed at once and never tried again.
+    """
+    try:
+        with _Heartbeat(job.id, worker_id, heartbeat_seconds):
+            pipeline.run(job, worker_id, stop)
+        return "done"
+    except jobs.LostJob:
+        logger.warning("Diagnosis %s: this worker no longer owns the job", job.id)
+        return "lost"
+    except pipeline.Stopping:
+        jobs.release(job.id, worker_id)
+        logger.info("Diagnosis %s: put back in the queue, the worker is stopping", job.id)
+        return "released"
+    except pipeline.JobFailed as error:
+        jobs.fail(job.id, worker_id, error.reason)
+        logger.error("Diagnosis %s: failed, %s", job.id, error.reason)
+        return "failed"
+    except providers.ProviderAuthError:
+        jobs.fail(job.id, worker_id, pipeline.REASON_SERVICE_REFUSED)
+        return "failed"
+    except Exception as error:
+        logger.exception("Diagnosis %s: a step failed (%s)", job.id, type(error).__name__)
+        try:
+            status = jobs.retry_later(job.id, worker_id, RETRY_DELAY * (job.attempts + 1), MAX_ATTEMPTS, pipeline.REASON_TOO_MANY_TRIES)
+        except jobs.LostJob:
+            return "lost"
+        logger.info("Diagnosis %s: attempt %s of %s ended, job is now %s", job.id, job.attempts + 1, MAX_ATTEMPTS, status)
+        return "failed" if status == "failed" else "retry"
+
+
+def run_once(worker_id: str, stop: threading.Event, heartbeat_seconds: float = HEARTBEAT_SECONDS) -> str | None:
+    """Put back jobs whose worker is lost, take one job and run it. Returns its outcome, or None when the queue is empty."""
+    for job_id in jobs.requeue_stale(STALE_AFTER, MAX_ATTEMPTS, pipeline.REASON_TOO_MANY_TRIES):
+        logger.warning("Diagnosis %s: no heartbeat, put back in the queue or failed", job_id)
+    job = jobs.claim_next(worker_id)
+    if job is None:
+        return None
+    logger.info("Diagnosis %s: taken by %s", job.id, worker_id)
+    return process(job, worker_id, stop, heartbeat_seconds)
+
+
+def run(stop: threading.Event, poll_seconds: float, worker_id: str | None = None) -> int:
+    """Work through the queue until `stop` is set. A job in progress is finished first. Returns the number of rounds."""
+    worker_id = worker_id or new_worker_id()
+    rounds = 0
+    logger.info("Worker %s started", worker_id)
+    while not stop.is_set():
+        rounds += 1
+        outcome = None
+        try:
+            outcome = run_once(worker_id, stop)
+        except DatabaseUnavailable as error:
+            logger.error("Worker %s: the database is not available (%s)", worker_id, error.reason)
+        except Exception:
+            logger.exception("Worker %s: the round failed", worker_id)
+        # With work waiting, look again at once. With none, or a problem, wait.
+        if outcome is None:
+            stop.wait(poll_seconds)
+    logger.info("Worker %s stopped after %s rounds", worker_id, rounds)
+    return rounds
