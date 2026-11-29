@@ -29,7 +29,6 @@ sys.path.insert(0, str(_SERVICE_DIR))
 sys.path.insert(0, str(_THIS_DIR))
 
 import engines._question_sets as question_sets  # noqa: E402
-import engines._state_store as state_store  # noqa: E402
 import engines.citation_engine as citation_engine  # noqa: E402
 import engines.evidence_engine as evidence_engine  # noqa: E402
 import engines.fact_engine as fact_engine  # noqa: E402
@@ -53,17 +52,7 @@ ALL_PASS = [{"passes": True, "reason": "A real buyer would ask this."}] * 15
 
 
 class _StateDirTestCase(DatabaseTestCase):
-    def setUp(self):
-        super().setUp()
-        self._tmp_dir = tempfile.TemporaryDirectory()
-        self.state_dir = Path(self._tmp_dir.name) / "state"
-        self.data_dir = Path(self._tmp_dir.name) / "data"
-        self._stack = ExitStack()
-        self._stack.enter_context(patch.object(state_store, "STATE_DIR", self.state_dir))
-
-    def tearDown(self):
-        self._stack.close()
-        self._tmp_dir.cleanup()
+    """Question sets, company categories, judgments and results all live in the test database."""
 
 
 def _citation_patches(stack: ExitStack, *, queries_side_effect=None, match=None, review=ALL_PASS, homepage="Homepage text"):
@@ -174,12 +163,11 @@ class QuestionSetPerCategoryTests(_StateDirTestCase):
             citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
 
         # Pretend the set was generated years ago: nothing may regenerate it.
-        def _age(data):
-            for record in data.values():
-                for version in record["versions"]:
-                    version["generated_on"] = "2001-01-01"
-
-        state_store.update_state(self.state_dir / "question_sets.json", _age)
+        # The guard trigger refuses to change a stored version, so it is switched off for this one edit.
+        with db_session.get_engine().begin() as connection:
+            connection.execute(text("ALTER TABLE question_sets DISABLE TRIGGER question_sets_guard"))
+            connection.execute(text("UPDATE question_sets SET details = jsonb_set(details, '{generated_on}', '\"2001-01-01\"')"))
+            connection.execute(text("ALTER TABLE question_sets ENABLE TRIGGER question_sets_guard"))
 
         with ExitStack() as stack:
             later = _citation_patches(stack)
@@ -404,21 +392,24 @@ class DeletingLocalCachesTests(_StateDirTestCase):
                 self.assertRegex(page["text_sha256"], r"^[0-9a-f]{64}$")
 
 
-class StateStoreTests(_StateDirTestCase):
-    def test_concurrent_updates_are_not_lost(self):
-        path = self.state_dir / "counter.json"
+class ConcurrentQuestionSetTests(_StateDirTestCase):
+    def test_two_new_versions_at_once_get_two_numbers_and_one_stays_active(self):
+        category_id = question_sets.create_category(CATEGORY["name"], CATEGORY["description"], {"questions": QUESTIONS, "status": "frozen"})
+        numbers = []
 
-        def bump():
-            for _ in range(20):
-                state_store.update_state(path, lambda data: data.__setitem__("n", data.get("n", 0) + 1))
+        def add():
+            numbers.append(question_sets.add_question_set_version(category_id, {"questions": QUESTIONS, "status": "frozen"}))
 
-        threads = [threading.Thread(target=bump) for _ in range(4)]
+        threads = [threading.Thread(target=add) for _ in range(4)]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
 
-        self.assertEqual(state_store.read_state(path), {"n": 80})
+        self.assertEqual(sorted(numbers), [2, 3, 4, 5])
+        record = question_sets.get_category(category_id)
+        self.assertEqual(record["current_version"], 5)
+        self.assertEqual([v["version"] for v in record["versions"]], [1, 2, 3, 4, 5])
 
 
 if __name__ == "__main__":

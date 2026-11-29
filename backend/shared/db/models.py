@@ -150,3 +150,38 @@ class CompanyCategory(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (Index("ix_company_categories_category_id", "category_id"),)
+
+
+class QuestionSet(Base):
+    """
+    One version of the buyer questions of a category. A version that is not a draft cannot be changed or
+    deleted (a trigger in the migration enforces it): a new set of questions is a new version. At most one
+    version of a category is active, and the diagnosis uses that one.
+    """
+
+    __tablename__ = "question_sets"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    category_id: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer)
+    category_name: Mapped[str] = mapped_column(Text)
+    category_description: Mapped[str] = mapped_column(Text)
+    questions: Mapped[list] = mapped_column(JSONB)
+    # draft, active or retired.
+    status: Mapped[str] = mapped_column(Text)
+    # seed (from state/question_sets.json) or generated (made by the service).
+    source: Mapped[str] = mapped_column(Text)
+    # What the review found: the quality status (frozen or needs_attention) and the automatic check results.
+    review: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    # Everything else the version record carries: dates, model, method version, which version it extends.
+    details: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("category_id", "version", name="uq_question_sets_category_id_version"),
+        Index("uq_question_sets_one_active", "category_id", unique=True, postgresql_where=text("status = 'active'")),
+        CheckConstraint("status IN ('draft', 'active', 'retired')", name="status_known"),
+        CheckConstraint("source IN ('seed', 'generated')", name="source_known"),
+        CheckConstraint("version >= 1", name="version_positive"),
+        CheckConstraint("jsonb_typeof(questions) = 'array'", name="questions_is_list"),
+    )
