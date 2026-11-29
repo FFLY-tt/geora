@@ -9,7 +9,7 @@ fact_consistency (do review sites agree) is not part of it; it stays in the deta
 
 from decimal import ROUND_HALF_UP, Decimal
 
-import engines.citation_engine as citation_engine
+import diagnosis.engines.citation_engine as citation_engine
 
 # The four checks, in the order the page shows them, with the name the page shows.
 CHECKS = [

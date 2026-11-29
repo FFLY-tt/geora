@@ -8,8 +8,7 @@ import uuid
 from pathlib import Path
 from unittest.mock import patch
 
-_BACKEND_DIR = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_BACKEND_DIR))
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 from shared import config, outbound_http  # noqa: E402
 from shared.config import Settings  # noqa: E402

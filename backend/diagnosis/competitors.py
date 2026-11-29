@@ -16,7 +16,7 @@ list recounts from the stored answers instead of asking Perplexity again.
 import json
 import re
 
-from engines import citation_engine
+from diagnosis.engines import citation_engine
 
 MAX_COMPETITORS = 5
 SNIPPET_LENGTH = 240

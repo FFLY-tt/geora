@@ -19,7 +19,7 @@ product pages are not somewhere a company can get itself mentioned, and referenc
 rarely used. Both stay in the details.
 """
 
-from source_layers import normalize_citation_url
+from diagnosis.source_layers import normalize_citation_url
 
 # Display name per kind, in the order used to break ties.
 BAR_KINDS = [

@@ -4,7 +4,7 @@ the database, and create a NEW version of one
 category's set when explicitly asked to.
 
 Question sets never expire and are never regenerated implicitly (see
-diagnose_service/engines/_question_sets.py). This script is the only
+diagnosis/engines/_question_sets.py). This script is the only
 way to replace one: `regenerate` generates and auto-checks a new set
 from the category's stored description, appends it as the next version,
 and makes it current. Every older version stays in the database. Companies
@@ -45,13 +45,12 @@ from pathlib import Path
 
 _THIS_DIR = Path(__file__).resolve().parent
 _BACKEND_DIR = _THIS_DIR.parent
-_SERVICE_DIR = _BACKEND_DIR / "diagnose_service"
+_SERVICE_DIR = _BACKEND_DIR / "diagnosis"
 
 sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
 
-from engines import _question_sets  # noqa: E402
-from engines import citation_engine  # noqa: E402
+from diagnosis.engines import _question_sets  # noqa: E402
+from diagnosis.engines import citation_engine  # noqa: E402
 from shared.config import settings  # noqa: E402
 
 

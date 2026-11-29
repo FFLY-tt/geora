@@ -1,43 +1,30 @@
 """
-API entry point.
+Routes of the free diagnosis: POST /api/diagnose and POST /api/capture-lead.
 
 This module only wires HTTP routing to the diagnostic engines; it must not
 contain any scoring or business logic of its own — that belongs in
-`engines/`.
+`diagnosis/engines/`. The app, CORS and the error handlers are in api/main.py.
 """
 
 import asyncio
 import logging
-import sys
-from pathlib import Path
 
-# Make backend/shared importable regardless of where this process is
-# launched from (this file lives in backend/diagnose_service/, shared/
-# is its sibling under backend/).
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from fastapi import APIRouter, HTTPException
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-
-from competitors import CompetitorInputError, compare_competitors, parse_competitors, signature
-from engines.citation_engine import check_citation_visibility
-from engines.evidence_engine import check_evidence_density
-from engines.fact_engine import check_fact_consistency
-from engines.recency_engine import check_recency
-from engines.relevance_engine import check_topic_relevance
-from engines.technical_engine import check_technical_readability
-from leads_store import save_lead
-from models import DiagnosisRequest, DiagnosisResponse, LeadCaptureRequest
-from provenance import build_provenance
+from diagnosis.competitors import CompetitorInputError, compare_competitors, parse_competitors, signature
+from diagnosis.engines.citation_engine import check_citation_visibility
+from diagnosis.engines.evidence_engine import check_evidence_density
+from diagnosis.engines.recency_engine import check_recency
+from diagnosis.engines.relevance_engine import check_topic_relevance
+from diagnosis.engines.technical_engine import check_technical_readability
+from diagnosis.leads_store import save_lead
+from diagnosis.models import DiagnosisRequest, DiagnosisResponse, LeadCaptureRequest
+from diagnosis.provenance import build_provenance
 from shared import outbound_http
-from shared.config import settings
-from shared.db import DatabaseUnavailable
-from shared.input_checks import register_validation_handler
-from site_readiness import build_site_readiness
-from source_bars import build_source_bars
-from source_layers import build_source_layers
-from result_cache import (
+from diagnosis.site_readiness import build_site_readiness
+from diagnosis.source_bars import build_source_bars
+from diagnosis.source_layers import build_source_layers
+from diagnosis.result_cache import (
     get_cached_result,
     get_previous_citation_interval,
     get_previous_provenance,
@@ -48,47 +35,21 @@ from result_cache import (
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Geora Diagnostic API")
-
-# Allow local frontend dev servers to call this API during development.
-# In a real deployment set ALLOWED_ORIGINS (see shared/config.py); these are the local defaults.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins((
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    )),
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+router = APIRouter()
 
 
-
-@app.exception_handler(DatabaseUnavailable)
-async def _database_unavailable(request: Request, error: DatabaseUnavailable) -> JSONResponse:
-    """The database cannot be reached: a plain 503 with one sentence, never a crash and never the connection details."""
-    logger.error("Request %s %s answered 503: %s", request.method, request.url.path, error.reason)
-    return JSONResponse(status_code=503, content={"detail": DatabaseUnavailable.PUBLIC_MESSAGE}, headers={"Retry-After": "60"})
-
-
-# Bad input answers 422 with one plain sentence the front end can show.
-register_validation_handler(app)
-
-
-@app.post("/api/diagnose", response_model=DiagnosisResponse)
+@router.post("/api/diagnose", response_model=DiagnosisResponse)
 async def diagnose(request: DiagnosisRequest) -> DiagnosisResponse:
     """
     Return a cached diagnosis for this domain if one was computed within
-    the last 24 hours (result_cache.CACHE_TTL); otherwise run all 5
+    the last 24 hours (result_cache.CACHE_TTL); otherwise run all
     diagnostic engines, cache the result, and return it.
 
     There is no parameter to force a recompute — see result_cache.py for
     why this is a deliberate product decision, not a missing feature.
 
-    citation_visibility, evidence_density, content_recency,
-    fact_consistency, and technical_readability are all independent, so
+    citation_visibility, evidence_density, content_recency and
+    technical_readability are all independent, so
     they run concurrently. topic_relevance reuses the 5 buyer questions
     citation_engine generated, so it runs after that result is
     available.
@@ -128,11 +89,10 @@ async def diagnose(request: DiagnosisRequest) -> DiagnosisResponse:
     citation_task = asyncio.to_thread(check_citation_visibility, request.company_name, request.domain)
     evidence_task = asyncio.to_thread(check_evidence_density, request.domain)
     recency_task = asyncio.to_thread(check_recency, request.domain)
-    fact_task = asyncio.to_thread(check_fact_consistency, request.company_name, request.domain)
     technical_task = asyncio.to_thread(check_technical_readability, request.domain)
 
-    citation_result, evidence_result, recency_result, fact_result, technical_result = await asyncio.gather(
-        citation_task, evidence_task, recency_task, fact_task, technical_task
+    citation_result, evidence_result, recency_result, technical_result = await asyncio.gather(
+        citation_task, evidence_task, recency_task, technical_task
     )
 
     relevance_result = await asyncio.to_thread(check_topic_relevance, request.domain, citation_result)
@@ -142,7 +102,6 @@ async def diagnose(request: DiagnosisRequest) -> DiagnosisResponse:
         relevance_result.model_dump(),
         evidence_result.model_dump(),
         recency_result.model_dump(),
-        fact_result.model_dump(),
         technical_result.model_dump(),
     ]
     # The layered view is built from citations already collected; it must
@@ -190,7 +149,7 @@ def _comparison(request: DiagnosisRequest, competitors: list[dict], result: dict
         return None
 
 
-@app.post("/api/capture-lead")
+@router.post("/api/capture-lead")
 async def capture_lead(request: LeadCaptureRequest) -> dict:
     """
     Store a captured lead (email left by the user to receive their

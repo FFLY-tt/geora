@@ -18,15 +18,12 @@ from unittest.mock import MagicMock, patch
 import requests
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 _SCRIPTS_DIR = _BACKEND_DIR / "scripts"
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
-sys.path.insert(0, str(_SCRIPTS_DIR))
 
-import stability_audit  # noqa: E402
+from scripts import stability_audit  # noqa: E402
 
 
 class WilsonIntervalTests(unittest.TestCase):
@@ -421,7 +418,7 @@ class MainEndToEndTests(unittest.TestCase):
                 p.stop()
 
         # The bypass patchers must be cleaned up afterwards, not left installed.
-        import engines._judgment_cache as judgment_cache_module
+        import diagnosis.engines._judgment_cache as judgment_cache_module
 
         self.assertIs(stability_audit.relevance_engine.get_cached_judgment, judgment_cache_module.get_cached_judgment)
 

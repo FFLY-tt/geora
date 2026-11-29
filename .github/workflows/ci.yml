@@ -8,24 +8,8 @@ on:
       - main
 
 jobs:
-  agent-service-tests:
-    name: agent_service tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13.13"
-
-      - name: Install dependencies
-        run: pip install -r backend/agent_service/requirements.txt
-
-      - name: Run tests
-        run: cd backend/agent_service && python -m unittest discover tests
-
-  diagnose-service-check:
-    name: diagnose_service checks
+  backend-checks:
+    name: backend checks
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -54,7 +38,7 @@ jobs:
           python-version: "3.13.13"
 
       - name: Install dependencies
-        run: pip install -r backend/diagnose_service/requirements.txt
+        run: pip install -r backend/requirements.txt
 
       - name: Check the migrations (up, down, up, and models match)
         run: |
@@ -64,14 +48,11 @@ jobs:
           alembic upgrade head
           alembic check
 
-      - name: Run tests, or an import check if there are no tests yet
-        run: |
-          cd backend/diagnose_service
-          if [ -d tests ]; then
-            python -m unittest discover tests
-          else
-            python -c "import server"
-          fi
+      - name: Run tests
+        run: cd backend && python -m unittest discover -s tests -t .
+
+      - name: Check that the api and the worker can be loaded
+        run: cd backend && python -c "import api.main, worker.__main__"
 
   frontend-diagnose-build:
     name: frontend/diagnose build

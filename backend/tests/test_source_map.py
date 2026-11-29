@@ -8,11 +8,10 @@ import unittest
 from pathlib import Path
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 
-sys.path.insert(0, str(_SERVICE_DIR))
 
-from engines._source_map import build_source_map  # noqa: E402
+from diagnosis.engines._source_map import build_source_map  # noqa: E402
 
 
 class SourceMapTests(unittest.TestCase):

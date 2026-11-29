@@ -11,14 +11,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
 
-import engines._judgment_cache as judgment_cache  # noqa: E402
-from _db import DatabaseTestCase  # noqa: E402
+import diagnosis.engines._judgment_cache as judgment_cache  # noqa: E402
+from tests._db import DatabaseTestCase  # noqa: E402
 from shared.db import DatabaseUnavailable  # noqa: E402
 from shared.db.repositories import judgments as judgments_repo  # noqa: E402
 

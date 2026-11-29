@@ -1,7 +1,7 @@
 """
 Shared HTTP fetching helper for engines that need a web page's content
 (evidence_engine, fact_engine, citation_engine, technical_engine, and
-agent_service's answer_capsule_engine/technical_package_engine). Kept in
+the agent package's answer_capsule_engine/technical_package_engine). Kept in
 one place so every caller fetches the same way instead of duplicating it.
 Most callers want extracted visible body text (fetch_page_text); a
 caller that needs the actual markup itself — structured data blocks,

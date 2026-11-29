@@ -5,12 +5,10 @@ import unittest
 from pathlib import Path
 
 _SERVICE_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_SERVICE_DIR.parent))
-sys.path.insert(0, str(_SERVICE_DIR))
 
-import server  # noqa: E402
+from api import main as server  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
-from models import AnswerCapsuleRequest, TechnicalPackageRequest  # noqa: E402
+from agent.models import AnswerCapsuleRequest, TechnicalPackageRequest  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 from shared import input_checks  # noqa: E402
 

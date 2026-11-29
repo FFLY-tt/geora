@@ -100,9 +100,10 @@ it is true, with one sentence of why.
   `postgresql@16` is keg-only: call `/opt/homebrew/opt/postgresql@16/bin/psql` or add that
   directory to PATH. Start the database with `brew services start postgresql@16` (port 5432).
 - Backend venv is per machine, never copied: `python3.13 -m venv backend/venv`, then
-  `pip install -r backend/diagnose_service/requirements.txt -r backend/agent_service/requirements.txt`.
-- Backend: `cd backend/diagnose_service && uvicorn server:app --port 8000 --reload`.
-  It must be started from this directory because the code imports `from engines...`.
+  `pip install -r backend/requirements.txt`, and `pip install -e backend` once, so the code can be started from any folder.
+- Backend api: `uvicorn api.main:app --port 8000 --reload` (from any folder after `pip install -e backend`, or from `backend/`).
+  Worker: `python -m worker`. The frontend in `frontend/dashboard` is paused (D17) and expects the api on port 8001,
+  so start a second api with `--port 8001` if you want to use it.
 - Frontend: `cd frontend/diagnose && npm ci && npm run dev` (port 5173).
 - Database tables are created by Alembic. After the database exists and `DATABASE_URL` is in `backend/.env`:
   `cd backend && venv/bin/alembic upgrade head`. Roll back everything with `alembic downgrade base`.
@@ -112,11 +113,10 @@ it is true, with one sentence of why.
   run as your Mac user (the Homebrew superuser). The tests build the same tables in it by themselves.
   They find it from `DATABASE_URL` with the database name changed to `geora_test`, or from `TEST_DATABASE_URL`.
   A test database name must end with `_test`. `GEORA_ENV=test` is what makes the code refuse any other database,
-  so always set it when you run the diagnose_service tests.
+  so always set it when you run the backend tests.
 - Import the old local files (`state/` and `data/`) into the database, safe to run again, never deletes the files:
-  `cd backend/diagnose_service && ../venv/bin/python ../scripts/import_local_state.py`. It prints counts only.
-- Tests, same as CI: `cd backend/agent_service && python -m unittest discover tests`,
-  `cd backend/diagnose_service && GEORA_ENV=test python -m unittest discover tests`,
+  `cd backend && venv/bin/python scripts/import_local_state.py`. It prints counts only.
+- Tests, same as CI: `cd backend && GEORA_ENV=test python -m unittest discover -s tests -t .`,
   `cd frontend/diagnose && npm test`.
 - Never read, print, cat or grep the contents of `backend/.env`. To check it, list variable
   names only (`cut -d= -f1 backend/.env`) or count one name (`grep -c '^DATABASE_URL=' backend/.env`).

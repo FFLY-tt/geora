@@ -28,6 +28,28 @@ from shared.db.repositories import results
 
 CACHE_TTL = timedelta(hours=24)
 
+# Dimensions that are no longer part of the free diagnosis (decision D18). Results stored before that still carry
+# them. They are left out when a stored result is read, so the response has the same shape as a new one.
+RETIRED_DIMENSIONS = ("fact_consistency",)
+
+
+def _without_retired(entry: dict | None) -> dict | None:
+    """`entry` without the retired dimensions, and without their method versions and page lists in the provenance."""
+    if entry is None:
+        return None
+    cleaned = dict(entry)
+    cleaned["dimensions"] = [
+        dim for dim in entry.get("dimensions") or []
+        if not (isinstance(dim, dict) and dim.get("dimension") in RETIRED_DIMENSIONS)
+    ]
+    provenance = entry.get("provenance")
+    if isinstance(provenance, dict):
+        cleaned["provenance"] = {
+            key: ({k: v for k, v in value.items() if k not in RETIRED_DIMENSIONS} if isinstance(value, dict) else value)
+            for key, value in provenance.items()
+        }
+    return cleaned
+
 
 def get_cached_result(domain: str) -> dict | None:
     """
@@ -35,7 +57,7 @@ def get_cached_result(domain: str) -> dict | None:
     domain, dimensions, cached_at, ...) if one that has not expired
     exists, else None.
     """
-    return results.newest_fresh_entry(domain)
+    return _without_retired(results.newest_fresh_entry(domain))
 
 
 def get_previous_provenance(domain: str) -> dict | None:
@@ -46,7 +68,7 @@ def get_previous_provenance(domain: str) -> dict | None:
     previous and current method/question-set versions match. Call this
     BEFORE save_result adds the new entry.
     """
-    entry = results.newest_entry(domain)
+    entry = _without_retired(results.newest_entry(domain))
     if entry is None:
         return None
     provenance = entry.get("provenance")
@@ -60,7 +82,7 @@ def get_previous_citation_interval(domain: str) -> dict | None:
     or it predates the interval fields. Lets the frontend tell a real
     change from noise (overlapping intervals). Call this BEFORE save_result.
     """
-    entry = results.newest_entry(domain)
+    entry = _without_retired(results.newest_entry(domain))
     if entry is None:
         return None
     for dim in entry.get("dimensions") or []:
@@ -79,7 +101,7 @@ def update_cached_competitors(domain: str, competitors: list[dict] | None, compa
     competitors from stored answers does not make the diagnosis any newer).
     Returns the updated entry, or None if there is no entry.
     """
-    return results.replace_competitors(domain, competitors, comparison)
+    return _without_retired(results.replace_competitors(domain, competitors, comparison))
 
 
 def get_previous_scores(domain: str) -> dict | None:
@@ -93,7 +115,7 @@ def get_previous_scores(domain: str) -> dict | None:
 
     Call this BEFORE save_result adds the new entry for the same domain.
     """
-    entry = results.newest_entry(domain)
+    entry = _without_retired(results.newest_entry(domain))
     if entry is None:
         return None
     dimensions = entry.get("dimensions")

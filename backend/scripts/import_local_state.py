@@ -2,18 +2,18 @@
 One time import of the old local files into the database.
 
 Reads (and never changes or deletes):
-- diagnose_service/state/question_sets.json        -> question_sets (current version active, older ones retired)
-- diagnose_service/state/company_categories.json  -> company_categories
-- diagnose_service/state/judgments/*.json          -> judgments
-- diagnose_service/data/result_cache.json          -> diagnosis_results
-- diagnose_service/data/leads.json                 -> leads
+- diagnosis/state/question_sets.json        -> question_sets (current version active, older ones retired)
+- diagnosis/state/company_categories.json  -> company_categories
+- diagnosis/state/judgments/*.json          -> judgments
+- diagnosis/data/result_cache.json          -> diagnosis_results
+- diagnosis/data/leads.json                 -> leads
 
 It is safe to run again: every row has a unique key, so a row that is already in the database is
 skipped. The output only shows counts, never emails or other content.
 
-Usage (from backend/diagnose_service, with the database migrated):
-    ../venv/bin/python ../scripts/import_local_state.py
-    ../venv/bin/python ../scripts/import_local_state.py --state-dir PATH --data-dir PATH
+Usage (from backend, with the database migrated):
+    venv/bin/python scripts/import_local_state.py
+    venv/bin/python scripts/import_local_state.py --state-dir PATH --data-dir PATH
 """
 
 import argparse
@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 _BACKEND_DIR = Path(__file__).resolve().parent.parent
-_SERVICE_DIR = _BACKEND_DIR / "diagnose_service"
+_SERVICE_DIR = _BACKEND_DIR / "diagnosis"
 sys.path.insert(0, str(_BACKEND_DIR))
 
 from sqlalchemy.exc import IntegrityError  # noqa: E402

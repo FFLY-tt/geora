@@ -11,13 +11,10 @@ from pathlib import Path
 
 _SERVICE_DIR = Path(__file__).resolve().parent.parent
 _BACKEND_DIR = _SERVICE_DIR.parent
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import server  # noqa: E402
-from _asgi import call  # noqa: E402
-from models import DiagnosisRequest, LeadCaptureRequest  # noqa: E402
+from api import main as server  # noqa: E402
+from tests._asgi import call  # noqa: E402
+from diagnosis.models import DiagnosisRequest, LeadCaptureRequest  # noqa: E402
 from shared import input_checks  # noqa: E402
 from shared.config import settings  # noqa: E402
 

@@ -13,14 +13,12 @@ from fractions import Fraction
 from pathlib import Path
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
 
-import source_layers  # noqa: E402
-from engines._source_layers import (  # noqa: E402
+from diagnosis import source_layers  # noqa: E402
+from diagnosis.engines._source_layers import (  # noqa: E402
     LAYER_LIST_VERSION,
     LAYER_ORDER,
     PAGE_TYPE_RULES_VERSION,

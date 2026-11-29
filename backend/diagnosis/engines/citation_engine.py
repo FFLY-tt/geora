@@ -77,9 +77,9 @@ import requests
 from shared import outbound_http, providers
 from shared.config import settings
 from shared._fetch_utils import fetch_page_text
-from engines._plain_finding_generator import make_plain_finding
-from engines._provenance import page_fingerprint
-from engines._question_sets import (
+from diagnosis.engines._plain_finding_generator import make_plain_finding
+from diagnosis.engines._provenance import page_fingerprint
+from diagnosis.engines._question_sets import (
     create_category,
     get_companies_in_category,
     get_company_assignment,
@@ -88,10 +88,10 @@ from engines._question_sets import (
     normalize_domain,
     save_company_assignment,
 )
-from engines._source_map import _extract_domain, _is_own_domain, build_source_map
-from engines._stats import wilson_interval
+from diagnosis.engines._source_map import _extract_domain, _is_own_domain, build_source_map
+from diagnosis.engines._stats import wilson_interval
 from shared._text_format import PLAIN_LANGUAGE_FORMAT_RULES, find_banned_formatting, sanitize_banned_formatting
-from models import DimensionScore
+from diagnosis.models import DimensionScore
 
 DIMENSION_NAME = "citation_visibility"
 

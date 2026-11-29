@@ -1,0 +1,63 @@
+"""
+The one API of the backend.
+
+Start it from anywhere after `pip install -e backend`:
+    uvicorn api.main:app --port 8000
+or from the backend folder without installing:
+    cd backend && uvicorn api.main:app --port 8000 --reload
+
+This module builds the app: CORS, the error handlers and the routers. The routes themselves are in
+api/diagnose_routes.py (the free diagnosis) and api/agent_routes.py (technical package, answer capsules).
+"""
+
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from api import agent_routes, diagnose_routes
+from shared.config import settings
+from shared.db import DatabaseUnavailable
+from shared.input_checks import register_validation_handler
+
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="Geora API")
+
+# Allow local frontend dev servers to call this API during development: the diagnosis page on 5173 and the
+# dashboard on 5174. In a real deployment set ALLOWED_ORIGINS (see shared/config.py).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins((
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+    )),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(DatabaseUnavailable)
+async def _database_unavailable(request: Request, error: DatabaseUnavailable) -> JSONResponse:
+    """The database cannot be reached: a plain 503 with one sentence, never a crash and never the connection details."""
+    logger.error("Request %s %s answered 503: %s", request.method, request.url.path, error.reason)
+    return JSONResponse(status_code=503, content={"detail": DatabaseUnavailable.PUBLIC_MESSAGE}, headers={"Retry-After": "60"})
+
+
+# Bad input answers 422 with one plain sentence the front end can show.
+register_validation_handler(app)
+
+
+@app.get("/api/health")
+async def health() -> dict:
+    """Liveness check: the process is up."""
+    return {"status": "ok"}
+
+
+app.include_router(diagnose_routes.router)
+app.include_router(agent_routes.router)

@@ -1,80 +1,37 @@
 """
-API entry point for the agent service (decision / content / monitor).
+Routes that were the agent service: POST /api/technical-package and POST /api/answer-capsules.
 
-Runs as its own process, separate from diagnose_service, so new agent
-work can be developed and deployed without touching the diagnostic tool
-that is already working. Shares backend/shared/ (config, fetch utils,
-report style guide, text format rules) with diagnose_service instead of
-duplicating them.
-
-/api/technical-package and /api/answer-capsules are deliberately two
-separate routes instead of one combined endpoint: technical_package_engine
-is pure rule-based generation with no external-API failure mode, while
-answer_capsule_engine calls DeepSeek per question and can be slow or
-fail. Splitting them means a bad day for the LLM-backed capsule work
-never blocks the fast, always-available technical package, and the
-frontend can show each its own loading state instead of one request
-gating both.
+They are two separate routes instead of one combined endpoint:
+technical_package_engine is pure rule-based generation with no external-API
+failure mode, while answer_capsule_engine calls DeepSeek per question and can
+be slow or fail. Splitting them means a bad day for the LLM-backed capsule work
+never blocks the fast, always-available technical package, and the frontend can
+show each its own loading state instead of one request gating both.
+The app, CORS and the error handlers are in api/main.py.
 """
 
 import asyncio
-import sys
-from pathlib import Path
 
-# Make backend/shared importable regardless of where this process is
-# launched from (this file lives in backend/agent_service/, shared/ is
-# its sibling under backend/).
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from fastapi import APIRouter
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-
-from _cache_store import get_cached, save_cached
-from answer_capsule_engine import generate_answer_capsules
-from decide_engine import decide
-from models import (
+from agent.answer_capsule_engine import generate_answer_capsules
+from agent.cache_store import get_cached, save_cached
+from agent.models import (
     AnswerCapsuleRequest,
     AnswerCapsuleResponse,
-    DecideRequest,
-    DecideResponse,
     TechnicalPackageRequest,
     TechnicalPackageResponse,
 )
+from agent.technical_package_engine import generate_technical_package
 from shared import outbound_http
-from shared.config import settings
-from shared.input_checks import register_validation_handler
-from technical_package_engine import generate_technical_package
 
 TECHNICAL_PACKAGE_CACHE = "technical_package"
 ANSWER_CAPSULE_CACHE = "answer_capsules"
 
-app = FastAPI(title="Geora Agent API")
-
-# Allow local frontend dev servers to call this API during development.
-# In a real deployment set ALLOWED_ORIGINS (see shared/config.py); these are the local defaults.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins((
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:5174",
-        "http://127.0.0.1:5174",
-    )),
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# Bad input answers 422 with one plain sentence.
-register_validation_handler(app)
+router = APIRouter()
 
 
-@app.get("/api/health")
-async def health() -> dict:
-    """Liveness check."""
-    return {"status": "ok", "service": "agent"}
-
-
-@app.post("/api/technical-package", response_model=TechnicalPackageResponse)
+@router.post("/api/technical-package", response_model=TechnicalPackageResponse)
 async def technical_package(request: TechnicalPackageRequest) -> TechnicalPackageResponse:
     """
     Pure rule-based JSON-LD, llms.txt, and robots.txt suggestions for a
@@ -93,7 +50,7 @@ async def technical_package(request: TechnicalPackageRequest) -> TechnicalPackag
     return TechnicalPackageResponse(**cached_entry)
 
 
-@app.post("/api/answer-capsules", response_model=AnswerCapsuleResponse)
+@router.post("/api/answer-capsules", response_model=AnswerCapsuleResponse)
 async def answer_capsules(request: AnswerCapsuleRequest) -> AnswerCapsuleResponse:
     """
     LLM-backed Answer Capsule generation: one self-contained answer
@@ -115,16 +72,3 @@ async def answer_capsules(request: AnswerCapsuleRequest) -> AnswerCapsuleRespons
     result = {"domain": request.domain, "company_name": request.company_name, **capsule_result}
     cached_entry = await asyncio.to_thread(save_cached, ANSWER_CAPSULE_CACHE, request.domain, result)
     return AnswerCapsuleResponse(**cached_entry)
-
-
-@app.post("/api/decide", response_model=DecideResponse)
-async def decide_route(request: DecideRequest) -> DecideResponse:
-    """
-    Deterministic rule engine: ranks the reason dimensions from a prior
-    diagnosis by priority, so the caller knows what to fix first. No
-    LLM call, no external API, not cached, since it is pure computation
-    over input already provided in the request.
-    """
-    dimensions = [dimension.model_dump() for dimension in request.dimensions]
-    result = decide(request.domain, request.company_name, dimensions)
-    return DecideResponse(**result)

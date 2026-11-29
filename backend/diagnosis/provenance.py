@@ -13,13 +13,12 @@ must be identical.
 
 from datetime import datetime, timezone
 
-import source_layers
-from engines._source_layers import LAYER_LIST_VERSION, PAGE_TYPE_RULES_VERSION
+from diagnosis import source_layers
+from diagnosis.engines._source_layers import LAYER_LIST_VERSION, PAGE_TYPE_RULES_VERSION
 
-from engines import (
+from diagnosis.engines import (
     citation_engine,
     evidence_engine,
-    fact_engine,
     recency_engine,
     relevance_engine,
     technical_engine,
@@ -32,8 +31,7 @@ METHOD_VERSIONS = {
         relevance_engine,
         evidence_engine,
         recency_engine,
-        fact_engine,
-        technical_engine,
+            technical_engine,
     )
 }
 # The layered diagnosis is part of the method too: results from before it

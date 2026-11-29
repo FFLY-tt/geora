@@ -19,18 +19,15 @@ _THIS_DIR = Path(__file__).resolve().parent
 _SERVICE_DIR = _THIS_DIR.parent
 _BACKEND_DIR = _SERVICE_DIR.parent
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
-sys.path.insert(0, str(_THIS_DIR))
 
-import competitors  # noqa: E402
-import engines.citation_engine as citation_engine  # noqa: E402
-import result_cache  # noqa: E402
-from _db import DatabaseTestCase  # noqa: E402
-import server  # noqa: E402
-from models import DiagnosisRequest, DimensionScore  # noqa: E402
+from diagnosis import competitors  # noqa: E402
+import diagnosis.engines.citation_engine as citation_engine  # noqa: E402
+from diagnosis import result_cache  # noqa: E402
+from tests._db import DatabaseTestCase  # noqa: E402
+from api import diagnose_routes as server  # noqa: E402
+from diagnosis.models import DiagnosisRequest, DimensionScore  # noqa: E402
 from shared.config import Settings  # noqa: E402
-from _question_fixtures import QUESTIONS_15  # noqa: E402
+from tests._question_fixtures import QUESTIONS_15  # noqa: E402
 
 COMPANY = "ExampleCo"
 DOMAIN = "exampleco.com"
@@ -248,7 +245,6 @@ class ServerCompetitorFlowTests(DatabaseTestCase):
              patch.object(server, "check_citation_visibility", citation_engine.check_citation_visibility), \
              patch.object(server, "check_evidence_density", lambda domain: other("evidence_density")), \
              patch.object(server, "check_recency", lambda domain: other("content_recency")), \
-             patch.object(server, "check_fact_consistency", lambda name, domain: other("fact_consistency")), \
              patch.object(server, "check_technical_readability", lambda domain: other("technical_readability")), \
              patch.object(server, "check_topic_relevance", lambda domain, citation: other("topic_relevance")), \
              patch.object(server, "build_source_layers", lambda *a, **k: None), \

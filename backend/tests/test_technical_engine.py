@@ -12,13 +12,11 @@ from unittest.mock import patch
 import requests
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
 
-import engines.technical_engine as technical_engine  # noqa: E402
+import diagnosis.engines.technical_engine as technical_engine  # noqa: E402
 
 DOMAIN = "example.com"
 

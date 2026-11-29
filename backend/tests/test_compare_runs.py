@@ -8,11 +8,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-_BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_BACKEND_DIR / "scripts"))
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
 
-import compare_runs  # noqa: E402
-from engines._stats import wilson_interval  # noqa: E402
+from scripts import compare_runs  # noqa: E402
+from diagnosis.engines._stats import wilson_interval  # noqa: E402
 
 
 def make_run(mentions, total=15, domain="close.com", gap_layer="community", method="v2", question_version=2, interval=True):

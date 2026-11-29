@@ -6,11 +6,9 @@ import unittest
 from pathlib import Path
 
 _SERVICE_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_SERVICE_DIR.parent))
-sys.path.insert(0, str(_SERVICE_DIR))
 
-import engines._question_sets as question_sets  # noqa: E402
-from _db import DatabaseTestCase  # noqa: E402
+import diagnosis.engines._question_sets as question_sets  # noqa: E402
+from tests._db import DatabaseTestCase  # noqa: E402
 from shared.db import session as db_session  # noqa: E402
 from shared.db.repositories import question_sets as repo  # noqa: E402
 from sqlalchemy import text  # noqa: E402

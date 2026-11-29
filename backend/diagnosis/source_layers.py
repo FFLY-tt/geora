@@ -37,7 +37,7 @@ from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from engines._source_layers import (
+from diagnosis.engines._source_layers import (
     LAYER_LIST_VERSION,
     LAYER_ORDER,
     OTHER_COMPANY_GROUPS,
@@ -46,7 +46,7 @@ from engines._source_layers import (
     classify_page_type,
     normalize_host,
 )
-from engines.citation_engine import _company_name_mentioned, _is_common_word_company_name
+from diagnosis.engines.citation_engine import _company_name_mentioned, _is_common_word_company_name
 from shared._fetch_utils import extract_text_from_html
 from shared import outbound_http
 from shared.config import settings

@@ -17,16 +17,13 @@ from unittest.mock import patch
 import requests
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
-sys.path.insert(0, str(_THIS_DIR))
 
-import engines.citation_engine as citation_engine  # noqa: E402
+import diagnosis.engines.citation_engine as citation_engine  # noqa: E402
 from shared.config import Settings  # noqa: E402
-from _question_fixtures import QUESTIONS_15, distinct_questions  # noqa: E402
+from tests._question_fixtures import QUESTIONS_15, distinct_questions  # noqa: E402
 
 COMPANY_NAME = "ExampleCo"
 DOMAIN = "exampleco.com"

@@ -12,15 +12,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-_SERVICE_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_SERVICE_DIR.parent))
-sys.path.insert(0, str(_SERVICE_DIR))
-sys.path.insert(0, str(_SERVICE_DIR.parent / "scripts"))
+_SERVICE_DIR = Path(__file__).resolve().parent.parent / "diagnosis"
 
-import engines._question_sets as question_sets  # noqa: E402
-import engines.citation_engine as citation_engine  # noqa: E402
-import import_local_state  # noqa: E402
-from _db import DatabaseTestCase  # noqa: E402
+import diagnosis.engines._question_sets as question_sets  # noqa: E402
+import diagnosis.engines.citation_engine as citation_engine  # noqa: E402
+from scripts import import_local_state  # noqa: E402
+from tests._db import DatabaseTestCase  # noqa: E402
 
 _STATE = _SERVICE_DIR / "state"
 _SEED = json.loads((_STATE / "question_sets.json").read_text(encoding="utf-8"))

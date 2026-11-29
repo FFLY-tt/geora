@@ -44,9 +44,9 @@ from urllib.robotparser import RobotFileParser
 from shared import outbound_http
 from shared.config import settings
 from shared._fetch_utils import extract_text_from_html, fetch_page_html
-from engines._plain_finding_generator import make_plain_finding
-from engines._provenance import page_fingerprint
-from models import DimensionScore
+from diagnosis.engines._plain_finding_generator import make_plain_finding
+from diagnosis.engines._provenance import page_fingerprint
+from diagnosis.models import DimensionScore
 
 DIMENSION_NAME = "technical_readability"
 

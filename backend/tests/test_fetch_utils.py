@@ -10,10 +10,9 @@ import unittest
 from pathlib import Path
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 
-sys.path.insert(0, str(_BACKEND_DIR))
 
 from shared._fetch_utils import extract_text_from_html, extract_text_from_html_with_method  # noqa: E402
 

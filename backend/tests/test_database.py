@@ -19,18 +19,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent
-_BACKEND_DIR = _SERVICE_DIR.parent
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
-sys.path.insert(0, str(_THIS_DIR))
-sys.path.insert(0, str(_BACKEND_DIR / "scripts"))
+_BACKEND_DIR = _THIS_DIR.parent
+_SERVICE_DIR = _BACKEND_DIR / "diagnosis"
 
-import _db  # noqa: E402
-import import_local_state  # noqa: E402
-import result_cache  # noqa: E402
-import server  # noqa: E402
-from _asgi import call  # noqa: E402
+from tests import _db  # noqa: E402
+from scripts import import_local_state  # noqa: E402
+from diagnosis import result_cache  # noqa: E402
+from api import main as server  # noqa: E402
+from tests._asgi import call  # noqa: E402
 from alembic import command  # noqa: E402
 from shared.config import Settings  # noqa: E402
 from shared.db import DatabaseUnavailable  # noqa: E402
@@ -58,17 +54,14 @@ class ResultStorageTests(_db.DatabaseTestCase):
 
     def test_a_second_process_sees_the_same_result(self):
         saved = result_cache.save_result(DOMAIN, RESULT)
-        code = (
-            "import sys, json; sys.path[:0] = [%r, %r];"
-            "import result_cache; print(json.dumps(result_cache.get_cached_result(%r)))"
-        ) % (str(_BACKEND_DIR), str(_SERVICE_DIR), DOMAIN)
-        env = {**os.environ, "TEST_DATABASE_URL": _db.test_database_url(), "PYTHONPATH": str(_THIS_DIR)}
-        # The child chooses the test database by itself, because it is not a unittest process.
+        # The child is a new process that chooses the test database by itself.
         child = (
-            "import sys; sys.path.insert(0, %r); import _db; from shared.db import session; "
-            "session.set_database_url(_db.test_database_url());" % str(_THIS_DIR)
-        ) + code
-        output = subprocess.run([sys.executable, "-c", child], env=env, capture_output=True, text=True, timeout=60)
+            "import json; from tests import _db; from shared.db import session; "
+            "session.set_database_url(_db.test_database_url()); "
+            "from diagnosis import result_cache; print(json.dumps(result_cache.get_cached_result(%r)))" % DOMAIN
+        )
+        env = {**os.environ, "TEST_DATABASE_URL": _db.test_database_url(), "PYTHONPATH": str(_BACKEND_DIR)}
+        output = subprocess.run([sys.executable, "-c", child], env=env, cwd=_BACKEND_DIR, capture_output=True, text=True, timeout=60)
         self.assertEqual(output.returncode, 0, output.stderr[-500:])
         self.assertEqual(json.loads(output.stdout.strip().splitlines()[-1]), saved)
 
@@ -288,7 +281,7 @@ class NoFileStateInServiceCodeTests(unittest.TestCase):
     FORBIDDEN = ("result_cache.json", "leads.json", "company_categories.json", "judgment_cache.json", "_DATA_DIR", "_CACHE_FILE", "_LEADS_FILE")
 
     def _service_files(self):
-        for root in (_SERVICE_DIR, _BACKEND_DIR / "shared"):
+        for root in tuple(_BACKEND_DIR / name for name in ("api", "agent", "diagnosis", "worker", "shared")):
             for path in root.rglob("*.py"):
                 if "tests" not in path.parts and "venv" not in path.parts:
                     yield path

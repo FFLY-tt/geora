@@ -17,11 +17,9 @@ from unittest.mock import patch
 import requests
 
 _THIS_DIR = Path(__file__).resolve().parent
-_BACKEND_DIR = _THIS_DIR.parents[1]
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_THIS_DIR))
+_BACKEND_DIR = _THIS_DIR.parent
 
-import _db  # noqa: E402
+from tests import _db  # noqa: E402
 from shared import outbound_http, providers  # noqa: E402
 from shared.config import Settings  # noqa: E402
 from shared.db import session as db_session  # noqa: E402
@@ -359,7 +357,7 @@ class NoDirectModelCallsTests(unittest.TestCase):
     """Nothing outside shared/providers makes a model request."""
 
     def _code_files(self):
-        roots = (_BACKEND_DIR / "diagnose_service", _BACKEND_DIR / "agent_service", _BACKEND_DIR / "shared", _BACKEND_DIR / "scripts")
+        roots = tuple(_BACKEND_DIR / name for name in ("api", "agent", "diagnosis", "worker", "shared", "scripts"))
         for root in roots:
             for path in root.rglob("*.py"):
                 if "tests" in path.parts or "venv" in path.parts or "providers" in path.parts or path.name == "outbound_http.py":

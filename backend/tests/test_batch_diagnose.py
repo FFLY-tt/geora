@@ -18,15 +18,12 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 _SCRIPTS_DIR = _BACKEND_DIR / "scripts"
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
-sys.path.insert(0, str(_SCRIPTS_DIR))
 
-import batch_diagnose  # noqa: E402
+from scripts import batch_diagnose  # noqa: E402
 
 
 def _fake_dimension(dimension: str, score: int, details: dict | None = None) -> MagicMock:

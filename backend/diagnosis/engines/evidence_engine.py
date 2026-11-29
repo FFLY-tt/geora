@@ -79,8 +79,8 @@ from bs4 import BeautifulSoup
 from shared import outbound_http
 from shared.config import settings
 from shared._fetch_utils import extract_text_from_html
-from engines._provenance import page_fingerprint
-from models import DimensionScore
+from diagnosis.engines._provenance import page_fingerprint
+from diagnosis.models import DimensionScore
 
 DIMENSION_NAME = "evidence_density"
 

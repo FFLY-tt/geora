@@ -75,18 +75,17 @@ import requests
 
 _THIS_DIR = Path(__file__).resolve().parent
 _BACKEND_DIR = _THIS_DIR.parent
-_SERVICE_DIR = _BACKEND_DIR / "diagnose_service"
+_SERVICE_DIR = _BACKEND_DIR / "diagnosis"
 
 sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
 
 from shared import outbound_http  # noqa: E402
-import engines.citation_engine as citation_engine  # noqa: E402
-import engines.evidence_engine as evidence_engine  # noqa: E402
-import engines.recency_engine as recency_engine  # noqa: E402
-import engines.fact_engine as fact_engine  # noqa: E402
-import engines.relevance_engine as relevance_engine  # noqa: E402
-import engines.technical_engine as technical_engine  # noqa: E402
+import diagnosis.engines.citation_engine as citation_engine  # noqa: E402
+import diagnosis.engines.evidence_engine as evidence_engine  # noqa: E402
+import diagnosis.engines.recency_engine as recency_engine  # noqa: E402
+import agent.fact_engine as fact_engine  # noqa: E402
+import diagnosis.engines.relevance_engine as relevance_engine  # noqa: E402
+import diagnosis.engines.technical_engine as technical_engine  # noqa: E402
 
 OUTPUT_DIR = _THIS_DIR / "output" / "stability"
 

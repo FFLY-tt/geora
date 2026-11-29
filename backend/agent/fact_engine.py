@@ -46,10 +46,10 @@ import requests
 from shared import outbound_http, providers
 from shared.config import settings
 from shared._fetch_utils import fetch_page_text
-from engines._judgment_cache import get_cached_judgment, make_judgment_cache_key, save_judgment
-from engines._plain_finding_generator import make_plain_finding
-from engines._provenance import page_fingerprint
-from models import DimensionScore
+from diagnosis.engines._judgment_cache import get_cached_judgment, make_judgment_cache_key, save_judgment
+from diagnosis.engines._plain_finding_generator import make_plain_finding
+from diagnosis.engines._provenance import page_fingerprint
+from diagnosis.models import DimensionScore
 
 DIMENSION_NAME = "fact_consistency"
 

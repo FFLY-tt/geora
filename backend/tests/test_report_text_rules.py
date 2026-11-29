@@ -4,8 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-_BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_BACKEND_DIR))
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 from shared._report_style_guide import PLAIN_LANGUAGE_SYSTEM_PROMPT  # noqa: E402
 from shared._text_format import find_banned_formatting, find_report_violations, sanitize_banned_formatting  # noqa: E402

@@ -14,13 +14,11 @@ import requests
 from bs4 import BeautifulSoup
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
 
-import engines.evidence_engine as evidence_engine  # noqa: E402
+import diagnosis.engines.evidence_engine as evidence_engine  # noqa: E402
 
 # Close-style homepage text: a data-card strip with no punctuation between
 # the stats, then testimonials attributed "Name, Title @ Company".

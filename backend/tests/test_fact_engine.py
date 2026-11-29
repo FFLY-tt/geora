@@ -17,16 +17,14 @@ from unittest.mock import patch
 import requests
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
 
-from _db import DatabaseTestCase  # noqa: E402
-import engines.citation_engine as citation_engine  # noqa: E402
-import engines.fact_engine as fact_engine  # noqa: E402
-from engines._stats import wilson_interval  # noqa: E402
+from tests._db import DatabaseTestCase  # noqa: E402
+import diagnosis.engines.citation_engine as citation_engine  # noqa: E402
+import agent.fact_engine as fact_engine  # noqa: E402
+from diagnosis.engines._stats import wilson_interval  # noqa: E402
 from shared.config import Settings  # noqa: E402
 
 DOMAIN = "acme.com"

@@ -24,16 +24,14 @@ from unittest.mock import MagicMock, patch
 import requests
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
 
-import engines.relevance_engine as relevance_engine  # noqa: E402
-import engines._judgment_cache as judgment_cache  # noqa: E402
-from _db import DatabaseTestCase  # noqa: E402
-from models import DimensionScore  # noqa: E402
+import diagnosis.engines.relevance_engine as relevance_engine  # noqa: E402
+import diagnosis.engines._judgment_cache as judgment_cache  # noqa: E402
+from tests._db import DatabaseTestCase  # noqa: E402
+from diagnosis.models import DimensionScore  # noqa: E402
 from shared.config import Settings  # noqa: E402
 
 DOMAIN = "example.com"

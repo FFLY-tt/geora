@@ -25,8 +25,7 @@ from unittest.mock import patch
 
 import requests
 
-_BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_BACKEND_DIR))
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 from shared import config as config_module  # noqa: E402
 from shared import outbound_http  # noqa: E402

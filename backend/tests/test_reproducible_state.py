@@ -21,27 +21,23 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 _THIS_DIR = Path(__file__).resolve().parent
-_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnose_service
+_SERVICE_DIR = _THIS_DIR.parent  # backend/diagnosis
 _BACKEND_DIR = _SERVICE_DIR.parent  # backend/
 
-sys.path.insert(0, str(_BACKEND_DIR))
-sys.path.insert(0, str(_SERVICE_DIR))
-sys.path.insert(0, str(_THIS_DIR))
 
-import engines._question_sets as question_sets  # noqa: E402
-import engines.citation_engine as citation_engine  # noqa: E402
-import engines.evidence_engine as evidence_engine  # noqa: E402
-import engines.fact_engine as fact_engine  # noqa: E402
-import engines.recency_engine as recency_engine  # noqa: E402
-import engines.relevance_engine as relevance_engine  # noqa: E402
-import engines.technical_engine as technical_engine  # noqa: E402
-import provenance  # noqa: E402
-import result_cache  # noqa: E402
-from _db import DatabaseTestCase  # noqa: E402
+import diagnosis.engines._question_sets as question_sets  # noqa: E402
+import diagnosis.engines.citation_engine as citation_engine  # noqa: E402
+import diagnosis.engines.evidence_engine as evidence_engine  # noqa: E402
+import diagnosis.engines.recency_engine as recency_engine  # noqa: E402
+import diagnosis.engines.relevance_engine as relevance_engine  # noqa: E402
+import diagnosis.engines.technical_engine as technical_engine  # noqa: E402
+from diagnosis import provenance  # noqa: E402
+from diagnosis import result_cache  # noqa: E402
+from tests._db import DatabaseTestCase  # noqa: E402
 from shared.db import session as db_session  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from shared.config import Settings  # noqa: E402
-from _question_fixtures import QUESTIONS_15, distinct_questions  # noqa: E402
+from tests._question_fixtures import QUESTIONS_15, distinct_questions  # noqa: E402
 
 _FAKE_SETTINGS = Settings(perplexity_api_key="test-key", deepseek_api_key="test-key")
 _FAKE_PLAIN_FINDING = ({"what_we_found": "stub", "what_it_costs_you": "", "fix_it_today": ""}, [])
@@ -291,29 +287,12 @@ class _Judges:
         self._count()
         return {"classification": ["answered", "partial", "missing"][self.seed % 3], "evidence_sentence": "", "source_url": ""}
 
-    def perplexity_fact(self, query):
-        self._count()
-        values = {name: {"value": None, "source_url": None} for name in fact_engine.FACT_FIELDS}
-        values["product_category"] = {"value": f"Security tool {self.seed}", "source_url": "https://www.g2.com/products/acme"}
-        return {
-            "choices": [{"message": {"content": json.dumps(values)}}],
-            "citations": ["https://www.g2.com/products/acme"],
-        }
 
-    def fact_comparison(self, company_name, official_text, third_party_values):
-        self._count()
-        verdict = ["match", "conflict", "match"][self.seed % 3]
-        return {
-            name: {"official_value": "fraud checks", "official_quote": "We cut checkout fraud", "verdict": verdict}
-            for name in fact_engine.FACT_FIELDS
-        }
-
-
-def _run_five_reasons(judges: _Judges) -> dict:
-    """Run citation (for its questions) plus the five reason engines with every outside call mocked."""
+def _run_four_reasons(judges: _Judges) -> dict:
+    """Run citation (for its questions) plus the other reason engines of the free diagnosis with every outside call mocked."""
     with ExitStack() as stack:
         _citation_patches(stack, homepage=PAGE_TEXT)
-        for engine in (relevance_engine, fact_engine, recency_engine, technical_engine):
+        for engine in (relevance_engine, recency_engine, technical_engine):
             stack.enter_context(patch.object(engine, "settings", _FAKE_SETTINGS))
             stack.enter_context(patch.object(engine, "make_plain_finding", return_value=_FAKE_PLAIN_FINDING))
         # evidence_engine is rule-based: only its page fetch is mocked.
@@ -324,11 +303,6 @@ def _run_five_reasons(judges: _Judges) -> dict:
         stack.enter_context(patch.object(relevance_engine, "fetch_page_text", return_value=PAGE_TEXT))
         stack.enter_context(
             patch.object(relevance_engine, "_call_deepseek_for_relevance_judgment", side_effect=judges.relevance)
-        )
-        stack.enter_context(patch.object(fact_engine, "fetch_page_text", return_value=PAGE_TEXT))
-        stack.enter_context(patch.object(fact_engine, "_call_perplexity", side_effect=judges.perplexity_fact))
-        stack.enter_context(
-            patch.object(fact_engine, "_call_deepseek_for_fact_comparison", side_effect=judges.fact_comparison)
         )
         stack.enter_context(patch.object(recency_engine, "_fetch_homepage", return_value=_fake_response()))
         stack.enter_context(patch.object(technical_engine, "fetch_page_html", return_value=HOMEPAGE_HTML))
@@ -345,7 +319,6 @@ def _run_five_reasons(judges: _Judges) -> dict:
             relevance_engine.check_topic_relevance(DOMAIN, citation),
             evidence_engine.check_evidence_density(DOMAIN),
             recency_engine.check_recency(DOMAIN),
-            fact_engine.check_fact_consistency("Acme", DOMAIN),
             technical_engine.check_technical_readability(DOMAIN),
         ]
     dimensions = [citation.model_dump()] + [r.model_dump() for r in results]
@@ -356,7 +329,7 @@ def _run_five_reasons(judges: _Judges) -> dict:
 class DeletingLocalCachesTests(_StateDirTestCase):
     def test_five_reason_scores_unchanged_and_no_llm_judgment_after_deleting_local_caches(self):
         first_judges = _Judges(seed=1)
-        first = _run_five_reasons(first_judges)
+        first = _run_four_reasons(first_judges)
         self.assertGreater(first_judges.calls, 0)
         self.assertTrue(all(score != -1 for score in first["scores"].values()), first["scores"])
         self.assertIsNotNone(result_cache.get_cached_result(DOMAIN))
@@ -367,7 +340,7 @@ class DeletingLocalCachesTests(_StateDirTestCase):
 
         # Different seed: any judgment that is NOT served from state/ would change a score.
         second_judges = _Judges(seed=2)
-        second = _run_five_reasons(second_judges)
+        second = _run_four_reasons(second_judges)
 
         self.assertEqual(second["scores"], first["scores"])
         self.assertEqual(second_judges.calls, 0)
@@ -378,15 +351,15 @@ class DeletingLocalCachesTests(_StateDirTestCase):
         self.assertEqual(second["provenance"]["pages"], first_pages)
 
     def test_provenance_records_versions_question_set_pages_and_date(self):
-        result = _run_five_reasons(_Judges(seed=0))
+        result = _run_four_reasons(_Judges(seed=0))
         prov = result["provenance"]
         self.assertEqual(set(prov["method_versions"]), {
             "citation_visibility", "topic_relevance", "evidence_density",
-            "content_recency", "fact_consistency", "technical_readability", "source_layers",
+            "content_recency", "technical_readability", "source_layers",
         })
         self.assertEqual(prov["question_set"]["version"], 1)
         self.assertRegex(prov["run_date"], r"^\d{4}-\d{2}-\d{2}$")
-        for dimension in ("topic_relevance", "evidence_density", "content_recency", "fact_consistency", "technical_readability"):
+        for dimension in ("topic_relevance", "evidence_density", "content_recency", "technical_readability"):
             self.assertTrue(prov["pages"][dimension], dimension)
             for page in prov["pages"][dimension]:
                 self.assertRegex(page["text_sha256"], r"^[0-9a-f]{64}$")

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geora-backend"
+version = "0.0.0"
+description = "Geora backend: one api and one worker"
+requires-python = ">=3.13"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+include = ["api*", "agent*", "diagnosis*", "shared*", "worker*", "scripts*"]
+exclude = ["tests*"]
