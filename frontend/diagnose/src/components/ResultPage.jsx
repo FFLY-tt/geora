@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import AnswerSource from './AnswerSource'
 import CacheNotice from './CacheNotice'
 import CitationResultCard from './CitationResultCard'
 import CompetitorList from './CompetitorList'
@@ -30,6 +31,7 @@ export default function ResultPage({
     <>
       <section className="section">
         <CacheNotice />
+        <AnswerSource engine={result.answer_engine} />
         <div className={justUnlocked ? 'scan-sweep-once' : ''}>
           <CitationResultCard citation={citation} />
           <CompetitorList comparison={result.competitor_comparison} />

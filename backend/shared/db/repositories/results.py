@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from shared.db.models import DiagnosisResult
@@ -49,26 +49,26 @@ def entry_by_diagnosis_id(diagnosis_id: str) -> dict | None:
         return _as_entry(row) if row else None
 
 
-def newest_entry(domain: str) -> dict | None:
-    """The newest stored entry for `domain`, expired or not."""
+def newest_entry(domain: str, engine: str | None = None) -> dict | None:
+    """The newest stored entry for `domain`, expired or not. With `engine`, only entries made by that answer engine."""
     with session_scope() as session:
-        row = session.scalars(_newest(domain)).first()
+        row = session.scalars(_newest(domain, engine)).first()
         return _as_entry(row) if row else None
 
 
-def newest_fresh_entry(domain: str, now: datetime | None = None) -> dict | None:
+def newest_fresh_entry(domain: str, now: datetime | None = None, engine: str | None = None) -> dict | None:
     """The newest entry for `domain` if it has not expired yet, else None. Expiry is judged here, at read time."""
     with session_scope() as session:
-        row = session.scalars(_newest(domain)).first()
+        row = session.scalars(_newest(domain, engine)).first()
         if row is None or row.expires_at <= (now or _utcnow()):
             return None
         return _as_entry(row)
 
 
-def newest_fresh_with_id(domain: str, now: datetime | None = None) -> tuple[str, dict] | None:
+def newest_fresh_with_id(domain: str, now: datetime | None = None, engine: str | None = None) -> tuple[str, dict] | None:
     """Like newest_fresh_entry, with the diagnosis id of the row: (diagnosis_id, entry), or None."""
     with session_scope() as session:
-        row = session.scalars(_newest(domain)).first()
+        row = session.scalars(_newest(domain, engine)).first()
         if row is None or row.expires_at <= (now or _utcnow()):
             return None
         return row.diagnosis_id, _as_entry(row)
@@ -90,10 +90,13 @@ def replace_competitors(domain: str, competitors: list[dict] | None, comparison:
         return _as_entry(row)
 
 
-def _newest(domain: str):
+def _newest(domain: str, engine: str | None = None):
+    """The newest row of `domain`. A row stored before the engine was recorded was made by perplexity."""
+    query = select(DiagnosisResult).where(DiagnosisResult.domain == domain)
+    if engine is not None:
+        query = query.where(func.coalesce(DiagnosisResult.result["answer_engine"].astext, "perplexity") == engine)
     return (
-        select(DiagnosisResult)
-        .where(DiagnosisResult.domain == domain)
+        query
         .order_by(DiagnosisResult.created_at.desc(), DiagnosisResult.id.desc())
         .limit(1)
     )

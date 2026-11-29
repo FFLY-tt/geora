@@ -20,12 +20,14 @@ from diagnosis.models import DiagnosisRequest, DiagnosisResponse, LeadCaptureReq
 from diagnosis.result_cache import get_cached_result_with_id, get_result_by_diagnosis_id
 from diagnosis.site_readiness import build_site_readiness
 from diagnosis.source_bars import build_source_bars
+from shared.config import settings
 from shared.db.repositories import jobs
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+DAILY_LIMIT_MESSAGE = "We have reached the number of free checks for today. Please come back tomorrow."
 NOT_FOUND_MESSAGE = "We could not find this check. Please start a new one."
 # What a fresh job shows before the worker starts. It is the same text the queue stores.
 _DONE_TEXT = "Your results are ready"
@@ -94,7 +96,15 @@ async def start_diagnosis(request: DiagnosisRequest) -> JSONResponse:
         return JSONResponse(_status_body(diagnosis_id, "done", 100, _DONE_TEXT, result=_shape(cached)))
 
     key = pipeline.job_key(request.company_name, request.domain)
-    job, created = await asyncio.to_thread(jobs.enqueue, key, request.company_name, request.domain, competitors)
+    engine = settings.answer_engine
+    limit = settings.gemini_max_diagnoses_per_day if engine == "vertex_gemini" else None
+    try:
+        job, created = await asyncio.to_thread(
+            jobs.enqueue, key, request.company_name, request.domain, competitors, engine, limit
+        )
+    except jobs.DailyLimitReached as error:
+        logger.warning("Diagnosis refused for %s: %s", request.domain, error)
+        raise HTTPException(status_code=429, detail=DAILY_LIMIT_MESSAGE)
     if created:
         logger.info("Diagnosis %s: queued for %s", job.id, request.domain)
     else:

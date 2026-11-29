@@ -82,6 +82,8 @@ def job_key(company_name: str, domain: str) -> str:
         "domain": normalize_domain(domain),
         "methods": METHOD_VERSIONS,
         "question_set_method": citation_engine.QUESTION_SET_METHOD_VERSION,
+        # Answers of different engines are never mixed.
+        "answer_engine": settings.answer_engine,
     }
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
 
@@ -208,6 +210,7 @@ def run(job: jobs.Job, worker_id: str, stop: threading.Event) -> None:
             "company_name": job.company_name,
             "domain": job.domain,
             "dimensions": dimensions,
+            "answer_engine": settings.answer_engine,
             "source_layers": layers,
             "source_bars": build_source_bars(layers),
             "site_readiness": build_site_readiness(dimensions, job.domain),

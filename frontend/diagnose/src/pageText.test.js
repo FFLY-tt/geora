@@ -195,6 +195,7 @@ describe('error and empty messages follow the rules too', () => {
 // The page may show exactly this text and no more.
 function expectedAboveTheButton(result) {
   const parts = ['This result will stay the same for the next 24 hours.']
+  if (result.answer_engine === 'vertex_gemini') parts.push('Answers from Google Gemini')
   const citation = result.dimensions.find((dim) => dim.dimension === 'citation_visibility')
   if (citation.score === -1) {
     parts.push('Not enough data', citation.details.plain_finding.what_we_found)
@@ -230,6 +231,15 @@ describe('what the page says above the Show details button', () => {
       assert.equal(all, expectedAboveTheButton(result))
     })
   }
+
+  test('the page says which AI answered, and says nothing when it is not known', () => {
+    const gemini = { ...RESULTS['Feroot, never mentioned'], answer_engine: 'vertex_gemini' }
+    const text = visibleText(page(gemini, { unlocked: false })).all
+    assert.equal(text, expectedAboveTheButton(gemini))
+    assert.ok(text.includes('Answers from Google Gemini'))
+    const other = visibleText(page({ ...gemini, answer_engine: 'something_new' }, { unlocked: false })).all
+    assert.ok(!other.includes('Answers from'))
+  })
 
   test('no explanation, no legend, no conclusion box, no note about pages we could not open', () => {
     for (const name of ['Feroot, never mentioned', 'Close, with competitors', 'FreshBooks, mostly mentioned']) {

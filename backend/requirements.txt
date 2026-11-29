@@ -8,3 +8,4 @@ trafilatura==2.3.0
 sqlalchemy==2.0.58
 psycopg[binary]==3.2.13
 alembic==1.14.1
+google-auth==2.63.1

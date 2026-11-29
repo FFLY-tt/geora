@@ -99,6 +99,12 @@ it is true, with one sentence of why.
 - Python 3.13 (the same minor version as CI) and PostgreSQL 16 come from Homebrew (`brew install python@3.13 postgresql@16`).
   `postgresql@16` is keg-only: call `/opt/homebrew/opt/postgresql@16/bin/psql` or add that
   directory to PATH. Start the database with `brew services start postgresql@16` (port 5432).
+- Gemini on Vertex AI (`ANSWER_ENGINE=vertex_gemini`) is a development engine for the owner's Mac only. It signs in
+  with the Application Default Credentials from `gcloud auth application-default login`, so there is no key.
+  `VERTEX_PROJECT_ID` and `VERTEX_LOCATION` (default `global`) go in `backend/.env`, and `VERTEX_GEMINI_MODEL` can
+  change the model. Never read or print anything under `~/.config/gcloud/` or an access token. At most
+  `GEMINI_MAX_DIAGNOSES_PER_DAY` (default 10) diagnoses start per day with it. CI has no Google login, so tests use
+  fake responses. The engine of the VPS is decided later.
 - Backend venv is per machine, never copied: `python3.13 -m venv backend/venv`, then
   `pip install -r backend/requirements.txt`, and `pip install -e backend` once, so the code can be started from any folder.
 - Backend, two processes. Both must run for a diagnosis to finish: the api only takes the request and answers

@@ -68,8 +68,10 @@ etc.) are kept as-is for debugging.
 """
 
 import json
+import logging
 import re
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
@@ -93,6 +95,8 @@ from diagnosis.engines._stats import wilson_interval
 from shared._text_format import PLAIN_LANGUAGE_FORMAT_RULES, find_banned_formatting, sanitize_banned_formatting
 from diagnosis import progress
 from diagnosis.models import DimensionScore
+
+logger = logging.getLogger(__name__)
 
 DIMENSION_NAME = "citation_visibility"
 
@@ -1102,6 +1106,80 @@ def _call_perplexity(query: str) -> dict:
     return response.json()
 
 
+# Google's grounding links point to this host and redirect to the real page.
+_GROUNDING_REDIRECT_HOSTS = ("vertexaisearch.cloud.google.com",)
+_REDIRECT_PROVIDER = "vertex_redirect"
+
+
+def _real_address(uri: str) -> str | None:
+    """
+    The real page behind one grounding link. A link that is not one of Google's redirect links is already the page.
+    None when the redirect cannot be followed: such a link is left out and counted by the caller.
+    """
+    host = (urlsplit(uri).hostname or "").lower()
+    if host not in _GROUNDING_REDIRECT_HOSTS:
+        return uri if uri.startswith(("http://", "https://")) else None
+    try:
+        target = outbound_http.redirect_target(uri, provider=_REDIRECT_PROVIDER)
+    except requests.RequestException:
+        return None
+    return target if target and urlsplit(target).hostname not in _GROUNDING_REDIRECT_HOSTS else None
+
+
+def _grounded_citations(body: dict) -> tuple[list[str], int, int]:
+    """(real page addresses without repeats, links found, links that could not be resolved) of one Gemini answer."""
+    candidate = (body.get("candidates") or [{}])[0]
+    chunks = (candidate.get("groundingMetadata") or {}).get("groundingChunks") or []
+    uris = []
+    for chunk in chunks:
+        uri = (chunk.get("web") or {}).get("uri")
+        if isinstance(uri, str) and uri and uri not in uris:
+            uris.append(uri)
+    addresses: list[str] = []
+    unresolved = 0
+    for uri in uris:
+        address = _real_address(uri)
+        if address is None:
+            unresolved += 1
+        elif address not in addresses:
+            addresses.append(address)
+    return addresses, len(uris), unresolved
+
+
+def _call_vertex_gemini(query: str) -> dict:
+    """
+    Ask Gemini on Vertex AI with Google Search grounding, and return the answer in the shape of a Perplexity answer
+    (choices, citations) so the rest of the check does not care which engine answered. Links that could not be
+    resolved are counted in `links_unresolved`. Raises requests.RequestException when there is no usable answer.
+    """
+    payload = {"contents": [{"role": "user", "parts": [{"text": query}]}], "tools": [{"google_search": {}}]}
+    response = providers.vertex_gemini_generate(payload, purpose="answer")
+    response.raise_for_status()
+    body = response.json()
+    candidates = body.get("candidates") or []
+    parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
+    text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
+    if not text.strip():
+        raise requests.RequestException("Gemini gave no answer text")
+    citations, found, unresolved = _grounded_citations(body)
+    if unresolved:
+        logger.info(
+            "Diagnosis %s: %d of %d grounding links could not be resolved and were left out",
+            outbound_http.get_run_id(), unresolved, found,
+        )
+    return {
+        "choices": [{"message": {"content": text}}], "citations": citations,
+        "links_found": found, "links_unresolved": unresolved,
+    }
+
+
+def _call_answer_engine(query: str) -> dict:
+    """One answer from the engine chosen in the settings (ANSWER_ENGINE)."""
+    if settings.answer_engine == "vertex_gemini":
+        return _call_vertex_gemini(query)
+    return _call_perplexity(query)
+
+
 def _execute_single_run(
     query: str, domain: str, company_name: str, category: str, name_is_common_word: bool
 ) -> dict:
@@ -1119,7 +1197,7 @@ def _execute_single_run(
     failed call aborting the others.
     """
     try:
-        raw_response = _call_perplexity(query)
+        raw_response = _call_answer_engine(query)
     except requests.RequestException as exc:
         return {"status": "error", "error": str(exc)}
 
@@ -1135,6 +1213,7 @@ def _execute_single_run(
         "status": "ok",
         "answer_text": answer_text,
         "all_citations": citations,
+        **({"links_found": raw_response["links_found"], "links_unresolved": raw_response["links_unresolved"]} if "links_found" in raw_response else {}),
         **classify_mention(company_name, domain, category, answer_text, citations, name_is_common_word),
     }
 
@@ -1455,7 +1534,7 @@ def check_citation_visibility(company_name: str, domain: str) -> DimensionScore:
     Perplexity request failing), meaning "insufficient data" rather than
     a real 0.
     """
-    if not settings.has_perplexity_key():
+    if not settings.has_answer_engine_key():
         fallback = (
             "We couldn't test how AI search tools talk about this brand because the connection to "
             "those tools isn't turned on yet. There's no real answer to check for a mention. "

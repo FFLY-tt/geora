@@ -4,9 +4,19 @@
   "official_pages": {
     "perplexity": "https://docs.perplexity.ai/docs/getting-started/pricing",
     "deepseek": "https://api-docs.deepseek.com/quick_start/pricing/",
-    "anthropic": "https://docs.claude.com/en/docs/about-claude/pricing"
+    "anthropic": "https://docs.claude.com/en/docs/about-claude/pricing",
+    "vertex_gemini": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
   },
   "models": {
+    "vertex_gemini/gemini-3.5-flash": {
+      "input_per_million_usd": null,
+      "output_per_million_usd": null,
+      "cache_hit_input_per_million_usd": null,
+      "per_request_usd": null,
+      "source": null,
+      "source_date": "2026-11-29",
+      "note": "UNKNOWN. No reliable source was found for the token prices or for the price of one search grounded request, so every price is null and the cost of a call is stored as empty. Tokens are still counted, and tokens_out includes the thinking tokens. Fill these in from the official page, never from a guess."
+    },
     "perplexity/sonar": {
       "input_per_million_usd": 0.25,
       "output_per_million_usd": 2.5,
