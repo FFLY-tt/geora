@@ -360,6 +360,21 @@ before the call and give back what was not used (exact, but more tables and more
 **Think again when.** A customer's calls run in large parallel groups and the overshoot becomes a real amount.
 Calls with an unknown cost count as zero, so keep the price table complete.
 
+## D22. A fixed flow plus skills, not a free agent
+
+**Decision.** Code decides the steps, the approvals, the publishing, the measuring and the spending cap. A step that
+needs AI judgment or writing loads one skill, a folder with a `SKILL.md` in the repository. The agent does not choose
+the flow. Decided 2026-11-29.
+
+**Reason.** The same task runs the same way each time, so it can be tested and repeated. Only the skill a step needs is
+read, which saves tokens. The owner keeps the professional know how as text in git and can improve it without a code
+change. Each step records the skill name and a hash of its content, so it is clear afterwards which version was used.
+
+**Considered and not chosen.** A free agent that picks its own tools and order (hard to test, hard to cap, and
+the cost can grow without limit). Writing the know how into the code (every improvement needs a developer).
+
+**Think again when.** A task type appears that cannot be written as fixed steps.
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.
