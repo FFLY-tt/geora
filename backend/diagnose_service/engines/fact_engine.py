@@ -57,7 +57,8 @@ DIMENSION_NAME = "fact_consistency"
 # that makes results computed before and after not directly comparable.
 # v3: key_integrations removed from the fixed fields.
 # v4: the official text keeps a space between adjacent elements and buttons.
-METHOD_VERSION = "v4"
+# v5: the DeepSeek model is deepseek-flash, because deepseek-chat is gone.
+METHOD_VERSION = "v5"
 
 # All folded into the judgment cache key, so changing any of them never
 # reuses a result produced under the old wording or field list.

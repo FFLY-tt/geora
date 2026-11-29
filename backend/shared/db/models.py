@@ -112,8 +112,15 @@ class ApiCallLog(Base):
     tokens_in: Mapped[int | None] = mapped_column(Integer)
     tokens_out: Mapped[int | None] = mapped_column(Integer)
     response_bytes: Mapped[int | None] = mapped_column(BigInteger)
-    # Empty when the price of the model is not known.
+    # The cost we record: what the provider says when it says it, else our estimate from the price table.
+    # Empty when neither is known.
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    # Our own estimate from the price table, kept next to the provider's number so the two can be compared.
+    estimated_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    # "provider" or "price_table". Empty when the cost is empty.
+    cost_source: Mapped[str | None] = mapped_column(Text)
+    # Prompt tokens that were served from the provider's cache, when the answer says so.
+    tokens_cache_hit: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
@@ -121,6 +128,8 @@ class ApiCallLog(Base):
         Index("ix_api_call_log_created_at", "created_at"),
         Index("ix_api_call_log_workspace_id_created_at", "workspace_id", "created_at"),
         CheckConstraint("cost_usd IS NULL OR cost_usd >= 0", name="cost_not_negative"),
+        CheckConstraint("estimated_cost_usd IS NULL OR estimated_cost_usd >= 0", name="estimate_not_negative"),
+        CheckConstraint("cost_source IS NULL OR cost_source IN ('provider', 'price_table')", name="cost_source_known"),
     )
 
 

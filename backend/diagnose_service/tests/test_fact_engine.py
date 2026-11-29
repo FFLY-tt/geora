@@ -257,7 +257,7 @@ class FactEngineTests(DatabaseTestCase):
         self.assertNotEqual(current, old)
 
     def test_versions_were_bumped(self):
-        self.assertEqual(fact_engine.METHOD_VERSION, "v4")
+        self.assertEqual(fact_engine.METHOD_VERSION, "v5")
         self.assertEqual(fact_engine.FIELDS_VERSION, "v2")
         self.assertTrue(fact_engine.THIRD_PARTY_LOOKUP_VERSION.startswith("v2"))
         self.assertTrue(fact_engine.COMPARISON_PROMPT_VERSION.startswith("v2"))

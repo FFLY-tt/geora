@@ -4,6 +4,7 @@ import contextvars
 import logging
 import time
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import requests
@@ -77,14 +78,41 @@ def _check_cap(provider: str, model: str | None, purpose: str, workspace_id: int
         raise WorkspaceCapExceeded(workspace_id, cap, spent)
 
 
-def _usage(provider: str, body: object) -> tuple[int | None, int | None]:
-    """(tokens in, tokens out) from the answer, or (None, None) when it does not say."""
+def _int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _usage(provider: str, body: object) -> dict:
+    """
+    What the answer says about use: tokens_in (every prompt token), tokens_out, cache_hit (prompt tokens served from the
+    cache), and reported_cost (the money the provider says the call cost). A missing value is None.
+    """
     usage = body.get("usage") if isinstance(body, dict) else None
+    result = {"tokens_in": None, "tokens_out": None, "cache_hit": None, "reported_cost": None}
     if not isinstance(usage, dict):
-        return None, None
-    keys = ("input_tokens", "output_tokens") if provider == "anthropic" else ("prompt_tokens", "completion_tokens")
-    values = tuple(usage.get(key) for key in keys)
-    return tuple(value if isinstance(value, int) and not isinstance(value, bool) else None for value in values)  # type: ignore[return-value]
+        return result
+    if provider == "anthropic":
+        # Anthropic counts cache reads apart from input_tokens. Both are prompt tokens.
+        plain, read = _int(usage.get("input_tokens")), _int(usage.get("cache_read_input_tokens")) or 0
+        result["tokens_in"] = None if plain is None else plain + read
+        result["tokens_out"] = _int(usage.get("output_tokens"))
+        result["cache_hit"] = read
+    else:
+        result["tokens_in"] = _int(usage.get("prompt_tokens"))
+        result["tokens_out"] = _int(usage.get("completion_tokens"))
+        details = usage.get("prompt_tokens_details")
+        result["cache_hit"] = _int(usage.get("prompt_cache_hit_tokens"))
+        if result["cache_hit"] is None and isinstance(details, dict):
+            result["cache_hit"] = _int(details.get("cached_tokens"))
+    cost = usage.get("cost")
+    reported = cost.get("total_cost") if isinstance(cost, dict) else cost
+    if isinstance(reported, (int, float, str)) and not isinstance(reported, bool):
+        try:
+            value = Decimal(str(reported))
+            result["reported_cost"] = value if value >= 0 else None
+        except ArithmeticError:
+            pass
+    return result
 
 
 def _call(provider: str, url: str, headers: dict, payload: dict, purpose: str) -> requests.Response:
@@ -95,6 +123,7 @@ def _call(provider: str, url: str, headers: dict, payload: dict, purpose: str) -
         _check_cap(provider, model, purpose, workspace_id, diagnosis_id)
     headers = {**headers, "Content-Type": "application/json", "User-Agent": settings.http_user_agent}
     started = time.monotonic()
+    called_at = datetime.now(timezone.utc)
     try:
         response = outbound_http.post(url, provider=provider, headers=headers, json=payload)
     except requests.RequestException:
@@ -104,17 +133,24 @@ def _call(provider: str, url: str, headers: dict, payload: dict, purpose: str) -
         )
         raise
     duration_ms = int((time.monotonic() - started) * 1000)
-    tokens_in = tokens_out = cost = None
+    usage = {"tokens_in": None, "tokens_out": None, "cache_hit": None, "reported_cost": None}
+    estimated = None
     if response.ok:
         try:
-            tokens_in, tokens_out = _usage(provider, response.json())
+            usage = _usage(provider, response.json())
         except ValueError:
             pass
-        cost = estimate_cost_usd(provider, model, tokens_in, tokens_out)
+        estimated = estimate_cost_usd(
+            provider, model, usage["tokens_in"], usage["tokens_out"], cache_hit_tokens=usage["cache_hit"], at=called_at,
+        )
+    reported = usage["reported_cost"]
+    cost = reported if reported is not None else estimated
     _record(
         provider=provider, model=model, purpose=purpose, status="ok" if response.ok else f"http_{response.status_code}",
-        diagnosis_id=diagnosis_id, workspace_id=workspace_id, duration_ms=duration_ms, tokens_in=tokens_in,
-        tokens_out=tokens_out, response_bytes=len(response.content or b""), cost_usd=cost,
+        diagnosis_id=diagnosis_id, workspace_id=workspace_id, duration_ms=duration_ms, tokens_in=usage["tokens_in"],
+        tokens_out=usage["tokens_out"], tokens_cache_hit=usage["cache_hit"], response_bytes=len(response.content or b""),
+        cost_usd=cost, estimated_cost_usd=estimated,
+        cost_source=None if cost is None else ("provider" if reported is not None else "price_table"),
     )
     return response
 
