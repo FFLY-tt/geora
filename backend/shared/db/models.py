@@ -27,6 +27,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from shared.task_states import ALL_STATES
+
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",
@@ -267,3 +269,96 @@ class DiagnosisJobStep(Base):
     step: Mapped[str] = mapped_column(Text, primary_key=True)
     output: Mapped[dict] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+def _in_list(column: str, values) -> str:
+    return f"{column} IN (" + ", ".join(f"'{value}'" for value in values) + ")"
+
+
+class Task(Base):
+    """
+    One piece of work of the digital employee, for example one article. `status` moves only along the paths of
+    shared/task_states.py. `content` is the draft a person approves. It can still be edited, which is why the
+    approval keeps its own copy.
+    """
+
+    __tablename__ = "tasks"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace_id: Mapped[int | None] = mapped_column(ForeignKey("workspaces.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text, server_default="")
+    status: Mapped[str] = mapped_column(Text, server_default="proposed")
+    content: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    # One plain sentence, set when the task is failed.
+    failure_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint(_in_list("status", ALL_STATES), name="status_known"),
+        Index("ix_tasks_status", "status"),
+    )
+
+
+class TaskStep(Base):
+    """
+    One step of a task. A step that is done is never run again: its stored output is returned instead, so the
+    effect happens once. `lease_until` stops two workers from running the same step at the same moment. The skills
+    the step used are recorded with the hash of their content, so it is known afterwards which version was read.
+    """
+
+    __tablename__ = "task_steps"
+
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    step: Mapped[str] = mapped_column(Text, primary_key=True)
+    # running, done or failed.
+    status: Mapped[str] = mapped_column(Text, server_default="running")
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    output: Mapped[dict | None] = mapped_column(JSONB)
+    skills: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    error: Mapped[str | None] = mapped_column(Text)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("status IN ('running', 'done', 'failed')", name="status_known"),
+        CheckConstraint("attempts >= 0", name="attempts_not_negative"),
+    )
+
+
+class Approval(Base):
+    """
+    The decision of a person on a task: who, when, what, and a copy of the content as it was when they decided.
+    Later edits of the task do not change this copy. One decision per task: a second click returns the first.
+    """
+
+    __tablename__ = "approvals"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
+    approver: Mapped[str] = mapped_column(Text)
+    decision: Mapped[str] = mapped_column(Text)
+    content_seen: Mapped[dict] = mapped_column(JSONB)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("task_id", name="uq_approvals_task_id"),
+        CheckConstraint("decision IN ('approved', 'rejected')", name="decision_known"),
+    )
+
+
+class TaskLog(Base):
+    """What happened to a task, in order. Every line carries the task id."""
+
+    __tablename__ = "task_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
+    event: Mapped[str] = mapped_column(Text)
+    message: Mapped[str] = mapped_column(Text, server_default="")
+    details: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_task_log_task_id", "task_id", "id"),)
