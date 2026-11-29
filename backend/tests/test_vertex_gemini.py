@@ -145,10 +145,12 @@ class VertexCallTests(DatabaseTestCase):
         self.assertIsInstance(error, providers.ProviderAuthError)
         self.assertEqual(post.call_count, 1)
 
-    def test_a_used_up_quota_is_not_retried(self):
-        error, post, _ = self._generate(_response(429))
-        self.assertIsInstance(error, providers.ProviderQuotaError)
-        self.assertEqual(post.call_args.kwargs["retry_429"], False)
+    def test_a_429_is_a_pause_and_a_retry_not_the_end_of_the_diagnosis(self):
+        response, post, _ = self._generate(_response(429))
+        self.assertEqual(response.status_code, 429)  # left to the caller as an error of that one answer
+        self.assertTrue(post.call_args.kwargs.get("retry_429", True))  # the client keeps its pauses and retries
+        with self.assertRaises(requests.HTTPError):
+            response.raise_for_status()
 
     def test_tokens_include_thinking_and_the_searches_are_counted_from_the_answer(self):
         body = _answer()

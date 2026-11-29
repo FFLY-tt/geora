@@ -55,7 +55,8 @@ class OutboundSettings:
     # How many requests may be in flight at once, per provider and per web host.
     perplexity_concurrency: int = 5
     deepseek_concurrency: int = 5
-    vertex_gemini_concurrency: int = 5
+    # Vertex answers 429 when too many requests come in one minute, so fewer at once than the others.
+    vertex_gemini_concurrency: int = 3
     web_concurrency: int = 12
     other_concurrency: int = 5
     # Applies to the provider "web" only: at most this many at once to one third party host.

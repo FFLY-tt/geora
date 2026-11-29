@@ -290,7 +290,7 @@ def vertex_gemini_generate(payload: dict, *, purpose: str) -> requests.Response:
     """
     One Vertex AI generateContent call with the project, region and model of the settings. It signs in with the
     Application Default Credentials, so there is no key. A 401 or 403 stops the diagnosis at once with a plain hint,
-    and a 429 is not retried. Used by the owner's Mac only; the engine of the VPS is decided later.
+    and a 429 (too many requests in a minute) is retried by the client with a pause, then left to the caller as an error of that one answer. Used by the owner's Mac only; the engine of the VPS is decided later.
     """
     if not (settings.vertex_project_id and settings.vertex_model):
         raise RuntimeError("VERTEX_PROJECT_ID and VERTEX_GEMINI_MODEL must be set")
@@ -302,7 +302,7 @@ def vertex_gemini_generate(payload: dict, *, purpose: str) -> requests.Response:
     )
     headers = {"Authorization": f"Bearer {_vertex_token()}"}
     return _call(
-        "vertex_gemini", url, headers, payload, purpose, model=settings.vertex_model, quota_stops=True,
+        "vertex_gemini", url, headers, payload, purpose, model=settings.vertex_model,
         auth_hint=VERTEX_LOGIN_HINT,
     )
 
