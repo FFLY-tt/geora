@@ -1,5 +1,5 @@
 // Numbers and sizes for the bars of "Where AI looked for answers". The backend sends the counts
-// (result.source_bars, built by backend/diagnose_service/source_bars.py): per kind of page the
+// (result.source_bars, built by backend/diagnosis/source_bars.py): per kind of page the
 // pages we opened and how many of them mention the company. A row shows three things only: the
 // name, a bar and "mentioned of opened". Pages we could not open or did not try are not shown here.
 //

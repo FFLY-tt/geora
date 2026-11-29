@@ -10,10 +10,10 @@ times out, errors). If this module has a bad day, the technical package
 endpoint must be unaffected — see server.py, where they are two
 separate routes for exactly this reason.
 
-This service does not import anything from diagnose_service: the
+This service does not import anything from diagnosis: the
 brand-free question generation logic below is adapted from
-diagnose_service/engines/citation_engine.py but copied and simplified
-here on purpose, so agent_service has no dependency on diagnose_service
+diagnosis/engines/citation_engine.py but copied and simplified
+here on purpose, so agent has no dependency on diagnosis
 internals and can evolve independently.
 """
 
@@ -35,7 +35,7 @@ MAX_GENERATION_ATTEMPTS = 3
 MIN_SELF_CONTAINED_WORDS = 25
 # Jaccard word-overlap between a question and a chunk at or above this
 # counts as "this chunk is actually about that question". Same style of
-# heuristic as diagnose_service's topic relevance check, reimplemented
+# heuristic as diagnosis's topic relevance check, reimplemented
 # locally rather than imported, to keep this service independent.
 EXISTING_ANSWER_OVERLAP_THRESHOLD = 0.12
 

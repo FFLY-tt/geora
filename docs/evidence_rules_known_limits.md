@@ -1,6 +1,6 @@
 # evidence_density rules: known limits (v3.2-rules)
 
-`backend/diagnose_service/engines/evidence_engine.py` scores evidence with
+`backend/diagnosis/engines/evidence_engine.py` scores evidence with
 deterministic code rules. The rules favour precision over recall: a wrong
 item inflates the score and misleads the user, a missed item only makes the
 score conservative. This file lists what the current version is known to

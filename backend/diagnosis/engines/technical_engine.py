@@ -54,9 +54,9 @@ DIMENSION_NAME = "technical_readability"
 # that makes results computed before and after not directly comparable.
 METHOD_VERSION = "v1"
 
-# The same 4 AI crawler user agents agent_service's own
+# The same 4 AI crawler user agents agent's own
 # technical_package_engine.py checks — duplicated here rather than
-# imported, since diagnose_service and agent_service are kept
+# imported, since diagnosis and agent are kept
 # independent services.
 AI_CRAWLER_USER_AGENTS = ["GPTBot", "PerplexityBot", "ClaudeBot", "Google-Extended"]
 CRAWLER_ACCESS_POINTS = 30

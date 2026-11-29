@@ -1,5 +1,5 @@
 // Numbers and sizes for "Is your website ready for AI?". The backend sends the scores and the
-// levels (result.site_readiness, built by backend/diagnose_service/site_readiness.py). A row
+// levels (result.site_readiness, built by backend/diagnosis/site_readiness.py). A row
 // shows four things: the name, a bar as long as the score out of 100, the score and the level
 // as a word. A check with no result has no row, and when no check has a result the whole block
 // is left out.

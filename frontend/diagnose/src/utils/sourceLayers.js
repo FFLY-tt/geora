@@ -1,5 +1,5 @@
 // Customer-facing wording and small helpers for the layered diagnosis
-// (result.source_layers, built by backend/diagnose_service/source_layers.py).
+// (result.source_layers, built by backend/diagnosis/source_layers.py).
 // The backend sends numbers and status codes; every word the customer
 // reads is decided here, and internal details (list versions, method
 // versions, raw error names) are never shown.

@@ -1,6 +1,6 @@
 # Source layers: known limits (list v2, page type rules v1, method v3)
 
-The layered diagnosis (`backend/diagnose_service/source_layers.py`, with the
+The layered diagnosis (`backend/diagnosis/source_layers.py`, with the
 domain lists and page type keywords in `engines/_source_layers.py`) groups
 the sources AI cited into reference sites, review sites and media, community
 sites, the company's own site, and other companies' pages (split into best-of

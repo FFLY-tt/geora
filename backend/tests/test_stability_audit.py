@@ -3,7 +3,7 @@ Tests for backend/scripts/stability_audit.py's core logic.
 
 Every network call and every engine check_* call is mocked: no API key
 is required, and none of this ever touches the network, so it runs
-the same locally and in CI. Lives under diagnose_service/tests (the
+the same locally and in CI. Lives under backend/tests (the
 directory CI already discovers) even though the module under test is
 in backend/scripts/, the same convention test_batch_diagnose.py uses.
 """

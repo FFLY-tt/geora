@@ -1,5 +1,5 @@
 // Helpers for a diagnosis result's `provenance` (see
-// backend/diagnose_service/provenance.py): which measurement method
+// backend/diagnosis/provenance.py): which measurement method
 // version each dimension used, and which buyer question set version.
 // Two results' scores are only comparable when both match exactly.
 //
