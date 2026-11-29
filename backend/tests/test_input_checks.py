@@ -102,16 +102,16 @@ class ApiTests(unittest.TestCase):
         return call(server.app, "POST", path, body)
 
     def test_a_bad_domain_gets_422_and_one_plain_sentence(self):
-        status, _headers, body = self.post("/api/diagnose", {"domain": "localhost", "company_name": "Acme"})
+        status, _headers, body = self.post("/api/diagnoses", {"domain": "localhost", "company_name": "Acme"})
         self.assertEqual(status, 422)
         self.assertEqual(body, {"detail": input_checks.DOMAIN_MESSAGE})
 
     def test_a_bad_company_name_gets_422(self):
-        status, _headers, body = self.post("/api/diagnose", {"domain": "acme.com", "company_name": "x" * 101})
+        status, _headers, body = self.post("/api/diagnoses", {"domain": "acme.com", "company_name": "x" * 101})
         self.assertEqual((status, body), (422, {"detail": input_checks.COMPANY_NAME_MESSAGE}))
 
     def test_a_missing_field_gets_422_with_a_general_sentence(self):
-        status, _headers, body = self.post("/api/diagnose", {"domain": "acme.com"})
+        status, _headers, body = self.post("/api/diagnoses", {"domain": "acme.com"})
         self.assertEqual((status, body), (422, {"detail": input_checks.GENERIC_MESSAGE}))
 
     def test_a_bad_email_gets_422_and_nothing_is_stored(self):
@@ -129,13 +129,13 @@ class CorsTests(unittest.TestCase):
 
     def test_the_local_front_end_may_call_the_api_by_default(self):
         headers = {"origin": "http://localhost:5173", "access-control-request-method": "POST"}
-        _status, response_headers, _body = call(server.app, "OPTIONS", "/api/diagnose", headers=headers)
+        _status, response_headers, _body = call(server.app, "OPTIONS", "/api/diagnoses", headers=headers)
         if settings.allowed_origins is None:
             self.assertEqual(response_headers.get("access-control-allow-origin"), "http://localhost:5173")
 
     def test_an_unknown_origin_is_not_allowed(self):
         headers = {"origin": "https://evil.example", "access-control-request-method": "POST"}
-        _status, response_headers, _body = call(server.app, "OPTIONS", "/api/diagnose", headers=headers)
+        _status, response_headers, _body = call(server.app, "OPTIONS", "/api/diagnoses", headers=headers)
         self.assertNotIn("access-control-allow-origin", response_headers)
 
 

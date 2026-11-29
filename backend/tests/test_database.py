@@ -176,7 +176,7 @@ class DatabaseDownTests(unittest.TestCase):
 
     def test_the_diagnose_api_answers_503_with_one_plain_sentence(self):
         with self.assertLogs(level=logging.WARNING) as logs:
-            status, headers, body = call(server.app, "POST", "/api/diagnose", {"company_name": "Acme", "domain": DOMAIN})
+            status, headers, body = call(server.app, "POST", "/api/diagnoses", {"company_name": "Acme", "domain": DOMAIN})
 
         self.assertEqual(status, 503)
         self.assertEqual(body, {"detail": DatabaseUnavailable.PUBLIC_MESSAGE})
