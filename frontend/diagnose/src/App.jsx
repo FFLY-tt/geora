@@ -3,6 +3,7 @@ import Hero from './components/Hero'
 import SearchForm from './components/SearchForm'
 import ResultPage from './components/ResultPage'
 import DiagnosisProgress from './components/DiagnosisProgress'
+import { readAddress, withAddress } from './utils/address'
 import { startDiagnosis, fetchDiagnosis, captureLead, DiagnosisNotFound } from './api'
 import { advance, displayed, receive, startTracker } from './utils/progress'
 import { LOST_TOUCH, RETRY_LABEL, WAITING_TEXT } from './utils/progressText'
@@ -17,16 +18,18 @@ const CREEP_MS = 250
 // After this many answers in a row that did not arrive, the page says it lost touch.
 const MAX_MISSED_POLLS = 5
 
-// The id of the check lives in the address (?d=...), so a reload picks the same check up again.
+// The id of the check and the competitors typed live in the address (?d=...&c=...), so a reload picks the same check
+// up again and still shows the same competitors.
 function idFromAddress() {
-  return new URLSearchParams(window.location.search).get('d') || ''
+  return readAddress(window.location.search).id
 }
 
-function putIdInAddress(id) {
-  const url = new URL(window.location.href)
-  if (id) url.searchParams.set('d', id)
-  else url.searchParams.delete('d')
-  window.history.replaceState(null, '', url)
+function competitorsFromAddress() {
+  return readAddress(window.location.search).competitors
+}
+
+function putIdInAddress(id, competitors = '') {
+  window.history.replaceState(null, '', withAddress(window.location.href, id, competitors))
 }
 
 function prefersReducedMotion() {
@@ -67,7 +70,7 @@ export default function App() {
 
     async function poll() {
       try {
-        const body = await fetchDiagnosis(diagnosisId, lastInputs.current?.[2] ?? '')
+        const body = await fetchDiagnosis(diagnosisId, lastInputs.current?.[2] ?? competitorsFromAddress())
         if (cancelled) return
         missed = 0
         setTracker((current) => receive(current, body.status, body.progress_percent))
@@ -133,7 +136,7 @@ export default function App() {
 
     try {
       const started = await startDiagnosis(submittedCompanyName, submittedDomain, submittedCompetitors)
-      putIdInAddress(started.id)
+      putIdInAddress(started.id, submittedCompetitors)
       setDiagnosisId(started.id)
       setPollRound((round) => round + 1)
     } catch (error) {
