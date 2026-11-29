@@ -1,27 +1,44 @@
 {
   "updated": "2026-11-28",
-  "needs_regular_check": "Prices change often. Check every price against its source page about once a month, and before any change of model. A price that is not known is null, and then the cost of a call is stored as empty. Never fill in a guess.",
-  "sources": {
+  "needs_regular_check": "These prices come from third party summaries, not from the providers. Check every price against the official page about once a month, and before any change of model. A price that is not known is null, and then the cost of a call is stored as empty. Never fill in a guess.",
+  "official_pages": {
     "perplexity": "https://docs.perplexity.ai/docs/getting-started/pricing",
     "deepseek": "https://api-docs.deepseek.com/quick_start/pricing/",
     "anthropic": "https://docs.claude.com/en/docs/about-claude/pricing"
   },
   "models": {
     "perplexity/sonar": {
-      "input_per_million_usd": null,
-      "output_per_million_usd": null,
-      "per_request_usd": null,
-      "note": "The Sonar base price and its request fee were not found on 2026-11-28. The pricing page shows a request fee that depends on search depth, and it was not checked for this model. Unknown."
+      "input_per_million_usd": 0.25,
+      "output_per_million_usd": 2.5,
+      "cache_hit_input_per_million_usd": 0.0625,
+      "per_request_usd": 0.0025,
+      "per_request_fast_search_usd": 0.001,
+      "source": "https://aipricecompare.org/models/sonar.html",
+      "source_date": "2026-11-25",
+      "note": "Third party summary, needs checking against the official page. per_request_usd is the fee of a standard search and is added to every call. per_request_fast_search_usd is kept for reference and is not used."
     },
-    "deepseek/deepseek-chat": {
-      "input_per_million_usd": null,
-      "output_per_million_usd": null,
-      "note": "The pricing page of 2026-11-28 lists new model names with different prices for peak and off peak hours and for cache hits. It does not say which row deepseek-chat uses now. Unknown."
+    "deepseek/deepseek-flash": {
+      "input_per_million_usd": 0.30,
+      "output_per_million_usd": 1.20,
+      "cache_hit_input_per_million_usd": 0.006,
+      "off_peak_multiplier": 0.5,
+      "peak_windows_utc": [
+        {"weekdays": [0, 1, 2, 3, 4], "start_hour": 1, "end_hour": 4},
+        {"weekdays": [0, 1, 2, 3, 4], "start_hour": 6, "end_hour": 10}
+      ],
+      "source": "https://benchlm.ai/deepseek/api-pricing",
+      "source_date": "2026-11-28",
+      "note": "Third party summary, needs checking against the official page. The prices above are the peak prices. At any other time, in UTC, every price is multiplied by off_peak_multiplier. Peak is Monday to Friday, 01:00 to 04:00 and 06:00 to 10:00 UTC (weekday 0 is Monday)."
     },
     "anthropic/claude-sonnet-5-5": {
-      "input_per_million_usd": null,
-      "output_per_million_usd": null,
-      "note": "Not checked yet. Nothing calls Anthropic until the drafting tasks exist. Unknown."
+      "input_per_million_usd": 2.0,
+      "output_per_million_usd": 10.0,
+      "cache_hit_input_per_million_usd": 0.2,
+      "batch_input_per_million_usd": 1.0,
+      "batch_output_per_million_usd": 5.0,
+      "source": "https://www.eesel.ai/blog/claude-sonnet-5-5-pricing",
+      "source_date": "2026-11-28",
+      "note": "Third party summary, needs checking against the official page. The batch prices are for the Batch API, which is not built yet, so they are not used. The price of writing to the cache is not in this table, so those tokens are counted as normal input."
     }
   }
 }

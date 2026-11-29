@@ -13,13 +13,15 @@ def add_call(
     *, provider: str, status: str, model: str | None = None, purpose: str | None = None, diagnosis_id: str | None = None,
     workspace_id: int | None = None, duration_ms: int | None = None, tokens_in: int | None = None,
     tokens_out: int | None = None, response_bytes: int | None = None, cost_usd: Decimal | None = None,
+    estimated_cost_usd: Decimal | None = None, cost_source: str | None = None, tokens_cache_hit: int | None = None,
 ) -> None:
     """Write one row. cost_usd is empty when the price is not known."""
     with session_scope() as session:
         session.add(ApiCallLog(
             provider=provider, status=status, model=model, purpose=purpose, diagnosis_id=diagnosis_id,
             workspace_id=workspace_id, duration_ms=duration_ms, tokens_in=tokens_in, tokens_out=tokens_out,
-            response_bytes=response_bytes, cost_usd=cost_usd,
+            response_bytes=response_bytes, cost_usd=cost_usd, estimated_cost_usd=estimated_cost_usd,
+            cost_source=cost_source, tokens_cache_hit=tokens_cache_hit,
         ))
 
 

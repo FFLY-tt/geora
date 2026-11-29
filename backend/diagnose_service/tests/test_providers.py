@@ -227,15 +227,23 @@ class ReservedPartsTests(FakeProviders):
             providers.anthropic_batch([], purpose="draft")
 
 
+REAL_TABLE = json.loads(prices.PRICE_FILE.read_text(encoding="utf-8"))["models"]
+PEAK = datetime(2026, 11, 30, 2, 0, tzinfo=timezone.utc)  # a Monday, 02:00 UTC
+OFF_PEAK = datetime(2026, 11, 30, 5, 0, tzinfo=timezone.utc)
+
+
 class PriceTableTests(unittest.TestCase):
     def test_the_price_file_says_where_prices_come_from_and_that_they_need_checking(self):
         data = json.loads(prices.PRICE_FILE.read_text(encoding="utf-8"))
         self.assertRegex(data["updated"], r"^\d{4}-\d{2}-\d{2}$")
         self.assertIn("Check", data["needs_regular_check"])
         for provider in ("perplexity", "deepseek", "anthropic"):
-            self.assertTrue(data["sources"][provider].startswith("https://"))
+            self.assertTrue(data["official_pages"][provider].startswith("https://"))
         for name, entry in data["models"].items():
-            self.assertIn(name.split("/")[0], data["sources"])
+            self.assertIn(name.split("/")[0], data["official_pages"])
+            self.assertTrue(entry["source"].startswith("https://"), name)
+            self.assertRegex(entry["source_date"], r"^\d{4}-\d{2}-\d{2}$")
+            self.assertIn("Third party summary", entry["note"], name)
             for key, value in entry.items():
                 if key.endswith("_usd") or key.endswith("_million_usd"):
                     self.assertTrue(value is None or value >= 0, name)
@@ -245,13 +253,106 @@ class PriceTableTests(unittest.TestCase):
         names = set(prices.load_prices())
         for provider, model in (("perplexity", settings.perplexity_model), ("deepseek", settings.deepseek_model), ("anthropic", settings.anthropic_model)):
             self.assertIn(f"{provider}/{model}", names)
+        self.assertNotIn("deepseek/deepseek-chat", names)  # the old name is gone from the provider
 
     def test_cost_is_empty_when_any_needed_price_is_unknown(self):
-        table = {"p/m": {"input_per_million_usd": 1.0, "output_per_million_usd": None}, "p/n": {"input_per_million_usd": 1.0, "output_per_million_usd": 1.0, "per_request_usd": None}}
+        table = {"p/m": {"input_per_million_usd": 1.0, "output_per_million_usd": None}, "p/n": {"input_per_million_usd": 1.0, "output_per_million_usd": 1.0, "per_request_usd": None},
+                 "p/o": {"input_per_million_usd": 1.0, "output_per_million_usd": 1.0, "cache_hit_input_per_million_usd": None}}
         self.assertIsNone(prices.estimate_cost_usd("p", "m", 10, 10, table))
         self.assertIsNone(prices.estimate_cost_usd("p", "n", 10, 10, table))
+        self.assertIsNone(prices.estimate_cost_usd("p", "o", 10, 10, table, cache_hit_tokens=5))
         self.assertIsNone(prices.estimate_cost_usd("p", "missing", 10, 10, table))
         self.assertIsNone(prices.estimate_cost_usd("p", "m", None, 10, table))
+
+    def test_perplexity_charges_tokens_plus_the_search_fee(self):
+        # (1000 * 0.25 + 500 * 2.5) / 1e6 + 0.0025
+        self.assertEqual(prices.estimate_cost_usd("perplexity", "sonar", 1000, 500, REAL_TABLE), Decimal("0.004"))
+
+    def test_perplexity_cache_hits_cost_less_than_misses(self):
+        # (600 * 0.25 + 400 * 0.0625 + 500 * 2.5) / 1e6 + 0.0025
+        self.assertEqual(prices.estimate_cost_usd("perplexity", "sonar", 1000, 500, REAL_TABLE, cache_hit_tokens=400), Decimal("0.003925"))
+
+    def test_deepseek_peak_price_with_cache_hits_and_misses_apart(self):
+        # (400 * 0.30 + 600 * 0.006 + 100 * 1.20) / 1e6
+        cost = prices.estimate_cost_usd("deepseek", "deepseek-flash", 1000, 100, REAL_TABLE, cache_hit_tokens=600, at=PEAK)
+        self.assertEqual(cost, Decimal("0.0002436"))
+
+    def test_deepseek_off_peak_is_half(self):
+        cost = prices.estimate_cost_usd("deepseek", "deepseek-flash", 1000, 100, REAL_TABLE, cache_hit_tokens=600, at=OFF_PEAK)
+        self.assertEqual(cost, Decimal("0.0001218"))
+
+    def test_deepseek_peak_windows_in_utc(self):
+        entry = REAL_TABLE["deepseek/deepseek-flash"]
+        at = lambda day, hour, minute=0, tz=timezone.utc: datetime(2026, 11, day, hour, minute, tzinfo=tz)  # 30 is a Monday, 28 a Saturday
+        self.assertTrue(prices.is_peak(entry, at(30, 1)))
+        self.assertTrue(prices.is_peak(entry, at(30, 3, 59)))
+        self.assertFalse(prices.is_peak(entry, at(30, 4)))
+        self.assertFalse(prices.is_peak(entry, at(30, 5, 59)))
+        self.assertTrue(prices.is_peak(entry, at(30, 6)))
+        self.assertTrue(prices.is_peak(entry, at(30, 9, 59)))
+        self.assertFalse(prices.is_peak(entry, at(30, 10)))
+        self.assertFalse(prices.is_peak(entry, at(28, 2)))  # a Saturday
+        self.assertTrue(prices.is_peak(entry, datetime(2026, 11, 29, 21, 0, tzinfo=timezone(timedelta(hours=-5)))))  # Sunday 21:00 at -05:00 is Monday 02:00 UTC
+
+    def test_anthropic_cache_reads_are_priced_apart(self):
+        # (600 * 2 + 400 * 0.2 + 200 * 10) / 1e6
+        self.assertEqual(prices.estimate_cost_usd("anthropic", "claude-sonnet-5-5", 1000, 200, REAL_TABLE, cache_hit_tokens=400), Decimal("0.00328"))
+
+    def test_more_cache_hits_than_prompt_tokens_is_nonsense_and_gives_an_empty_cost(self):
+        self.assertIsNone(prices.estimate_cost_usd("deepseek", "deepseek-flash", 10, 10, REAL_TABLE, cache_hit_tokens=20))
+
+
+class RecordedPricingTests(FakeProviders):
+    """The same prices, seen through a recorded call."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = patch.object(prices, "load_prices", return_value=REAL_TABLE)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _call_at(self, moment, fn, payload, reply):
+        class Fixed(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return moment
+
+        self.replies = [reply]
+        with patch.object(core, "datetime", Fixed):
+            return fn(payload, purpose="judgment")
+
+    def test_deepseek_cache_tokens_are_recorded_and_priced_by_the_time_of_the_call(self):
+        usage = {"prompt_tokens": 1000, "completion_tokens": 100, "prompt_cache_hit_tokens": 600, "prompt_cache_miss_tokens": 400}
+        self._call_at(PEAK, providers.deepseek_chat, {"model": "deepseek-flash"}, _reply({"usage": usage}))
+        self._call_at(OFF_PEAK, providers.deepseek_chat, {"model": "deepseek-flash"}, _reply({"usage": usage}))
+
+        peak, off_peak = self.rows()
+        self.assertEqual((peak.tokens_cache_hit, peak.cost_usd, peak.estimated_cost_usd, peak.cost_source), (600, Decimal("0.000244"), Decimal("0.000244"), "price_table"))
+        self.assertEqual(off_peak.cost_usd, Decimal("0.000122"))
+
+    def test_a_cost_the_provider_reports_is_recorded_and_our_estimate_is_kept_beside_it(self):
+        usage = {"prompt_tokens": 1000, "completion_tokens": 500, "cost": {"input_tokens_cost": 0.0003, "total_cost": 0.0123}}
+        self._call_at(PEAK, providers.perplexity_chat, {"model": "sonar"}, _reply({"usage": usage}))
+
+        [row] = self.rows()
+        self.assertEqual((row.cost_usd, row.estimated_cost_usd, row.cost_source), (Decimal("0.0123"), Decimal("0.004"), "provider"))
+
+    def test_perplexity_cached_tokens_in_the_details_are_used(self):
+        usage = {"prompt_tokens": 1000, "completion_tokens": 500, "prompt_tokens_details": {"cached_tokens": 400}}
+        self._call_at(PEAK, providers.perplexity_chat, {"model": "sonar"}, _reply({"usage": usage}))
+        [row] = self.rows()
+        self.assertEqual((row.tokens_cache_hit, row.cost_usd), (400, Decimal("0.003925")))
+
+    def test_anthropic_cache_reads_count_as_prompt_tokens(self):
+        usage = {"input_tokens": 600, "cache_read_input_tokens": 400, "output_tokens": 200}
+        self._call_at(PEAK, providers.anthropic_message, {"model": "claude-sonnet-5-5", "max_tokens": 5}, _reply({"usage": usage}))
+        [row] = self.rows()
+        self.assertEqual((row.tokens_in, row.tokens_cache_hit, row.cost_usd), (1000, 400, Decimal("0.00328")))
+
+    def test_a_model_not_in_the_table_and_no_reported_cost_stores_an_empty_cost_and_no_source(self):
+        self._call_at(PEAK, providers.deepseek_chat, {"model": "unlisted"}, _reply({"usage": {"prompt_tokens": 1, "completion_tokens": 1}}))
+        [row] = self.rows()
+        self.assertEqual((row.cost_usd, row.estimated_cost_usd, row.cost_source), (None, None, None))
 
 
 class NoDirectModelCallsTests(unittest.TestCase):
