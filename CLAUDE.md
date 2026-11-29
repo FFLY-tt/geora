@@ -105,6 +105,9 @@ it is true, with one sentence of why.
   `VERTEX_GEMINI_THINKING_LEVEL` (default `minimal`) can change the model and how much it thinks. Never read or print anything under `~/.config/gcloud/` or an access token. At most
   `GEMINI_MAX_DIAGNOSES_PER_DAY` (default 10) diagnoses start per day with it. CI has no Google login, so tests use
   fake responses. The engine of the VPS is decided later.
+- Fact library: `cd backend && venv/bin/python scripts/facts_file.py import scripts/examples/geora_facts.json --by founder --create`
+  loads geora's own facts and brand voice. The fact routes (`/api/workspaces/{id}/facts` and more) answer only when
+  `ADMIN_TOKEN` is set in `backend/.env` and the header `X-Admin-Token` carries it.
 - Backend venv is per machine, never copied: `python3.13 -m venv backend/venv`, then
   `pip install -r backend/requirements.txt`, and `pip install -e backend` once, so the code can be started from any folder.
 - Backend, two processes. Both must run for a diagnosis to finish: the api only takes the request and answers

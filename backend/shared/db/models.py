@@ -364,3 +364,42 @@ class TaskLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (Index("ix_task_log_task_id", "task_id", "id"),)
+
+
+class WorkspaceFact(Base):
+    """
+    One fact about a workspace's product, with where it comes from. A claim in a draft is only accepted when a fact
+    here supports it. One row per (workspace, field): the value is replaced when the fact changes, and `checked_at` says
+    when a person last confirmed it.
+    """
+
+    __tablename__ = "workspace_facts"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    field: Mapped[str] = mapped_column(Text)
+    value: Mapped[str] = mapped_column(Text)
+    # A web address or a plain note, for example "founder, 2026-11-29". Never empty: a fact without a source is not a fact.
+    source: Mapped[str] = mapped_column(Text)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    added_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "field", name="uq_workspace_facts_workspace_id_field"),
+        CheckConstraint("btrim(field) <> '' AND btrim(value) <> '' AND btrim(source) <> ''", name="not_blank"),
+    )
+
+
+class BrandVoice(Base):
+    """How a workspace wants to sound. One row per workspace."""
+
+    __tablename__ = "brand_voices"
+
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
+    tone: Mapped[str] = mapped_column(Text, server_default="")
+    use_words: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    avoid_words: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    example: Mapped[str] = mapped_column(Text, server_default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

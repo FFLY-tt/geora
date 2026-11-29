@@ -1,0 +1,21 @@
+{
+  "workspace": {"name": "geora", "domain": null},
+  "facts": [
+    {"field": "product_name", "value": "geora", "source": "docs/product_positioning.md"},
+    {"field": "what_it_is", "value": "An AI employee that does SEO and GEO work for B2B SaaS: it finds where AI and Google miss you, fixes your site, writes the pages, wins you placements on the pages AI cites, and proves it worked every week.", "source": "docs/product_positioning.md, One sentence"},
+    {"field": "who_it_is_for", "value": "B2B SaaS companies without an SEO team, or with one marketer who does everything.", "source": "docs/product_positioning.md, Who it is for"},
+    {"field": "free_diagnosis", "value": "A free diagnosis shows where AI search tools mention a company and where they miss it. It is the eyes of the employee and is not the product that is sold.", "source": "docs/product_positioning.md, What it does"},
+    {"field": "buyer_questions", "value": "The diagnosis asks AI 15 realistic buyer questions that do not name the company.", "source": "docs/00_requirements.md and the diagnosis method (15 questions per category)"},
+    {"field": "lines_of_work", "value": "Three lines of work: content (find a gap, write a full page with the customer's facts and voice, approval, publish to the CMS, measure again), technical fixes (schema, meta tags, llms.txt, internal links), and links and digital PR.", "source": "docs/product_positioning.md, What it does"},
+    {"field": "approval", "value": "Every action that publishes or sends something outside geora needs the customer's approval. Automatic execution is opened up step by step as trust grows.", "source": "docs/product_positioning.md, What it does"},
+    {"field": "weekly_proof", "value": "Every week geora says what changed and whether the change is bigger than the normal wobble in AI answers. It does not claim credit for noise.", "source": "docs/product_positioning.md, How we are different"},
+    {"field": "not_built", "value": "geora does not build ranking reports and does not build audit reports that only list problems.", "source": "docs/product_positioning.md, What we do not build"},
+    {"field": "expert_behind_it", "value": "A person who knows SEO stands behind the product and covers what the software cannot.", "source": "docs/product_positioning.md, How we are different"}
+  ],
+  "brand_voice": {
+    "tone": "Plain and direct. Short sentences. Written for a marketer who is not technical. Honest about what is measured and what is not.",
+    "use_words": ["AI search tools", "mentioned", "source", "proof"],
+    "avoid_words": ["guaranteed", "revolutionary", "game changing", "rank number one"],
+    "example": "AI mentioned you in 3 of 14 answers. Here is the one page that would change that, and how we will check it next week."
+  }
+}
