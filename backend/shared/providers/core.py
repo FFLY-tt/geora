@@ -2,6 +2,7 @@
 
 import contextvars
 import logging
+import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -27,6 +28,37 @@ class WorkspaceCapExceeded(Exception):
         self.workspace_id = workspace_id
         self.cap = cap
         self.spent = spent
+
+
+class ProviderAuthError(Exception):
+    """
+    A provider refused our key (HTTP 401 or 403). It is never retried: another try with the same key fails the same
+    way and costs time. The message names the provider and the status, never the key.
+    """
+
+    def __init__(self, provider: str, status_code: int):
+        super().__init__(f"{provider} refused our key (HTTP {status_code})")
+        self.provider = provider
+        self.status_code = status_code
+
+
+# Auth failures seen during a diagnosis, by diagnosis id. The job runner reads them after every step, so a
+# failure that an engine swallowed with a broad `except` still stops the diagnosis before more money is spent.
+_auth_failures: dict[str, ProviderAuthError] = {}
+_auth_lock = threading.Lock()
+
+
+def take_auth_failure(diagnosis_id: str) -> ProviderAuthError | None:
+    """The first auth failure noted for this diagnosis, once. None when there was none."""
+    with _auth_lock:
+        return _auth_failures.pop(diagnosis_id, None)
+
+
+def _note_auth_failure(diagnosis_id: str | None, error: ProviderAuthError) -> None:
+    if diagnosis_id is None:
+        return
+    with _auth_lock:
+        _auth_failures.setdefault(diagnosis_id, error)
 
 
 def set_workspace(workspace_id: int | None) -> None:
@@ -152,6 +184,11 @@ def _call(provider: str, url: str, headers: dict, payload: dict, purpose: str) -
         cost_usd=cost, estimated_cost_usd=estimated,
         cost_source=None if cost is None else ("provider" if reported is not None else "price_table"),
     )
+    if response.status_code in (401, 403):
+        error = ProviderAuthError(provider, response.status_code)
+        logger.error("Diagnosis %s: %s", diagnosis_id, error)
+        _note_auth_failure(diagnosis_id, error)
+        raise error
     return response
 
 
