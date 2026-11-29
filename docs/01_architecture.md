@@ -135,6 +135,13 @@ One module is the only place that calls Perplexity, DeepSeek or Anthropic.
   and the code path exists so that offering it later is configuration.
 - Timeouts, retries, per provider concurrency and the page safety check of section 8 live here and in the
   safe fetch client next to it.
+- **Answer engines.** `ANSWER_ENGINE` chooses who answers the 15 questions: `perplexity` (the default) or
+  `vertex_gemini`, Gemini on Vertex AI with Google Search grounding. The engine name is stored in every result
+  and is part of the job key, and a stored result is only reused for the engine that made it. `vertex_gemini`
+  signs in with the Application Default Credentials of `gcloud auth application-default login`, so it works on
+  the owner's Mac only. It is a development engine. Which engine runs on the VPS is decided later.
+  `GEMINI_MAX_DIAGNOSES_PER_DAY` (default 10) stops new diagnoses of that engine for the rest of the UTC day.
+  Its prices are not known yet (null in the price table), so the cost of its calls is stored as empty.
 
 ### 3.3 Agent runtime [DECISION]
 
