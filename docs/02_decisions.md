@@ -345,6 +345,21 @@ which are not measured yet.
 visitors often hit the limit. Both numbers are settings (`FREE_DIAGNOSIS_DAILY_BUDGET_USD` and
 `FREE_DIAGNOSIS_PER_IP_PER_DAY`), so changing them needs no code change. The limit logic is built in T4.2.
 
+## D21. The monthly cap of a workspace is a soft cap
+
+**Decision.** The monthly cost cap of a workspace is checked before each model call, against what the earlier
+calls of the month cost. Calls that run at the same moment can pass the check together, so the month can end a
+little above the cap, by at most the calls that were in flight. The cap is not made exact. Decided 2026-11-28.
+
+**Reason.** An exact cap needs the calls of one workspace to wait for each other. That costs speed for an amount
+of money that is very small. The cap exists to stop a runaway bill, and a soft cap does that.
+
+**Considered and not chosen.** Take a lock per workspace around every call (exact, but slow). Reserve the money
+before the call and give back what was not used (exact, but more tables and more cases to handle).
+
+**Think again when.** A customer's calls run in large parallel groups and the overshoot becomes a real amount.
+Calls with an unknown cost count as zero, so keep the price table complete.
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.
