@@ -4,84 +4,54 @@ GEO (Generative Engine Optimization) visibility diagnostic and agent platform.
 
 ## Layout
 
-Two backend services and two frontends, split so the working diagnostic
-tool never has to be touched while the agent product is under development.
-They share one repo and one `backend/.env` (same Perplexity/DeepSeek keys),
-nothing else.
+One backend (an api and a worker) and two frontends.
 
 ```
 backend/
-  shared/            # config, page fetching, text/report formatting rules —
-                      # imported by both services, defined once
-  diagnose_service/  # the free diagnostic tool (5 scoring engines) — live
-  agent_service/      # decision / content / monitor agents — technical package, Answer Capsules, and Decide are live; the rest is still scaffold
+  api/         # the one api: routes of the free diagnosis and of the agent features
+  worker/      # the worker process (the job queue arrives in T1.5)
+  diagnosis/   # the free diagnosis engines and their helpers
+  agent/       # the future digital employee: technical package, answer capsules, fact check for drafts
+  shared/      # config, database, providers (model APIs), safe outside requests, text rules
+  migrations/  # Alembic migrations
+  scripts/     # one off and research scripts
+  tests/       # all backend tests
 frontend/
-  diagnose/          # the free diagnostic tool's UI — live
-  dashboard/          # agent product UI (post-paywall) — scaffold only
+  diagnose/    # the free diagnostic tool's UI — live
+  dashboard/   # agent product UI — paused (decision D17)
 ```
 
 ## Running locally
 
-Diagnostic tool (the working product):
-
 ```
-cd backend/diagnose_service && uvicorn server:app --reload --port 8000
-cd frontend/diagnose && npm install && npm run dev   # http://localhost:5173
-```
-
-Agent service (`/api/health`, `/api/technical-package`, `/api/answer-capsules`, and `/api/decide` so far):
-
-```
-cd backend/agent_service && uvicorn server:app --reload --port 8001
-cd frontend/dashboard && npm install && npm run dev   # http://localhost:5174
+python3.13 -m venv backend/venv && backend/venv/bin/pip install -r backend/requirements.txt && backend/venv/bin/pip install -e backend
+cd backend && venv/bin/alembic upgrade head           # create the tables
+uvicorn api.main:app --reload --port 8000             # the api
+python -m worker                                      # the worker
+cd frontend/diagnose && npm install && npm run dev    # http://localhost:5173
 ```
 
-Both backend services read the same `backend/.env` — see
-`backend/diagnose_service/requirements.txt` for dependencies (same set
-for `agent_service` today).
+The paused dashboard (`frontend/dashboard`, http://localhost:5174) expects the api on port 8001.
+See `CLAUDE.md`, section "Mac setup", for the database, the tests and the import script.
 
-## Shared state (`backend/diagnose_service/state/`)
+## Data
 
-Same input plus same method must give the same result on every machine.
-Everything a diagnosis needs to be reproducible is committed to git in
-`backend/diagnose_service/state/`, not kept in a local cache:
-
-- `question_sets.json` — one frozen set of 5 buyer questions per product
-  category, with every version, its generation date, and the automatic
-  check results and reasons. A set never expires and is never regenerated
-  on its own. A set marked `needs_attention` did not pass every automatic
-  check; results that use it say "question set quality pending review".
-- `company_categories.json` — which category each company (domain)
-  belongs to, and why.
-- `judgments/<engine>.json` — every LLM judgment, keyed by engine, prompt
-  version, model, and a hash of the exact input.
-
-Rules:
-
-1. **Before starting work, or after switching machines, run `git pull`**
-   so you have the latest state. Diagnosing without it creates new
-   categories and new judgments that disagree with everyone else's.
-2. **After running diagnoses, commit and push the changes under
-   `state/`**, so the next person (or machine) reuses them.
-3. Never hand-edit or delete entries to "refresh" a result. To replace a
-   category's question set, create a new version explicitly (the old one
-   is kept):
+Everything a diagnosis stores lives in PostgreSQL: results, leads, judgments, company categories, question sets,
+the agent cache and the record of every model call. Question sets keep every version and a stored version never
+changes. `backend/diagnosis/state/` and `backend/diagnosis/data/` are only the source for
+`backend/scripts/import_local_state.py`, which copies them into the database once and can be run again safely.
+To add a new version of a category's questions on purpose:
 
 ```
-cd backend/scripts
-python question_sets.py list
-python question_sets.py show <category_id>
-python question_sets.py regenerate <category_id>
+cd backend
+python scripts/question_sets.py list
+python scripts/question_sets.py show <category_id>
+python scripts/question_sets.py regenerate <category_id>
 ```
 
-`backend/diagnose_service/data/` (the 24-hour result cache and leads) is
-local and gitignored; deleting it never changes a score.
-
-Every result records the method version of each dimension, the question
-set category and version, each page read (URL plus text hash), and the
-run date (`provenance` in the API response). The result page only
-compares scores with the previous check when both the method versions and
-the question set version match.
+Every result records the method version of each dimension, the question set category and version, each page read
+(URL plus text hash), and the run date (`provenance` in the API response). The result page only compares scores
+with the previous check when both the method versions and the question set version match.
 
 ## Batch diagnosis
 
@@ -92,9 +62,9 @@ companies), bypassing the 24-hour `/api/diagnose` result cache so
 every company gets a fresh diagnosis.
 
 ```
-cd backend/scripts && source ../venv/bin/activate   # same venv/env as the services above
-python batch_diagnose.py companies_example.csv
-python batch_diagnose.py companies_example.csv --yes   # skip the confirmation prompt
+cd backend && source venv/bin/activate
+python scripts/batch_diagnose.py scripts/companies_example.csv
+python scripts/batch_diagnose.py scripts/companies_example.csv --yes   # skip the confirmation prompt
 ```
 
 Input CSV columns: `company_name`, `domain` (see

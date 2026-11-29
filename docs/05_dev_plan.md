@@ -79,6 +79,8 @@ calls and the database come first.
   tests pass in CI.
 - **Also.** The answer capsule cache of `agent_service` (`_cache_store.py`, files under `agent_service/data/`)
   moves into the database in this task, when the two services are merged. Decided 2026-11-28.
+- **Status.** Built in the pull request "Merge the two services into one api and one worker". It is marked done
+  after it is merged.
 - **Cost.** Build: M. Run: saves the fact check calls on every free diagnosis.
 - **Depends on.** T1.3.
 
