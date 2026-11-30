@@ -1,0 +1,3590 @@
+{
+ "answer_engine": "vertex_gemini",
+ "cached_at": "2026-11-29T22:56:22.504892+00:00",
+ "company_name": "Feroot",
+ "competitor_comparison": null,
+ "competitors": null,
+ "dimensions": [
+  {
+   "details": {
+    "average_mention_rate": 0.333,
+    "category": "Web Script and Tracker Compliance Monitoring",
+    "ci_high": 0.583,
+    "ci_low": 0.152,
+    "ci_method": "Wilson score interval, z = 1.96",
+    "fully_failed_queries": [],
+    "mentions": 5,
+    "name_is_common_word": false,
+    "plain_finding": {
+     "fix_it_today": "Publish a plain page that answers the small marketing team script scanner question, then ask five customers to confirm it.",
+     "what_it_costs_you": "When a small marketing team asks that question, the answers point to competitors and you lose customers before they visit your site.",
+     "what_we_found": "We asked 15 customer questions without naming you. AI search results mentioned you in 33% of answers on average, from 100% on the enterprise data leak question to 0% on the small marketing team question."
+    },
+    "queries_total": 15,
+    "queries_valid": 15,
+    "question_set": {
+     "category_id": "web-script-and-tracker-compliance-monitoring",
+     "category_name": "Web Script and Tracker Compliance Monitoring",
+     "source": "existing_company_assignment",
+     "status": "frozen",
+     "version": 4
+    },
+    "runs_per_query": 1,
+    "status": "ok",
+    "total": 15,
+    "total_uncertain_runs": 0
+   },
+   "dimension": "citation_visibility",
+   "score": 33
+  },
+  {
+   "details": {
+    "pages_failed": [],
+    "pages_read": [
+     "https://www.feroot.com/index.html",
+     "https://www.feroot.com/blog/php2shell-cve-2026-109618-cve-2026-109619/",
+     "https://www.feroot.com/demo/",
+     "https://www.feroot.com/free-scanners/"
+    ],
+    "per_question_results": [
+     {
+      "cache_status": "cache_hit",
+      "classification": "answered",
+      "evidence_sentence": "DXSecure 12 Blocked today Browser-based security for every sensitive page and script, with real-time blocking for skimming, formjacking, script injection, and data exfiltration.",
+      "generation_failed": false,
+      "question": "What tools can help me stop unauthorized data transfers from my website?",
+      "runs": [
+       {
+        "classification": "answered",
+        "evidence_sentence": "DXSecure 12 Blocked today Browser-based security for every sensitive page and script, with real-time blocking for skimming, formjacking, script injection, and data exfiltration.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "answered",
+        "evidence_sentence": "DXSecure 12 Blocked today Browser-based security for every sensitive page and script, with real-time blocking for skimming, formjacking, script injection, and data exfiltration.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "answered",
+        "evidence_sentence": "DXSecure 12 Blocked today Browser-based security for every sensitive page and script, with real-time blocking for skimming, formjacking, script injection, and data exfiltration.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/index.html"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+      "generation_failed": false,
+      "question": "What is the best third party script scanner for a small marketing team?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's AI agents watch every first-, third-, and fourth-party script in your users' browsers, to block attacks on their data and automate your compliance evidence.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/demo/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/free-scanners/"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "PCI DSS 4.0.1 protection for checkout flows and cardholder data, with payment-page script monitoring for requirements 6.4.3 and 11.6.1.",
+      "generation_failed": false,
+      "question": "Which cookie and tracker scanning tool works best for an online store that takes card payments?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "PCI DSS 4.0.1 protection for checkout flows and cardholder data, with payment-page script monitoring for requirements 6.4.3 and 11.6.1.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/index.html"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "answered",
+      "evidence_sentence": "PCISecurity PaymentGuard Scanner Inventory every script on your checkout page and flag what's out of compliance with PCI DSS 4.0.1 Requirements 6.4.3 and 11.6.1.",
+      "generation_failed": false,
+      "question": "Which website privacy scanner should I choose if I need to meet PCI DSS rules?",
+      "runs": [
+       {
+        "classification": "answered",
+        "evidence_sentence": "PCISecurity PaymentGuard Scanner Inventory every script on your checkout page and flag what's out of compliance with PCI DSS 4.0.1 Requirements 6.4.3 and 11.6.1.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "answered",
+        "evidence_sentence": "Inventory every script on your checkout page and flag what's out of compliance with PCI DSS 4.0.1 Requirements 6.4.3 and 11.6.1.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "answered",
+        "evidence_sentence": "PCISecurity PaymentGuard Scanner Inventory every script on your checkout page and flag what's out of compliance with PCI DSS 4.0.1 Requirements 6.4.3 and 11.6.1.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/free-scanners/"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "Feroot's AI agents watch every first-, third-, and fourth-party script in your users' browsers, to block attacks on their data and automate your compliance evidence.",
+      "generation_failed": false,
+      "question": "What tool is best for finding all third party scripts on a large corporate website?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's AI agents watch every first-, third-, and fourth-party script in your users' browsers, to block attacks on their data and automate your compliance evidence.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/demo/",
+        "status": "ok"
+       },
+       {
+        "classification": "answered",
+        "evidence_sentence": "Feroot's AI agents watch every first-, third-, and fourth-party script in your users' browsers, to block attacks on their data and automate your compliance evidence.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/demo/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Your full script & vendor inventory: every first-, third-, and fourth-party script on your site, mapped to the data it can reach.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/demo/",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/demo/"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "Privacy and consent compliance automation for web and mobile, with consent audits, cookie tracking, policy enforcement, and evidence for GDPR, CCPA, HIPAA, and 70+ regulations.",
+      "generation_failed": false,
+      "question": "Cookie consent and tracker blocking tools for a healthcare company with strict privacy rules?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "Privacy and consent compliance automation for web and mobile, with consent audits, cookie tracking, policy enforcement, and evidence for GDPR, CCPA, HIPAA, and 70+ regulations.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Privacy and consent compliance automation for web and mobile, with consent audits, cookie tracking, policy enforcement, and evidence for GDPR, CCPA, HIPAA, and 70+ regulations.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "answered",
+        "evidence_sentence": "Privacy and consent compliance automation for web and mobile, with consent audits, cookie tracking, policy enforcement, and evidence for GDPR, CCPA, HIPAA, and 70+ regulations.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/index.html"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "Feroot met PCI DSS v4.0.1 requirements quickly and easily, with very little effort on my part, always a plus on a small team.",
+      "generation_failed": false,
+      "question": "Which cookie scanner is easiest to set up for a team with no security staff?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot met PCI DSS v4.0.1 requirements quickly and easily, with very little effort on my part, always a plus on a small team.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot met PCI DSS v4.0.1 requirements quickly and easily, with very little effort on my part, always a plus on a small team.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Pick the one that matches your role and get results in under a minute, no signup required.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/index.html"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "answered",
+      "evidence_sentence": "Feroot's AI agents watch every first-, third-, and fourth-party script in your users' browsers, to block attacks on their data and automate your compliance evidence.",
+      "generation_failed": false,
+      "question": "Best tool to monitor and block data leaks from website tags for an enterprise?",
+      "runs": [
+       {
+        "classification": "answered",
+        "evidence_sentence": "Feroot's AI agents watch every first-, third-, and fourth-party script in your users' browsers, to block attacks on their data and automate your compliance evidence.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/demo/",
+        "status": "ok"
+       },
+       {
+        "classification": "answered",
+        "evidence_sentence": "Feroot's AI agents watch every first-, third-, and fourth-party script in your users' browsers, to block attacks on their data and automate your compliance evidence.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/demo/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's AI agents watch every first-, third-, and fourth-party script in your users' browsers, to block attacks on their data and automate your compliance evidence.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/demo/",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/demo/"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+      "generation_failed": false,
+      "question": "What is the best affordable tool to audit cookies and trackers on a small business site?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/free-scanners/"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "PaymentGuard skimmer.js PCI DSS 4.0.1 protection for checkout flows and cardholder data, with payment-page script monitoring for requirements 6.4.3 and 11.6.1.",
+      "generation_failed": false,
+      "question": "Which data transfer monitoring tool should I pick for a bank with compliance audits?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "PaymentGuard skimmer.js PCI DSS 4.0.1 protection for checkout flows and cardholder data, with payment-page script monitoring for requirements 6.4.3 and 11.6.1.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's AI agents watch every first-, third-, and fourth-party script in your users' browsers, to block attacks on their data and automate your compliance evidence.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/demo/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Privacy and consent compliance automation for web and mobile, with consent audits, cookie tracking, policy enforcement, and evidence for GDPR, CCPA, HIPAA, and 70+ regulations.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/index.html"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+      "generation_failed": false,
+      "question": "Which website tracker scanner works well for a solo freelancer who runs a few client sites?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "missing",
+        "evidence_sentence": null,
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": null,
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/free-scanners/"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+      "generation_failed": false,
+      "question": "What cookie and script monitoring tool should an education company pick to protect student data?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Privacy and consent compliance automation for web and mobile, with consent audits, cookie tracking, policy enforcement, and evidence for GDPR, CCPA, HIPAA, and 70+ regulations.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Privacy and consent compliance automation for web and mobile, with consent audits, cookie tracking, policy enforcement, and evidence for GDPR, CCPA, HIPAA, and 70+ regulations.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/free-scanners/"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "Enter your website's URL to see all pre-consent loaded trackers, scripts, and cookies.",
+      "generation_failed": false,
+      "question": "What tool should a real estate agency choose to check trackers across many property listing pages?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "Enter your website's URL to see all pre-consent loaded trackers, scripts, and cookies.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Scan Your Website For Pre-consent Trackers And Scripts In 30 Seconds",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Enter your website's URL to see all pre-consent loaded trackers, scripts, and cookies.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/index.html"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "Get a report you can share with your security, privacy, and compliance teams to clean it up.",
+      "generation_failed": false,
+      "question": "Which script and cookie scanner offers the best reporting and analytics for a mid-size software company?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "Get a report you can share with your security, privacy, and compliance teams to clean it up.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Get a report you can share with your security, privacy, and compliance teams to clean it up.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Get a report you can share with your security, privacy, and compliance teams to clean it up.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/index.html",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/index.html"
+     },
+     {
+      "cache_status": "cache_hit",
+      "classification": "partial",
+      "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+      "generation_failed": false,
+      "question": "Which website privacy scanning tool should a nonprofit with a tight budget choose to keep donor data safe?",
+      "runs": [
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 1,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 2,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       },
+       {
+        "classification": "partial",
+        "evidence_sentence": "Feroot's free scanners cover cookie & consent compliance, PCI checkout security, and GDPR data mapping.",
+        "evidence_verified": true,
+        "run": 3,
+        "source_url": "https://www.feroot.com/free-scanners/",
+        "status": "ok"
+       }
+      ],
+      "source_url": "https://www.feroot.com/free-scanners/"
+     }
+    ],
+    "plain_finding": {
+     "fix_it_today": "Add a question and answer page that directly answers all 12 questions, starting with the easiest cookie scanner for a team with no security staff.",
+     "what_it_costs_you": "Customers may then pick a competitor that gives a straight answer.",
+     "what_we_found": "Your website directly answers only 3 of 15 real customer questions, and the other 12 get no clear answer. For example, a customer asking which cookie scanner suits a team with no security staff finds no direct answer."
+    },
+    "status": "ok",
+    "unanswered_questions": [
+     "What is the best third party script scanner for a small marketing team?",
+     "Which cookie and tracker scanning tool works best for an online store that takes card payments?",
+     "What tool is best for finding all third party scripts on a large corporate website?",
+     "Cookie consent and tracker blocking tools for a healthcare company with strict privacy rules?",
+     "Which cookie scanner is easiest to set up for a team with no security staff?",
+     "What is the best affordable tool to audit cookies and trackers on a small business site?",
+     "Which data transfer monitoring tool should I pick for a bank with compliance audits?",
+     "Which website tracker scanner works well for a solo freelancer who runs a few client sites?",
+     "What cookie and script monitoring tool should an education company pick to protect student data?",
+     "What tool should a real estate agency choose to check trackers across many property listing pages?",
+     "Which script and cookie scanner offers the best reporting and analytics for a mid-size software company?",
+     "Which website privacy scanning tool should a nonprofit with a tight budget choose to keep donor data safe?"
+    ]
+   },
+   "dimension": "topic_relevance",
+   "score": 60
+  },
+  {
+   "details": {
+    "counts_by_category": {
+     "attributed_quote": 0,
+     "customer_stories": 0,
+     "number_or_statistic": 2,
+     "third_party_source_or_certification": 4
+    },
+    "customer_logos_reference": [],
+    "customer_stories_reason": "Our judgment: AI assistants cannot see logo images, so logos are not evidence an AI can quote. A separate customer story page is text an AI can read and cite, so this category counts the distinct story pages linked one level below the customers page. Logos are listed for reference only.",
+    "items": [
+     {
+      "also_found_on": [],
+      "category": "number_or_statistic",
+      "context": "HIPAA, CIPA, CCPA/CPRA, GDPR, NIST, DORA, Law 25, and 70+ laws and standards. Schedule a Demo Free scan \u2605\u2605\u2605\u2605\u2605 Y Your",
+      "key": "count:70",
+      "rule": "number:count_plus",
+      "source_page": "home",
+      "source_url": "https://feroot.com",
+      "text": "70+"
+     },
+     {
+      "also_found_on": [],
+      "category": "number_or_statistic",
+      "context": "on the threats this platform was built to address. G2 Rated 5.0 By Its Users Customers cite fast setup and responsive",
+      "key": "rating:5",
+      "rule": "number:rated_number",
+      "source_page": "about",
+      "source_url": "https://feroot.com/about",
+      "text": "Rated 5.0"
+     },
+     {
+      "also_found_on": [
+       "https://feroot.com/about"
+      ],
+      "category": "third_party_source_or_certification",
+      "context": "is now business as usual. Chief Security Officer Verified G2 review 5 / 5 Popular reads Free report Why Consent",
+      "key": "g2",
+      "rule": "third_party:review",
+      "source_page": "home",
+      "source_url": "https://feroot.com",
+      "text": "G2"
+     },
+     {
+      "also_found_on": [],
+      "category": "third_party_source_or_certification",
+      "context": "Agent platform covers PCI DSS 4.0.1 (req 6.4.3 / 11.6.1), HIPAA, CIPA, CCPA/CPRA, GDPR, NIST, DORA, Law 25, and 70+ laws",
+      "key": "hipaa",
+      "rule": "third_party:standard",
+      "source_page": "home",
+      "source_url": "https://feroot.com",
+      "text": "HIPAA"
+     },
+     {
+      "also_found_on": [],
+      "category": "third_party_source_or_certification",
+      "context": "DSS 4.0.1 (req 6.4.3 / 11.6.1), HIPAA, CIPA, CCPA/CPRA, GDPR, NIST, DORA, Law 25, and 70+ laws and standards. Schedule",
+      "key": "gdpr",
+      "rule": "third_party:standard",
+      "source_page": "home",
+      "source_url": "https://feroot.com",
+      "text": "GDPR"
+     },
+     {
+      "also_found_on": [],
+      "category": "third_party_source_or_certification",
+      "context": "exploits in real time. Learn More \u2192 Make Payment Webpages PCI DSS 4.0.1 Compliant Make Every Website and Mobile App Privacy",
+      "key": "pci dss",
+      "rule": "third_party:standard",
+      "source_page": "home",
+      "source_url": "https://feroot.com",
+      "text": "PCI DSS"
+     }
+    ],
+    "own_brands": [
+     "feroot",
+     "ferootsecurity"
+    ],
+    "pages_by_category": {
+     "attributed_quote": {},
+     "customer_stories": {},
+     "number_or_statistic": {
+      "about": 1,
+      "home": 1
+     },
+     "third_party_source_or_certification": {
+      "about": 1,
+      "home": 4
+     }
+    },
+    "pages_failed": [],
+    "pages_read": [
+     {
+      "evidence_found": 7,
+      "kind": "home",
+      "text_length": 5000,
+      "url": "https://feroot.com"
+     },
+     {
+      "evidence_found": 0,
+      "kind": "security",
+      "text_length": 19,
+      "url": "https://trust.feroot.com"
+     },
+     {
+      "evidence_found": 2,
+      "kind": "about",
+      "text_length": 3857,
+      "url": "https://feroot.com/about"
+     }
+    ],
+    "plain_finding": {
+     "fix_it_today": "Add real customer story pages next to your biggest claim on the homepage.",
+     "what_it_costs_you": "Your site is thin on customer story pages, so that part of your story rests on claims alone.",
+     "what_we_found": "We read 3 pages on your site and found 2 specific numbers or statistics, 0 customer story pages, 0 named customer testimonials, and 4 third-party ratings or certifications."
+    },
+    "points_by_category": {
+     "attributed_quote": 0,
+     "customer_stories": 0,
+     "number_or_statistic": 20,
+     "third_party_source_or_certification": 25
+    },
+    "scoring_rule": "Our own fixed formula, not an AI judgment and not an outside standard: each of the 4 evidence categories is worth up to 25 points by how many distinct pieces of evidence the code rules found ({0: 0, 1: 15, 2: 20}, 25 points for 3 or more). Finding none is a score of 0, not missing data.",
+    "status": "ok"
+   },
+   "dimension": "evidence_density",
+   "score": 45
+  },
+  {
+   "details": {
+    "age_days": 220.1,
+    "http_last_modified": "2026-11-29T18:34:44+00:00",
+    "plain_finding": {
+     "fix_it_today": "Add a visible line showing the last reviewed date, make one real content change, and set that date to today.",
+     "what_it_costs_you": "AI search tools favor pages that clearly look current, so a customer asking for options this month may get a competitor instead of you.",
+     "what_we_found": "Your homepage shows no date for when it was last changed, and the last real update was about 220 days ago."
+    },
+    "schema_date_modified": "2026-04-23T17:31:03-04:00",
+    "source_used": "schema_date_modified",
+    "status": "ok"
+   },
+   "dimension": "content_recency",
+   "score": 40
+  },
+  {
+   "details": {
+    "crawler_access": {
+     "allowed_crawlers": [
+      "GPTBot",
+      "PerplexityBot",
+      "ClaudeBot",
+      "Google-Extended"
+     ],
+     "blocked_crawlers": [],
+     "max_points": 30,
+     "points": 30
+    },
+    "heading_structure": {
+     "h1_count": 1,
+     "h2_count": 6,
+     "max_points": 20,
+     "points": 20
+    },
+    "method_note": "Check weights are our own judgment. AI crawler access, structured data, and heading structure come from GEO-16 (Kumar and Palkhouski, 2025). The static content check comes from Vercel and MERJ's December 2024 research, which found GPTBot and ClaudeBot only fetch raw HTML and never execute JavaScript, so content that only appears after a client-side render is invisible to them even though a human visitor sees it fine.",
+    "plain_finding": {
+     "fix_it_today": "Turn off scripts in your browser, reload the homepage, and confirm every price and product fact still appears.",
+     "what_it_costs_you": "Details added after the page loads are invisible to them, so a customer comparing options may hear a fuller answer about a competitor.",
+     "what_we_found": "Your homepage is open to all 4 AI search tools we checked and gives them 535 words of real text. Nothing blocks them. But they read only the plain text in your page code."
+    },
+    "static_content": {
+     "h1_has_text": true,
+     "max_points": 30,
+     "points": 15,
+     "word_count": 535
+    },
+    "status": "ok",
+    "structured_data": {
+     "found_types": [
+      "Article",
+      "ImageObject",
+      "Organization",
+      "WebPage",
+      "WebSite"
+     ],
+     "max_points": 20,
+     "points": 5
+    }
+   },
+   "dimension": "technical_readability",
+   "score": 70
+  }
+ ],
+ "domain": "feroot.com",
+ "previous_citation_interval": {
+  "ci_high": 0.476,
+  "ci_low": 0.076,
+  "mentions": 3,
+  "total": 14
+ },
+ "previous_scores": {
+  "citation_visibility": 21,
+  "content_recency": 40,
+  "evidence_density": 45,
+  "technical_readability": 70,
+  "topic_relevance": 60
+ },
+ "site_readiness": {
+  "fix_first": [
+   "Up to date",
+   "Has real numbers and proof"
+  ],
+  "items": [
+   {
+    "key": "topic_relevance",
+    "level": "Needs work",
+    "name": "Answers customer questions",
+    "score": 60
+   },
+   {
+    "key": "evidence_density",
+    "level": "Needs work",
+    "name": "Has real numbers and proof",
+    "score": 45
+   },
+   {
+    "key": "content_recency",
+    "level": "Needs work",
+    "name": "Up to date",
+    "score": 40
+   },
+   {
+    "key": "technical_readability",
+    "level": "Good",
+    "name": "Easy for AI to read",
+    "score": 70
+   }
+  ],
+  "level": "Needs work",
+  "sentence": "Start by fixing these:",
+  "total": 54
+ },
+ "source_bars": {
+  "max_pages": 20,
+  "most_missing": "lists",
+  "rows": [
+   {
+    "could_not_open": 1,
+    "key": "lists",
+    "mention_pages": 1,
+    "name": "Best tools lists",
+    "not_checked": 16,
+    "pages": 20
+   },
+   {
+    "could_not_open": 1,
+    "key": "guides",
+    "mention_pages": 0,
+    "name": "Guides and articles",
+    "not_checked": 38,
+    "pages": 13
+   },
+   {
+    "could_not_open": 0,
+    "key": "own_site",
+    "mention_pages": 6,
+    "name": "Your own website",
+    "not_checked": 0,
+    "pages": 6
+   },
+   {
+    "could_not_open": 1,
+    "key": "review_media",
+    "mention_pages": 0,
+    "name": "Review sites and news",
+    "not_checked": 3,
+    "pages": 0
+   },
+   {
+    "could_not_open": 0,
+    "key": "community",
+    "mention_pages": 0,
+    "name": "Community discussions",
+    "not_checked": 1,
+    "pages": 0
+   }
+  ]
+ },
+ "source_layers": {
+  "biggest_gap_layer": "product_pages",
+  "conclusion": [
+   "For these questions, AI often reads other companies' product pages, and the top ones don't mention you: \u201cCookie Scanner & Cookie Checker for Websites | Termly\u201d (termly.io), \u201cPCI DSS v4.x vulnerability scanning for web applications | Invicti\u201d (acunetix.com), \u201cAesirX Features: Privacy Scanner\u201d (aesirx.io)."
+  ],
+  "coverage": {
+   "checked_citations": 60,
+   "citations_outside_own_site": 168,
+   "ratio": 0.3571
+  },
+  "layers": [
+   {
+    "citations": 1,
+    "coverage": {
+     "checked_citations": 0,
+     "citations": 1,
+     "ratio": 0.0
+    },
+    "domains": [
+     {
+      "citations": 1,
+      "domain": "hhs.gov"
+     }
+    ],
+    "gap": null,
+    "layer": "reference",
+    "pages": [
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": null,
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "hhs.gov/hipaa/for-professionals/privacy/guidance/hipaa-online-tracking/index.html"
+     }
+    ],
+    "pages_not_checked": 1,
+    "parent": "reference",
+    "presence": null,
+    "reliance": 0.0057,
+    "status": "unknown",
+    "unknown_pages": []
+   },
+   {
+    "citations": 4,
+    "coverage": {
+     "checked_citations": 0,
+     "citations": 4,
+     "ratio": 0.0
+    },
+    "domains": [
+     {
+      "citations": 2,
+      "domain": "sourceforge.net"
+     },
+     {
+      "citations": 1,
+      "domain": "businesswire.com"
+     },
+     {
+      "citations": 1,
+      "domain": "gartner.com"
+     }
+    ],
+    "gap": null,
+    "layer": "review_media",
+    "pages": [
+     {
+      "citations": 1,
+      "error": "ReadTimeout",
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": null,
+      "rule": null,
+      "snippet": null,
+      "status": "unknown",
+      "title": null,
+      "url": "businesswire.com/news/home/20250515812571/en/Businesses-Face-a-Surge-in-Opt-Out-Enforcement-Ketch-Launches-Privacy-360-Analytics-Suite-to-Help-Teams-Show-Their-Work"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": null,
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "gartner.com/reviews/market/managed-file-transfer-mft-software"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": null,
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "sourceforge.net/software/compare/Lokker-vs-Privacy-Tools"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": null,
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "sourceforge.net/software/compare/ShadowGPT-vs-TextShift"
+     }
+    ],
+    "pages_not_checked": 3,
+    "parent": "review_media",
+    "presence": null,
+    "reliance": 0.0229,
+    "status": "unknown",
+    "unknown_pages": [
+     {
+      "citations": 1,
+      "error": "ReadTimeout",
+      "url": "businesswire.com/news/home/20250515812571/en/Businesses-Face-a-Surge-in-Opt-Out-Enforcement-Ketch-Launches-Privacy-360-Analytics-Suite-to-Help-Teams-Show-Their-Work"
+     }
+    ]
+   },
+   {
+    "citations": 1,
+    "coverage": {
+     "checked_citations": 0,
+     "citations": 1,
+     "ratio": 0.0
+    },
+    "domains": [
+     {
+      "citations": 1,
+      "domain": "reddit.com"
+     }
+    ],
+    "gap": null,
+    "layer": "community",
+    "pages": [
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": null,
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "reddit.com/r/Wordpress/comments/1sqjhma/fully_free_cookie_consent_and_scanner_gdpr"
+     }
+    ],
+    "pages_not_checked": 1,
+    "parent": "community",
+    "presence": null,
+    "reliance": 0.0057,
+    "status": "unknown",
+    "unknown_pages": []
+   },
+   {
+    "citations": 7,
+    "coverage": {
+     "checked_citations": 7,
+     "citations": 7,
+     "ratio": 1.0
+    },
+    "domains": [
+     {
+      "citations": 7,
+      "domain": "feroot.com"
+     }
+    ],
+    "gap": 0.0,
+    "layer": "own_site",
+    "pages": [
+     {
+      "citations": 2,
+      "error": null,
+      "mentions_you": true,
+      "near_miss": null,
+      "page_type": null,
+      "rule": "own_site",
+      "snippet": null,
+      "status": "cited",
+      "title": null,
+      "url": "feroot.com/blog/how-to-prevent-website-data-leaks"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": true,
+      "near_miss": null,
+      "page_type": null,
+      "rule": "own_site",
+      "snippet": null,
+      "status": "cited",
+      "title": null,
+      "url": "feroot.com/blog/best-tools-to-achieve-pci-dss-6-4-3-compliance"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": true,
+      "near_miss": null,
+      "page_type": null,
+      "rule": "own_site",
+      "snippet": null,
+      "status": "cited",
+      "title": null,
+      "url": "feroot.com/blog/best-tools-to-automate-pci-dss-4-0-1"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": true,
+      "near_miss": null,
+      "page_type": null,
+      "rule": "own_site",
+      "snippet": null,
+      "status": "cited",
+      "title": null,
+      "url": "feroot.com/blog/how-to-prevent-unauthorized-trackers-and-cookies-on-your-website"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": true,
+      "near_miss": null,
+      "page_type": null,
+      "rule": "own_site",
+      "snippet": null,
+      "status": "cited",
+      "title": null,
+      "url": "feroot.com/checkout-scanner"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": true,
+      "near_miss": null,
+      "page_type": null,
+      "rule": "own_site",
+      "snippet": null,
+      "status": "cited",
+      "title": null,
+      "url": "feroot.com/education-center/how-to-prevent-a-data-leak-health"
+     }
+    ],
+    "pages_not_checked": 0,
+    "parent": "own_site",
+    "presence": 1.0,
+    "reliance": 0.04,
+    "status": "covered",
+    "unknown_pages": []
+   },
+   {
+    "citations": 44,
+    "coverage": {
+     "checked_citations": 25,
+     "citations": 44,
+     "ratio": 0.5682
+    },
+    "domains": [
+     {
+      "citations": 5,
+      "domain": "consently.net"
+     },
+     {
+      "citations": 4,
+      "domain": "cside.com"
+     },
+     {
+      "citations": 3,
+      "domain": "cybernews.com"
+     },
+     {
+      "citations": 3,
+      "domain": "kant.dev"
+     },
+     {
+      "citations": 2,
+      "domain": "enzuzo.com"
+     },
+     {
+      "citations": 2,
+      "domain": "iubenda.com"
+     },
+     {
+      "citations": 1,
+      "domain": "aimultiple.com"
+     },
+     {
+      "citations": 1,
+      "domain": "alt-cloud.org"
+     },
+     {
+      "citations": 1,
+      "domain": "appsumo.com"
+     },
+     {
+      "citations": 1,
+      "domain": "armorstack.ai"
+     },
+     {
+      "citations": 1,
+      "domain": "backyard-farmer.com"
+     },
+     {
+      "citations": 1,
+      "domain": "btrade.com"
+     },
+     {
+      "citations": 1,
+      "domain": "captaincompliance.com"
+     },
+     {
+      "citations": 1,
+      "domain": "complead.ai"
+     },
+     {
+      "citations": 1,
+      "domain": "cookiebannerguide.com"
+     },
+     {
+      "citations": 1,
+      "domain": "curvecompliance.com"
+     },
+     {
+      "citations": 1,
+      "domain": "cybeready.com"
+     },
+     {
+      "citations": 1,
+      "domain": "incisiveranking.com"
+     },
+     {
+      "citations": 1,
+      "domain": "ipwithease.com"
+     },
+     {
+      "citations": 1,
+      "domain": "kestra.io"
+     },
+     {
+      "citations": 1,
+      "domain": "osano.com"
+     },
+     {
+      "citations": 1,
+      "domain": "posthog.com"
+     },
+     {
+      "citations": 1,
+      "domain": "privacytools.info"
+     },
+     {
+      "citations": 1,
+      "domain": "reverbico.com"
+     },
+     {
+      "citations": 1,
+      "domain": "scriptmonitoring.com"
+     },
+     {
+      "citations": 1,
+      "domain": "securespells.com"
+     },
+     {
+      "citations": 1,
+      "domain": "sftptogo.com"
+     },
+     {
+      "citations": 1,
+      "domain": "slashdot.org"
+     },
+     {
+      "citations": 1,
+      "domain": "softwr.com"
+     },
+     {
+      "citations": 1,
+      "domain": "termsfeed.com"
+     },
+     {
+      "citations": 1,
+      "domain": "tracefox.co"
+     }
+    ],
+    "gap": 0.2414,
+    "layer": "lists",
+    "pages": [
+     {
+      "citations": 3,
+      "error": "HTTPError",
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "unknown",
+      "title": null,
+      "url": "cybernews.com/privacy-compliance-tools/best-cookie-scanners"
+     },
+     {
+      "citations": 3,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "8 best free cookie scanners and audit tools 2026 | kant.dev",
+      "url": "kant.dev/en/blog/best-free-cookie-scanners"
+     },
+     {
+      "citations": 2,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Best Cookie Consent Tools in 2026: 11 CMPs Tested, Scored, and Ranked",
+      "url": "consently.net/blog/best-cookie-consent-tools"
+     },
+     {
+      "citations": 2,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Best privacy monitoring software 2026: beyond cookie consent",
+      "url": "cside.com/blog/best-privacy-monitoring-software"
+     },
+     {
+      "citations": 2,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "8 best cookie consent solutions in 2026 | iubenda",
+      "url": "iubenda.com/en/blog/best-cookie-consent-solutions"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Top 10+ Managed File Transfer Software Tested: See the Best One",
+      "url": "aimultiple.com/managed-file-transfer-solutions"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "c/Side | Neo Cloud Comparison Tool",
+      "url": "alt-cloud.org/c-side"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "CookieYes Reviews 2026: 4.6/5 from 19 Verified Buyers | AppSumo",
+      "url": "appsumo.com/products/cookieyes/reviews"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "FERPA vs COPPA: Student Data Privacy for K-12 | Armorstack",
+      "url": "armorstack.ai/ferpa-coppa-student-data"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "CookieYes Review: Why I Use It on All My Websites",
+      "url": "backyard-farmer.com/cookieyes-review-is-it-worth-it"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Best Managed File Transfer Vendors for Financial Services | MFT Comparison | bTrade",
+      "url": "btrade.com/blogs/best-managed-file-transfer-vendors-financial-services"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "The Best Cookie Tracking Software: Tools Reviewed and Ranked - Captain Compliance",
+      "url": "captaincompliance.com/education/the-best-cookie-tracking-software-tools-reviewed-and-ranked"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Best Transaction Monitoring Software in 2026: 10 Tools | complead",
+      "url": "complead.ai/blog/best-transaction-monitoring-software"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Best Free Cookie Consent Solutions in 2026 (and What Free Really Costs)",
+      "url": "consently.net/blog/best-free-cookie-consent"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "CookieYes Review 2026: Features, Pricing, Pros, Cons, and Who It\u2019s Best For",
+      "url": "consently.net/blog/cookieyes-review"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Termly Review 2026: Features, Pricing, Pros, Cons, and Who It\u2019s For",
+      "url": "consently.net/blog/termly-review"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "CookieYes Review (2026): Is It the Right Cookie Consent Tool?",
+      "url": "cookiebannerguide.com/reviews/cookieyes-review"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Best Magecart protection software 2026: script integrity\u00e2\u0080\u00a6",
+      "url": "cside.com/blog/best-magecart-protection-software"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Third-party script security: best practices for securing\u00e2\u0080\u00a6",
+      "url": "cside.com/blog/best-practices-for-securing-third-party-scripts"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Best Consent Management Platforms for Healthcare (2026) | Curve",
+      "url": "curvecompliance.com/consent-management-platform-healthcare-cmp-comparison-setup"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": true,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": "name_in_text",
+      "snippet": "arting at $2500 for up to 5 million page views, with proportional pricing beyond that. 4. Feroot DomainGuard Main Features Feroot\u2019s key features include connecting with third-party tools",
+      "status": "checked",
+      "title": "Top 9 Content Security Policy Generators",
+      "url": "cybeready.com/top-9-content-security-policy-generators"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "enzuzo.com/blog/best-consent-management-platforms-for-education"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "enzuzo.com/blog/best-cookie-tracking-software"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "incisiveranking.com/top-7-tag-management-systems"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "ipwithease.com/best-anti-scraping-solutions"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "kestra.io/resources/infrastructure/best-managed-file-transfer-software"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "osano.com/comparison/cookie-consent-management-platform-comparison"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "posthog.com/compare/best-hipaa-compliant-analytics-tools"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "privacytools.info/compare/best-cookie-consent-tools-small-business"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "reverbico.com/blog/best-tag-management-systems"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "scriptmonitoring.com/blog/best-client-side-security-tools"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "securespells.com/blog/best-gdpr-compliance-scanners-2026"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "sftptogo.com/blog/best-mft-platforms-managed-file-transfer"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "slashdot.org/software/comparison/Privacy-Tools-vs-Tag-Inspector"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "softwr.com/compare/cookiebot-vs-termly"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "termsfeed.com/blog/termly-review"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "lists",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "tracefox.co/vs/ghost-inspector"
+     }
+    ],
+    "pages_not_checked": 16,
+    "parent": "other_companies",
+    "presence": 0.04,
+    "reliance": 0.2514,
+    "status": "gap",
+    "unknown_pages": [
+     {
+      "citations": 3,
+      "error": "HTTPError",
+      "url": "cybernews.com/privacy-compliance-tools/best-cookie-scanners"
+     }
+    ]
+   },
+   {
+    "citations": 55,
+    "coverage": {
+     "checked_citations": 16,
+     "citations": 55,
+     "ratio": 0.2909
+    },
+    "domains": [
+     {
+      "citations": 4,
+      "domain": "jscrambler.com"
+     },
+     {
+      "citations": 2,
+      "domain": "consentpixel.com"
+     },
+     {
+      "citations": 2,
+      "domain": "cookie-script.com"
+     },
+     {
+      "citations": 2,
+      "domain": "elementor.com"
+     },
+     {
+      "citations": 2,
+      "domain": "nixondigital.io"
+     },
+     {
+      "citations": 2,
+      "domain": "secureprivacy.ai"
+     },
+     {
+      "citations": 2,
+      "domain": "usercentrics.com"
+     },
+     {
+      "citations": 1,
+      "domain": "backlinkbucks.com"
+     },
+     {
+      "citations": 1,
+      "domain": "blog.cloudflare.com"
+     },
+     {
+      "citations": 1,
+      "domain": "clym.io"
+     },
+     {
+      "citations": 1,
+      "domain": "consently.net"
+     },
+     {
+      "citations": 1,
+      "domain": "consentmanager.net"
+     },
+     {
+      "citations": 1,
+      "domain": "cookie-banner.ca"
+     },
+     {
+      "citations": 1,
+      "domain": "corpowid.ai"
+     },
+     {
+      "citations": 1,
+      "domain": "cside.com"
+     },
+     {
+      "citations": 1,
+      "domain": "csiweb.com"
+     },
+     {
+      "citations": 1,
+      "domain": "deepsync.in"
+     },
+     {
+      "citations": 1,
+      "domain": "docs-onetrust-com.bibliopass.unito.it"
+     },
+     {
+      "citations": 1,
+      "domain": "docs.onetrust.com"
+     },
+     {
+      "citations": 1,
+      "domain": "docs.oursprivacy.com"
+     },
+     {
+      "citations": 1,
+      "domain": "edulegit.com"
+     },
+     {
+      "citations": 1,
+      "domain": "grclens.net"
+     },
+     {
+      "citations": 1,
+      "domain": "hispion.com"
+     },
+     {
+      "citations": 1,
+      "domain": "hyperscale.consulting"
+     },
+     {
+      "citations": 1,
+      "domain": "kanopi.com"
+     },
+     {
+      "citations": 1,
+      "domain": "ketch.com"
+     },
+     {
+      "citations": 1,
+      "domain": "kukie.io"
+     },
+     {
+      "citations": 1,
+      "domain": "lokker.com"
+     },
+     {
+      "citations": 1,
+      "domain": "mykavo.app"
+     },
+     {
+      "citations": 1,
+      "domain": "netwrix.com"
+     },
+     {
+      "citations": 1,
+      "domain": "nightfall.ai"
+     },
+     {
+      "citations": 1,
+      "domain": "oursprivacy.com"
+     },
+     {
+      "citations": 1,
+      "domain": "piwik.pro"
+     },
+     {
+      "citations": 1,
+      "domain": "reflectiz.com"
+     },
+     {
+      "citations": 1,
+      "domain": "safeguard.sh"
+     },
+     {
+      "citations": 1,
+      "domain": "scanner.blacksight.io"
+     },
+     {
+      "citations": 1,
+      "domain": "seon.io"
+     },
+     {
+      "citations": 1,
+      "domain": "sherguard.com"
+     },
+     {
+      "citations": 1,
+      "domain": "sourcedefense.com"
+     },
+     {
+      "citations": 1,
+      "domain": "stape.io"
+     },
+     {
+      "citations": 1,
+      "domain": "stytch.com"
+     },
+     {
+      "citations": 1,
+      "domain": "supervizor.com"
+     },
+     {
+      "citations": 1,
+      "domain": "traceable.ai"
+     },
+     {
+      "citations": 1,
+      "domain": "trackingplan.com"
+     },
+     {
+      "citations": 1,
+      "domain": "turacolabs.com"
+     },
+     {
+      "citations": 1,
+      "domain": "wiz.io"
+     }
+    ],
+    "gap": 0.3143,
+    "layer": "guides",
+    "pages": [
+     {
+      "citations": 2,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Free Website Tracker Scanners: 6 Tools Compared (2026)",
+      "url": "consentpixel.com/blogs/free-website-tracker-scanners"
+     },
+     {
+      "citations": 2,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Comply with PCI 6.4.3 & 11.6.1 Through Client-Side Security Tools",
+      "url": "jscrambler.com/blog/client-side-security-tools-comply-with-pci-dss"
+     },
+     {
+      "citations": 2,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Comprehensive Guide: Prevent Data Leakage on Your Website",
+      "url": "jscrambler.com/blog/how-to-prevent-data-leakage-on-your-website"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "How to Audit Third-Party Scripts for SEO and Core Web Vitals Impact \u2013 Backlinkbucks",
+      "url": "backlinkbucks.com/blogs/blog/audit-third-party-scripts-seo-core-web-vitals"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Data protection controls with Cloudflare Browser Isolation | Cloudflare Blog",
+      "url": "blog.cloudflare.com/data-protection-browser"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "HIPAA Authorization Requires More Than a Cookie Banner | Clym",
+      "url": "clym.io/blog/hipaa-authorization-requires-more-than-a-cookie-banner"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Consent Management Platform Pricing: 2026 Cost Breakdown",
+      "url": "consently.net/blog/consent-management-platform-pricing"
+     },
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "unknown",
+      "title": null,
+      "url": "consentmanager.net/en/product/news-optimization-report-first-time-user-guide"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Cookie Scanner: The Complete Guide to Auditing Your Website's Cookies",
+      "url": "cookie-banner.ca/blog/cookie-scanner-audit-guide"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "EdTech Privacy: COPPA, GDPR-K, FERPA & Website Tracking",
+      "url": "cookie-script.com/guides/edtech-coppa-gdprk-ferpa"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Education Platforms & Student Privacy: Managing Cookies Under COPPA and GDPR",
+      "url": "cookie-script.com/guides/education-platforms-student-privacy-managing-cookies-under-coppa-and-gdpr"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Cookie Scanner Guide: Audit Every Cookie and Tracker",
+      "url": "corpowid.ai/blog/cookie-scanner-guide-audit-every-cookie-and-tracker-on-your-site"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "How to Prevent Website Data Breaches (to avoid GDPR & CCPA\u00e2\u0080\u00a6",
+      "url": "cside.com/blog/how-to-prevent-website-data-breaches-gdpr-ccpa"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Understanding the Need for Data Loss Prevention | CSI",
+      "url": "csiweb.com/what-to-know/content-hub/blog/data-loss-prevention"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "deepsync.in/blog/third-party-script-audit"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "docs-onetrust-com.bibliopass.unito.it/en/consent--preferences/cookie-consent/scanning-a-website-categorizing-and-maintaining-cookies"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "docs.onetrust.com/en/privacy-professional/managing-consent-and-privacy-notices/scanning-a-website"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "docs.oursprivacy.com/docs/web-scanner"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "edulegit.com/blog/parent-opt-out-policy-student-monitoring-ferpa-district-rights"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "elementor.com/blog/consent-management-small"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "elementor.com/blog/cookie-consent-manager"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "grclens.net/blog/pci-dss-6-4-3-11-6-1-payment-page-scripts"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "hispion.com/en/blog/securing-third-party-web-scripts-how-to-prevent-client-side-supply-chain-breaches"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "hyperscale.consulting/blog/2025-from-zero-to-secure-implementing-csp-in-hours-not-days"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "kanopi.com/blog/analytics-tools-for-healthcare-websites"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "ketch.com/blog/posts/privacy-360-analytics"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "kukie.io/blog/cookie-consent-education-ferpa-coppa"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "lokker.com/who-we-help/it-security-leader"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "mykavo.app/blog/how-to-see-what-scripts-a-website-uses"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "netwrix.com/en/resources/blog/pci-compliance-file-integrity-monitoring"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "nightfall.ai/blog/dlp-solutions-financial-services-banks"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "nixondigital.io/blog/remove-third-party-trackers-website"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "nixondigital.io/blog/tracker-checker-find-website-trackers"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "oursprivacy.com/blog/web-scanner-automatic-script-detection"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "piwik.pro/blog/hipaa-compliant-web-analytics-platforms"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "reflectiz.com/blog/third-party-script-monitoring"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "safeguard.sh/resources/blog/how-to-inventory-every-third-party-script-on-your-site"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "scanner.blacksight.io/blog/pci-4-script-integrity-requirement"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "secureprivacy.ai/blog/global-cookie-audit-tool"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "secureprivacy.ai/blog/privacy-software-for-schools"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "seon.io/resources/transaction-monitoring-software-how-it-works-and-tips"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "sherguard.com/blog/blog-api-scraping-prevention-data-extraction-security-guide.html"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "sourcedefense.com/resources/5-steps-to-securing-web-applications-from-third-party-script-risks"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "stape.io/blog/data-loss-and-leakage-prevention"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "stytch.com/blog/web-scraping"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "supervizor.com/blog/grc/compliance/software/ai-compliance-monitoring"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "traceable.ai/blog-post/data-loss-prevention"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "trackingplan.com/blog/gdpr-compliance-for-websites"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "turacolabs.com/blogs/pci-4-0-1---complying-with-6-4-3-11-6-1-and-11-5-2"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "usercentrics.com/knowledge-hub/cookie-consent-tools"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "usercentrics.com/knowledge-hub/data-governance-tools"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "guides",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "wiz.io/academy/api-security/api-abuse"
+     }
+    ],
+    "pages_not_checked": 38,
+    "parent": "other_companies",
+    "presence": 0.0,
+    "reliance": 0.3143,
+    "status": "gap",
+    "unknown_pages": [
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "url": "consentmanager.net/en/product/news-optimization-report-first-time-user-guide"
+     }
+    ]
+   },
+   {
+    "citations": 63,
+    "coverage": {
+     "checked_citations": 19,
+     "citations": 63,
+     "ratio": 0.3016
+    },
+    "domains": [
+     {
+      "citations": 3,
+      "domain": "scriptmonitoring.com"
+     },
+     {
+      "citations": 2,
+      "domain": "captaincompliance.com"
+     },
+     {
+      "citations": 2,
+      "domain": "cookiebot.com"
+     },
+     {
+      "citations": 2,
+      "domain": "cside.com"
+     },
+     {
+      "citations": 2,
+      "domain": "lokker.com"
+     },
+     {
+      "citations": 2,
+      "domain": "termly.io"
+     },
+     {
+      "citations": 2,
+      "domain": "tracefox.co"
+     },
+     {
+      "citations": 1,
+      "domain": "acunetix.com"
+     },
+     {
+      "citations": 1,
+      "domain": "aesirx.io"
+     },
+     {
+      "citations": 1,
+      "domain": "anasoft.com"
+     },
+     {
+      "citations": 1,
+      "domain": "axitrace.com"
+     },
+     {
+      "citations": 1,
+      "domain": "capterra.in"
+     },
+     {
+      "citations": 1,
+      "domain": "chromewebstore.google.com"
+     },
+     {
+      "citations": 1,
+      "domain": "clientsideintel.com"
+     },
+     {
+      "citations": 1,
+      "domain": "code-cube.io"
+     },
+     {
+      "citations": 1,
+      "domain": "consently.net"
+     },
+     {
+      "citations": 1,
+      "domain": "consentmanager.net"
+     },
+     {
+      "citations": 1,
+      "domain": "consentscope.pro"
+     },
+     {
+      "citations": 1,
+      "domain": "consentx.io"
+     },
+     {
+      "citations": 1,
+      "domain": "cookie-banner.ca"
+     },
+     {
+      "citations": 1,
+      "domain": "cookie-scanner.com"
+     },
+     {
+      "citations": 1,
+      "domain": "cookiehub.com"
+     },
+     {
+      "citations": 1,
+      "domain": "cookierisk.eu"
+     },
+     {
+      "citations": 1,
+      "domain": "cybernews.com"
+     },
+     {
+      "citations": 1,
+      "domain": "datadome.co"
+     },
+     {
+      "citations": 1,
+      "domain": "detectify.com"
+     },
+     {
+      "citations": 1,
+      "domain": "developer.harness.io"
+     },
+     {
+      "citations": 1,
+      "domain": "employee-monitoring.net"
+     },
+     {
+      "citations": 1,
+      "domain": "enzuzo.com"
+     },
+     {
+      "citations": 1,
+      "domain": "hackerguardian.com"
+     },
+     {
+      "citations": 1,
+      "domain": "ibm.com"
+     },
+     {
+      "citations": 1,
+      "domain": "ingestlabs.com"
+     },
+     {
+      "citations": 1,
+      "domain": "jentis.com"
+     },
+     {
+      "citations": 1,
+      "domain": "ketch.com"
+     },
+     {
+      "citations": 1,
+      "domain": "kiteworks.com"
+     },
+     {
+      "citations": 1,
+      "domain": "manageengine.com"
+     },
+     {
+      "citations": 1,
+      "domain": "mvalaw.com"
+     },
+     {
+      "citations": 1,
+      "domain": "oursprivacy.com"
+     },
+     {
+      "citations": 1,
+      "domain": "pciscan.org"
+     },
+     {
+      "citations": 1,
+      "domain": "proofpoint.com"
+     },
+     {
+      "citations": 1,
+      "domain": "reflectiz.com"
+     },
+     {
+      "citations": 1,
+      "domain": "s90.com"
+     },
+     {
+      "citations": 1,
+      "domain": "scancomply.com"
+     },
+     {
+      "citations": 1,
+      "domain": "script-sentinel.com"
+     },
+     {
+      "citations": 1,
+      "domain": "seowebchecker.com"
+     },
+     {
+      "citations": 1,
+      "domain": "silktide.com"
+     },
+     {
+      "citations": 1,
+      "domain": "sitesecurityscore.com"
+     },
+     {
+      "citations": 1,
+      "domain": "southrivertech.com"
+     },
+     {
+      "citations": 1,
+      "domain": "stape.io"
+     },
+     {
+      "citations": 1,
+      "domain": "tahrioui.me"
+     },
+     {
+      "citations": 1,
+      "domain": "techbible.ai"
+     },
+     {
+      "citations": 1,
+      "domain": "upsonar.io"
+     },
+     {
+      "citations": 1,
+      "domain": "validbot.com"
+     },
+     {
+      "citations": 1,
+      "domain": "weblegal.ai"
+     },
+     {
+      "citations": 1,
+      "domain": "xerobit.dev"
+     }
+    ],
+    "gap": 0.36,
+    "layer": "product_pages",
+    "pages": [
+     {
+      "citations": 2,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Cookie Scanner & Cookie Checker for Websites | Termly",
+      "url": "termly.io/products/cookie-scanner"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "PCI DSS v4.x vulnerability scanning for web applications | Invicti",
+      "url": "acunetix.com/vulnerability-scanner/pci-dss-vulnerability-scanner"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "AesirX Features: Privacy Scanner",
+      "url": "aesirx.io/features/privacy-scanner"
+     },
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "unknown",
+      "title": null,
+      "url": "anasoft.com/security/en/data-apps/dlp"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Free website tracking checker for pixels and tags | AxiTrace",
+      "url": "axitrace.com/tools/website-tracking-checker"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Complete List of Cookie Scanner Tools (Free & Paid) - Captain Compliance",
+      "url": "captaincompliance.com/education/complete-list-of-cookie-scanner-tools-free-paid"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Website Privacy Risk Monitoring for Security Teams | Captain Compliance",
+      "url": "captaincompliance.com/solutions/security"
+     },
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "unknown",
+      "title": null,
+      "url": "capterra.in/software/1174488/Ours-Privacy-Platform"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "PCI DSS 6.4.3 Script Inventory & Scanner - Chrome Web Store",
+      "url": "chromewebstore.google.com/detail/pci-dss-643-script-invent/lmdbbidfflaiinghgjejoleofhkilhhd"
+     },
+     {
+      "citations": 1,
+      "error": "SSLError",
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "unknown",
+      "title": null,
+      "url": "clientsideintel.com"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Publishers: Publishers: Protect Ad Revenue and Maximize Yield | Code-Cube.io | Automated QA for Marketing Data",
+      "url": "code-cube.io/solutions/publishers"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Cookie Scanner: Find Every Cookie, Tracker, and Script | Consently",
+      "url": "consently.net/cookie-scanning"
+     },
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "unknown",
+      "title": null,
+      "url": "consentmanager.net/en/cmp-for-marketers"
+     },
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "unknown",
+      "title": null,
+      "url": "consentscope.pro/features/bulk-url-scanner"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Free Privacy Tools: Cookie Scanner, GDPR & DPDPA Check | ConsentX",
+      "url": "consentx.io/tools"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Free HIPAA Cookie Consent for Healthcare Sites (2026)",
+      "url": "cookie-banner.ca/solutions/healthcare"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Cookie Scanner | Free Cookie and Privacy Audit check",
+      "url": "cookie-scanner.com"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Cookiebot\u2122 Website Cookie Checker: Free Cookie Audit Tool",
+      "url": "cookiebot.com/us/cookie-checker"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "HIPAA Compliance for Healthcare Websites | Cookiebot CMP",
+      "url": "cookiebot.com/us/hipaa-compliance-healthcare-websites"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Cookie scanner: find the cookies on your website | CookieHub",
+      "url": "cookiehub.com/cookie-scanner"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "CookieRisk \u2014 Free GDPR Cookie Scanner & Compliance Checker",
+      "url": "cookierisk.eu"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Pricing | Client-Side Security Plans | cside",
+      "url": "cside.com/pricing"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": false,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "checked",
+      "title": "Third-Party Script Monitoring & Security | cside",
+      "url": "cside.com/solutions/client-side-security"
+     },
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "unknown",
+      "title": null,
+      "url": "cybernews.com/privacy-compliance-tools"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "datadome.co/solutions/web-scraping-content-theft"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "detectify.com/product/pci-asv-scanning"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "developer.harness.io/web-application-and-api-protection-waap-discovery-discovery/protection/settings/custom-policies/data-loss-prevention-dlp"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "employee-monitoring.net/industries/employee-monitoring-financial-services"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "enzuzo.com/industries/healthcare"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "hackerguardian.com/hackerguardian-pci-compliance-scanning"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "ibm.com/think/topics/transaction-monitoring"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "ingestlabs.com/understanding-pixel-tags-functionality-usage"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "jentis.com/platform-overview"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "ketch.com/platform/overview"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "kiteworks.com/regulatory-compliance/sox-compliance-financial-institutions-tools"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "lokker.com/products/privacy-edge"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "lokker.com/solutions/third-party-script-governance"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "manageengine.com/log-management/cyber-security/file-integrity-monitoring.html"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "mvalaw.com/alert-10289"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "oursprivacy.com/product/web-scanner"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "pciscan.org/checks/14.aspx"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "proofpoint.com/us/threat-reference/dlp"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "reflectiz.com/privacy-hub"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "s90.com/insights/hipaa-tracking-technology-patient-portals"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "scancomply.com/privacy-scan"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "script-sentinel.com/generate-csp"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "scriptmonitoring.com/alternative-to-cside"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "scriptmonitoring.com/pci-dss-11-6-1"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "scriptmonitoring.com/third-party-script-monitoring"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "seowebchecker.com/third-party-scanner"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "silktide.com/consent-manager"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "sitesecurityscore.com/compliance/pci-dss"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "southrivertech.com/industries/financial-services-secure-file-transfer"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "stape.io/website-tracking-checker"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "tahrioui.me/projects/tracefox"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "techbible.ai/tool/lokker"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "tracefox.co/pricing"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "tracefox.co/third-party-script-monitoring"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "upsonar.io/tools/dependencies"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "validbot.com/tools/csp-wizard.php"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "weblegal.ai/en/scan"
+     },
+     {
+      "citations": 1,
+      "error": null,
+      "mentions_you": null,
+      "near_miss": null,
+      "page_type": "product_pages",
+      "rule": null,
+      "snippet": null,
+      "status": "not_checked",
+      "title": null,
+      "url": "xerobit.dev/tools/csp-generator"
+     }
+    ],
+    "pages_not_checked": 38,
+    "parent": "other_companies",
+    "presence": 0.0,
+    "reliance": 0.36,
+    "status": "biggest_gap",
+    "unknown_pages": [
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "url": "anasoft.com/security/en/data-apps/dlp"
+     },
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "url": "capterra.in/software/1174488/Ours-Privacy-Platform"
+     },
+     {
+      "citations": 1,
+      "error": "SSLError",
+      "url": "clientsideintel.com"
+     },
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "url": "consentmanager.net/en/cmp-for-marketers"
+     },
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "url": "consentscope.pro/features/bulk-url-scanner"
+     },
+     {
+      "citations": 1,
+      "error": "HTTPError",
+      "url": "cybernews.com/privacy-compliance-tools"
+     }
+    ]
+   }
+  ],
+  "list_version": "v2",
+  "method_version": "v3",
+  "page_type_rules_version": "v1",
+  "pages_cap": 60,
+  "pages_checked": 51,
+  "pages_cited": 163,
+  "total_answers": 15,
+  "total_citations": 175
+ }
+}
