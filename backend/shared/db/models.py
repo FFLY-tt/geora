@@ -385,7 +385,7 @@ class AgentJob(Base):
     __tablename__ = "agent_jobs"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    # plan or write_draft.
+    # plan, write_draft or publish_wordpress.
     kind: Mapped[str] = mapped_column(Text)
     workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="RESTRICT"))
     job_key: Mapped[str] = mapped_column(Text)
@@ -405,9 +405,29 @@ class AgentJob(Base):
         Index("uq_agent_jobs_one_active_per_key", "job_key", unique=True, postgresql_where=text("status IN ('queued', 'running')")),
         Index("ix_agent_jobs_status_run_after", "status", "run_after"),
         CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
-        CheckConstraint("kind IN ('plan', 'write_draft')", name="kind_known"),
+        CheckConstraint("kind IN ('plan', 'write_draft', 'publish_wordpress')", name="kind_known"),
         CheckConstraint("attempts >= 0", name="attempts_not_negative"),
     )
+
+
+class WordpressConnection(Base):
+    """
+    The WordPress site of a workspace: its address, the user name and the application password. The password is kept encrypted
+    (shared/secret_box.py) and is never returned by the api or written to a log. `publish_status` is draft (the customer looks at
+    the post in WordPress first, the default) or publish (the post goes live at once).
+    """
+
+    __tablename__ = "wordpress_connections"
+
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
+    site_url: Mapped[str] = mapped_column(Text)
+    username: Mapped[str] = mapped_column(Text)
+    password_encrypted: Mapped[str] = mapped_column(Text)
+    publish_status: Mapped[str] = mapped_column(Text, server_default="draft")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (CheckConstraint("publish_status IN ('draft', 'publish')", name="publish_status_known"),)
 
 
 class TaskLog(Base):
