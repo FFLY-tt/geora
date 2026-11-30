@@ -112,6 +112,14 @@ class Settings:
     # level that works is the default. Empty means the model's own default. Changing it changes the answers.
     vertex_thinking_level: str = "minimal"
 
+    # Which model writes drafts for tasks: one of DRAFT_WRITERS. Vertex is the development writer (Google credit).
+    # "anthropic" is only a place held for the Batch API (D15): choosing it makes a draft refuse to start.
+    draft_writer: str = "vertex_gemini"
+    # Writing needs a little more thinking than answering a question, so this is apart from vertex_thinking_level.
+    draft_thinking_level: str = "low"
+    # The most tokens one draft may write (thinking included). It is the cap of the cost of one draft.
+    draft_max_output_tokens: int = 12000
+
     # The most diagnoses per UTC day that may start with the vertex_gemini engine. Over it, new ones are refused.
     gemini_max_diagnoses_per_day: int = 10
 
@@ -249,6 +257,7 @@ def _load_number(name: str, kind: type, default):
 
 
 ANSWER_ENGINES = ("perplexity", "vertex_gemini")
+DRAFT_WRITERS = ("vertex_gemini", "anthropic")
 
 # How the answers of each engine are asked. A change in how an engine is asked changes its answers, so it gets a new
 # version here. It is part of the job key, of the provenance and of the stored result, and a stored result is only served
@@ -262,6 +271,14 @@ def _load_answer_engine() -> str:
     value = (os.getenv("ANSWER_ENGINE") or "perplexity").strip().lower()
     if value not in ANSWER_ENGINES:
         raise ValueError(f"ANSWER_ENGINE must be one of {', '.join(ANSWER_ENGINES)}")
+    return value
+
+
+def _load_draft_writer() -> str:
+    """DRAFT_WRITER, vertex_gemini when it is not set. Anything else stops the start with a plain message."""
+    value = (os.getenv("DRAFT_WRITER") or "vertex_gemini").strip().lower()
+    if value not in DRAFT_WRITERS:
+        raise ValueError(f"DRAFT_WRITER must be one of {', '.join(DRAFT_WRITERS)}")
     return value
 
 
@@ -282,6 +299,9 @@ def _load_settings() -> Settings:
         vertex_thinking_level=(os.getenv("VERTEX_GEMINI_THINKING_LEVEL") or "minimal").strip().lower(),
         gemini_max_diagnoses_per_day=_load_number("GEMINI_MAX_DIAGNOSES_PER_DAY", int, 10),
         answer_engine=_load_answer_engine(),
+        draft_writer=_load_draft_writer(),
+        draft_thinking_level=(os.getenv("DRAFT_THINKING_LEVEL") or "low").strip().lower(),
+        draft_max_output_tokens=_load_number("DRAFT_MAX_OUTPUT_TOKENS", int, 12000),
         min_successful_answers=_load_number("MIN_SUCCESSFUL_ANSWERS", int, 10),
         database_url=_secret("DATABASE_URL"),
         admin_token=_secret("ADMIN_TOKEN"),
