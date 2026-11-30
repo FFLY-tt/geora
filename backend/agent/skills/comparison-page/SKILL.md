@@ -32,3 +32,5 @@ Same as the pages-for-ai skill: title, description, body, schema (FAQPage), inte
 - No negative words about the competitor ("bad", "outdated", "expensive") unless they are a quoted fact with a source. Describe differences, not insults.
 - No invented prices, customer counts or ratings for either side.
 - Do not copy the competitor's text.
+- Do not invent example questions. Use only the buyer questions given in the task.
+- Do not link to pages that are not in the known pages list.
