@@ -49,6 +49,16 @@ def entry_by_diagnosis_id(diagnosis_id: str) -> dict | None:
         return _as_entry(row) if row else None
 
 
+def recent(limit: int = 20) -> list[dict]:
+    """The newest saved diagnoses of all domains: {diagnosis_id, domain, company_name, created_at}. Without the results themselves."""
+    with session_scope() as session:
+        rows = session.scalars(select(DiagnosisResult).order_by(DiagnosisResult.created_at.desc(), DiagnosisResult.id.desc()).limit(limit)).all()
+        return [
+            {"diagnosis_id": r.diagnosis_id, "domain": r.domain, "company_name": (r.result or {}).get("company_name") or r.domain, "created_at": r.created_at.isoformat()}
+            for r in rows
+        ]
+
+
 def newest_entry(domain: str, engine: str | None = None) -> dict | None:
     """The newest stored entry for `domain`, expired or not. With `engine`, only entries made by that answer engine."""
     with session_scope() as session:

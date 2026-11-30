@@ -1,0 +1,199 @@
+// Keeps the approval page readable for people who are not technical. It renders the real components with data shaped like
+// the answers of the backend, reads every piece of text a visitor can see, and fails when our own text breaks the rules
+// in CLAUDE.md: no ( ) [ ] { }, no dashes, no vertical bars, no slash used to separate things, none of the internal words.
+// The words of the draft itself, the titles of tasks and the reasons of the planner are not interface text: they are the
+// document under review, or words from the plan. They are marked data-external and are left out of this check.
+import { after, before, describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { startRenderer, visibleText } from '../testSupport/pageText.js'
+import { JOB_TEXT, KIND_TEXT, STATE_TEXT, dollars, kindText, logText, moment, stateText } from './words.js'
+
+const FORBIDDEN_CHARACTERS = /[()[\]{}|—–−]/
+const FORBIDDEN_SEPARATORS = /\s-\s|--|\s\/\s|->/
+const INTERNAL_WORDS =
+  /\b(reliance|presence|gap|coverage|citations?|unknown|layers?|method|versions?|cache|cached|engine|judg(?:e)?ments?|beta|confidence interval|wilson)\b/i
+
+let renderer
+let TaskPage
+let TaskList
+let TokenGate
+let Markdown
+
+before(async () => {
+  renderer = await startRenderer()
+  ;[TaskPage, TaskList, TokenGate, Markdown] = (
+    await Promise.all(['TaskPage', 'TaskList', 'TokenGate', 'Markdown'].map((name) => renderer.load(`/src/admin/${name}.jsx`)))
+  ).map((module) => module.default)
+})
+
+after(async () => {
+  await renderer.close()
+})
+
+function assertClean(text, label) {
+  assert.ok(text.length > 0, `${label}: no text at all`)
+  const character = text.match(FORBIDDEN_CHARACTERS)
+  assert.ok(!character, `${label}: forbidden character ${character?.[0]} in "${text}"`)
+  const separator = text.match(FORBIDDEN_SEPARATORS)
+  assert.ok(!separator, `${label}: forbidden separator ${separator?.[0]} in "${text}"`)
+  const word = text.match(INTERNAL_WORDS)
+  assert.ok(!word, `${label}: internal word ${word?.[0]} in "${text}"`)
+}
+
+const DRAFT = {
+  title: 'How to check if AI recommends you',
+  description: 'A plain way to see it - really (almost) | now',
+  body: '# A heading\n\nIt costs 99 dollars a month for every team. [FACT NEEDED: the number of customers]\n\n* one - two\n* three\n\n```\n{"a": [1]}\n```',
+  schema: '{"@type": "FAQPage"}',
+  internal_links: ['https://example.com/pricing'],
+  facts_needed: ['the number of customers', 'SOC 2 status'],
+  unsupported_claims: [{ claim: 'It costs 99 dollars', quote: 'It costs 99 dollars a month', verdict: 'not_found', reason: 'No fact about the price (none).' }],
+}
+const LOG = [
+  { event: 'created', message: 'pages-for-ai x', details: {} },
+  { event: 'moved', message: 'proposed -> drafted', details: { from: 'proposed', to: 'drafted' } },
+  { event: 'moved', message: 'drafted -> awaiting_approval', details: { from: 'drafted', to: 'awaiting_approval' } },
+  { event: 'draft_edited', message: 'version 2 by founder', details: {} },
+  { event: 'decided', message: 'approved by founder', details: { decision: 'approved' } },
+  { event: 'step_failed', message: 'write_draft', details: {} },
+  { event: 'something_new', message: '', details: {} },
+]
+
+function detail(over = {}) {
+  const { task = {}, ...rest } = over
+  return {
+    task: {
+      id: 't1', kind: 'pages-for-ai', title: 'Write pages for AI to read on acme.com (really)', status: 'awaiting_approval', priority: 85,
+      cost_estimate_usd: 0.3, has_draft: true, can_write: false, workspace_id: 1, failure_reason: null,
+      plan: { reason: 'Acme: AI used 1 page of your website in 15 answers - below 70 (low)', main_question: 'How can a B2B SaaS check it?' },
+      ...task,
+    },
+    draft: DRAFT, version: 2, versions: [{ version: 1, created_by: 'writer' }, { version: 2, created_by: 'founder' }], approval: null, job: null,
+    cost: { spent_usd: '0.0156', model_calls: 3 }, log: LOG, ...rest,
+  }
+}
+
+const noop = () => {}
+function page(data, props = {}) {
+  return renderToStaticMarkup(createElement(TaskPage, { detail: data, onBack: noop, onWrite: noop, onSave: noop, onApprove: noop, onReject: noop, busy: false, message: '', ...props }))
+}
+
+const CASES = {
+  'a draft that waits for a decision': detail(),
+  'an approved draft': detail({
+    task: { status: 'approved' },
+    approval: { decision: 'approved', approver: 'founder', reason: null, decided_at: '2026-11-30T20:05:00Z' },
+  }),
+  'a rejected draft': detail({
+    task: { status: 'rejected' },
+    approval: { decision: 'rejected', approver: 'founder', reason: 'Too generic - start again.', decided_at: '2026-11-30T20:05:00Z' },
+  }),
+  'a draft with every claim backed': detail({ draft: { ...DRAFT, unsupported_claims: [], facts_needed: [] } }),
+  'a task with no draft that can be written': detail({ draft: null, version: 1, versions: [], task: { status: 'proposed', can_write: true, has_draft: false } }),
+  'a draft being written': detail({ draft: null, version: 1, versions: [], task: { status: 'proposed', has_draft: false }, job: { status: 'running', error: null } }),
+  'a draft that failed to write': detail({
+    draft: null, version: 1, versions: [], task: { status: 'failed', has_draft: false, failure_reason: 'The step did not work after 3 tries.' },
+    job: { status: 'failed', error: 'The work did not finish after several tries. Please try again later.' },
+  }),
+}
+
+describe('the task page', () => {
+  for (const [label, data] of Object.entries(CASES)) {
+    test(`our text is plain: ${label}`, () => {
+      assertClean(visibleText(page(data)).ours, label)
+    })
+  }
+
+  test('an error message of the page is plain too', () => {
+    const text = visibleText(page(detail(), { message: 'Someone saved a newer copy of this draft. Please reload the page and look again.' })).ours
+    assertClean(text, 'error')
+    assert.match(text, /newer copy/)
+  })
+
+  test('the claims without a fact are marked in the text and the missing facts are listed at the top', () => {
+    const markup = page(detail())
+    assert.match(markup, /<span data-external="true" class="mark mark-claim">It costs 99 dollars a month<\/span>/)
+    assert.match(markup, /mark mark-needed/)
+    assert.ok(markup.indexOf('Facts we still need') < markup.indexOf('The draft'))
+    assert.match(markup, /SOC 2 status/)
+  })
+
+  test('the decision buttons are shown only while the draft waits for a decision', () => {
+    assert.match(page(CASES['a draft that waits for a decision']), /Approve this draft/)
+    for (const label of ['an approved draft', 'a rejected draft', 'a task with no draft that can be written']) {
+      assert.doesNotMatch(page(CASES[label]), /Approve this draft/, label)
+    }
+    assert.match(page(CASES['a task with no draft that can be written']), /Write a draft/)
+    assert.doesNotMatch(page(CASES['a draft being written']), /Write a draft/)
+  })
+
+  test('the edit button is shown for a draft that can still change and not after the decision', () => {
+    assert.match(page(CASES['a draft that waits for a decision']), /Edit the text/)
+    assert.doesNotMatch(page(CASES['an approved draft']), /Edit the text/)
+  })
+
+  test('the reason of a rejection and who decided are shown', () => {
+    const text = visibleText(page(CASES['a rejected draft'])).all
+    assert.match(text, /Rejected by founder/)
+    assert.match(text, /Too generic/)
+  })
+
+  test('a script in a draft is shown as text and never runs', () => {
+    const markup = page(detail({ draft: { ...DRAFT, body: '<script>alert(1)</script> [x](javascript:alert(1))' } }))
+    assert.doesNotMatch(markup, /<script>alert/)
+    assert.doesNotMatch(markup, /href="javascript:/)
+  })
+})
+
+describe('the task list', () => {
+  const tasks = [
+    { id: 'a', kind: 'pages-for-ai', title: 'Write pages for AI to read on acme.com', status: 'proposed', priority: 85, cost_estimate_usd: 0.3, has_draft: false, can_write: true },
+    { id: 'b', kind: 'list-inclusion', title: 'Get Acme into a list on example.com', status: 'proposed', priority: 60, cost_estimate_usd: 0.4, has_draft: false, can_write: false },
+    { id: 'c', kind: 'comparison-page', title: 'Write a comparison page: Acme and Rival', status: 'awaiting_approval', priority: 40, cost_estimate_usd: 0.3, has_draft: true, can_write: false },
+  ]
+  const states = Object.keys(STATE_TEXT)
+  const list = (props = {}) =>
+    renderToStaticMarkup(createElement(TaskList, { tasks, jobs: [], states, filter: '', onFilter: noop, onOpen: noop, onWrite: noop, busyId: '', ...props }))
+
+  test('our text is plain, with running and failed jobs and with no tasks', () => {
+    const jobs = [
+      { id: '1', kind: 'plan', status: 'running', created_at: '2026-11-30T20:05:00Z' },
+      { id: '2', kind: 'write_draft', status: 'queued', created_at: '2026-11-30T20:04:00Z' },
+      { id: '3', kind: 'write_draft', status: 'failed', error: 'We could not find this task.', created_at: '2026-11-30T20:03:00Z' },
+    ]
+    assertClean(visibleText(list({ jobs })).ours, 'with jobs')
+    assertClean(visibleText(list({ tasks: [] })).ours, 'empty')
+  })
+
+  test('only a task that can be written has the write button', () => {
+    assert.equal((list().match(/Write a draft/g) ?? []).length, 1)
+  })
+})
+
+describe('the other pages', () => {
+  test('the token page and a bare draft are plain', () => {
+    assertClean(visibleText(renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: '', checking: false }))).ours, 'token page')
+    assertClean(visibleText(renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: 'That token is not right.', checking: false }))).ours, 'token error')
+    assert.match(renderToStaticMarkup(createElement(Markdown, { text: '## Hi', claims: [] })), /<h3>/)
+  })
+
+  test('the words of states, kinds, jobs and the log are plain', () => {
+    for (const text of [...Object.values(STATE_TEXT), ...Object.values(KIND_TEXT), ...Object.values(JOB_TEXT), stateText('x'), kindText('x')]) {
+      assertClean(text, text)
+    }
+    for (const line of LOG) assertClean(logText(line), line.event)
+    assertClean(logText({ event: 'cap_stop' }), 'cap')
+  })
+
+  test('moments and money are shown the way a person reads them', () => {
+    assert.match(moment('2026-11-30T20:05:00Z'), /^Nov 30, 2026/)
+    assert.equal(moment(''), '')
+    assert.equal(moment('nonsense'), '')
+    assert.equal(dollars('0.0156'), '$0.0156')
+    assert.equal(dollars(12), '$12.00')
+    assert.equal(dollars(null), '')
+    assertClean(moment('2026-11-30T20:05:00Z'), 'moment')
+  })
+})

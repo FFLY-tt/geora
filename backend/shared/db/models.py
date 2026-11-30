@@ -347,11 +347,66 @@ class Approval(Base):
     approver: Mapped[str] = mapped_column(Text)
     decision: Mapped[str] = mapped_column(Text)
     content_seen: Mapped[dict] = mapped_column(JSONB)
+    # Why a task was rejected. Required for a rejection, empty for an approval.
+    reason: Mapped[str | None] = mapped_column(Text)
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
         UniqueConstraint("task_id", name="uq_approvals_task_id"),
         CheckConstraint("decision IN ('approved', 'rejected')", name="decision_known"),
+        CheckConstraint("decision <> 'rejected' OR btrim(coalesce(reason, '')) <> ''", name="rejection_has_reason"),
+    )
+
+
+class TaskVersion(Base):
+    """
+    One saved version of the draft of a task. Version 1 is the draft the writer made, and every edit adds the next number.
+    Old versions are never changed or removed. The task keeps the newest one in its content.
+    """
+
+    __tablename__ = "task_versions"
+
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    draft: Mapped[dict] = mapped_column(JSONB)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (CheckConstraint("version >= 1", name="version_positive"),)
+
+
+class AgentJob(Base):
+    """
+    One piece of background work for the digital employee: planning the tasks of a diagnosis, or writing the draft of a
+    task. It is a queue like diagnosis_jobs: a worker takes a job with SKIP LOCKED, keeps a heartbeat, and a job whose
+    worker is lost goes back. At most one queued or running job exists for one job_key, so a double click shares one job.
+    """
+
+    __tablename__ = "agent_jobs"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    # plan or write_draft.
+    kind: Mapped[str] = mapped_column(Text)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="RESTRICT"))
+    job_key: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    # queued, running, done or failed.
+    status: Mapped[str] = mapped_column(Text, server_default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    locked_by: Mapped[str | None] = mapped_column(Text)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    result: Mapped[dict | None] = mapped_column(JSONB)
+    error_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("uq_agent_jobs_one_active_per_key", "job_key", unique=True, postgresql_where=text("status IN ('queued', 'running')")),
+        Index("ix_agent_jobs_status_run_after", "status", "run_after"),
+        CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
+        CheckConstraint("kind IN ('plan', 'write_draft')", name="kind_known"),
+        CheckConstraint("attempts >= 0", name="attempts_not_negative"),
     )
 
 

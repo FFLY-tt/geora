@@ -1,0 +1,65 @@
+// Calls of the admin page. The token lives only in this browser session and goes in the header of every call.
+const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+const TOKEN_KEY = 'geora-admin-token'
+
+export class AdminError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.status = status
+  }
+}
+
+export function savedToken() {
+  try {
+    return window.sessionStorage.getItem(TOKEN_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveToken(token) {
+  try {
+    if (token) window.sessionStorage.setItem(TOKEN_KEY, token)
+    else window.sessionStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // The page still works for this visit without a saved token.
+  }
+}
+
+async function call(token, method, path, body) {
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}/api/admin${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+  } catch {
+    throw new AdminError("We couldn't reach the server. Check that it is running.", 0)
+  }
+  let data = null
+  try {
+    data = await response.json()
+  } catch {
+    // An answer with no body is fine for some errors.
+  }
+  if (!response.ok) {
+    const detail = typeof data?.detail === 'string' ? data.detail : 'Something went wrong. Please try again.'
+    throw new AdminError(response.status === 401 ? 'That token is not right.' : detail, response.status)
+  }
+  return data
+}
+
+export const adminApi = (token) => ({
+  workspaces: () => call(token, 'GET', '/workspaces'),
+  diagnoses: () => call(token, 'GET', '/diagnoses?limit=20'),
+  tasks: (workspaceId, state) => call(token, 'GET', `/workspaces/${workspaceId}/tasks${state ? `?status=${encodeURIComponent(state)}` : ''}`),
+  plan: (workspaceId, diagnosisId) => call(token, 'POST', `/workspaces/${workspaceId}/plan`, { diagnosis_id: diagnosisId }),
+  task: (taskId) => call(token, 'GET', `/tasks/${encodeURIComponent(taskId)}`),
+  write: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/write`),
+  edit: (taskId, baseVersion, editor, parts) =>
+    call(token, 'PUT', `/tasks/${encodeURIComponent(taskId)}/draft`, { base_version: baseVersion, editor, ...parts }),
+  approve: (taskId, version, approver) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/approve`, { version, approver }),
+  reject: (taskId, version, approver, reason) =>
+    call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/reject`, { version, approver, reason }),
+})

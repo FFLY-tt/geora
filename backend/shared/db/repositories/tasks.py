@@ -9,11 +9,11 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from shared import task_states
-from shared.db.models import Approval, Task, TaskLog, TaskStep
+from shared.db.models import Approval, Task, TaskLog, TaskStep, TaskVersion
 from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
@@ -28,6 +28,22 @@ class AlreadyDecided(Exception):
 
 class TaskNotFound(Exception):
     pass
+
+
+class RejectionNeedsReason(Exception):
+    """A rejection must say why."""
+
+
+class StaleVersion(Exception):
+    """The person looked at an older version of the draft than the one the task has now."""
+
+    def __init__(self, task_id: str, current: int):
+        super().__init__(f"Task {task_id} is at version {current}")
+        self.task_id, self.current = task_id, current
+
+
+class NoDraft(Exception):
+    """The task has no draft to edit."""
 
 
 @dataclass(frozen=True)
@@ -61,6 +77,7 @@ class ApprovalView:
     decision: str
     content_seen: dict
     decided_at: datetime
+    reason: str | None = None
 
 
 def _utcnow() -> datetime:
@@ -210,13 +227,18 @@ def get_step(task_id: str, step: str) -> StepView | None:
 # -- approvals --
 
 
-def decide(task_id: str, approver: str, decision: str) -> tuple[ApprovalView, bool]:
+def decide(task_id: str, approver: str, decision: str, reason: str | None = None, version: int | None = None) -> tuple[ApprovalView, bool]:
     """
     Record the decision of a person and move the task. The task must be awaiting_approval. A copy of its content
     at this moment is stored with the decision. Deciding the same thing twice returns the first record and
-    changes nothing (second value False); the other decision raises AlreadyDecided.
+    changes nothing (second value False); the other decision raises AlreadyDecided. A rejection needs a reason
+    (RejectionNeedsReason). When `version` is given and the draft is at another version now, nothing is decided
+    (StaleVersion), so a person never decides on a draft they have not seen.
     """
     wanted = task_states.APPROVED if decision == "approved" else task_states.REJECTED
+    reason = " ".join((reason or "").split()) or None
+    if decision == "rejected" and not reason:
+        raise RejectionNeedsReason(task_id)
     with session_scope() as session:
         row = _locked(session, task_id)
         existing = session.scalars(select(Approval).where(Approval.task_id == task_id)).first()
@@ -224,11 +246,13 @@ def decide(task_id: str, approver: str, decision: str) -> tuple[ApprovalView, bo
             if existing.decision != decision:
                 raise AlreadyDecided(task_id)
             return _approval(existing), False
+        if version is not None and _current_version(session, task_id) != version:
+            raise StaleVersion(task_id, _current_version(session, task_id))
         _move(session, row, wanted)
-        approval = Approval(task_id=task_id, approver=approver, decision=decision, content_seen=dict(row.content or {}))
+        approval = Approval(task_id=task_id, approver=approver, decision=decision, content_seen=dict(row.content or {}), reason=reason if decision == "rejected" else None)
         session.add(approval)
         session.flush()
-        _add_log(session, task_id, "decided", f"{decision} by {approver}", {"approver": approver, "decision": decision})
+        _add_log(session, task_id, "decided", f"{decision} by {approver}", {"approver": approver, "decision": decision, "reason": approval.reason})
         return _approval(approval), True
 
 
@@ -239,7 +263,7 @@ def get_approval(task_id: str) -> ApprovalView | None:
 
 
 def _approval(row: Approval) -> ApprovalView:
-    return ApprovalView(row.task_id, row.approver, row.decision, row.content_seen, row.decided_at)
+    return ApprovalView(row.task_id, row.approver, row.decision, row.content_seen, row.decided_at, row.reason)
 
 
 def release_step(task_id: str, step: str, error: str, skills: list[dict]) -> None:
@@ -274,3 +298,70 @@ def create_planned(workspace_id: int, planned: list[dict]) -> tuple[list[TaskVie
                 _add_log(session, task_id, "created", f"{item['kind']} planned from {item['source_key']}", None)
                 added.append(_task(row))
     return added, len(planned) - len(added)
+
+
+# -- listing, and the versions of a draft --
+
+
+def list_for_workspace(workspace_id: int, status: str | None = None, limit: int = 200) -> list[TaskView]:
+    """The tasks of a workspace, newest change first. `status` keeps only the tasks in that state."""
+    with session_scope() as session:
+        query = select(Task).where(Task.workspace_id == workspace_id)
+        if status:
+            query = query.where(Task.status == status)
+        rows = session.scalars(query.order_by(Task.updated_at.desc(), Task.id).limit(limit)).all()
+        return [_task(r) for r in rows]
+
+
+def _current_version(session, task_id: str) -> int:
+    """The newest version number of the draft. A draft that was never edited is version 1."""
+    return session.scalar(select(func.max(TaskVersion.version)).where(TaskVersion.task_id == task_id)) or 1
+
+
+def current_version(task_id: str) -> int:
+    with session_scope() as session:
+        return _current_version(session, task_id)
+
+
+def list_versions(task_id: str) -> list[dict]:
+    """The saved versions, oldest first: {version, created_by, created_at}. Empty until the first edit."""
+    with session_scope() as session:
+        rows = session.scalars(select(TaskVersion).where(TaskVersion.task_id == task_id).order_by(TaskVersion.version)).all()
+        return [{"version": r.version, "created_by": r.created_by, "created_at": r.created_at.isoformat()} for r in rows]
+
+
+def get_version(task_id: str, version: int) -> dict | None:
+    with session_scope() as session:
+        row = session.get(TaskVersion, (task_id, version))
+        return dict(row.draft) if row else None
+
+
+EDITABLE_FIELDS = ("title", "description", "body")
+EDITABLE_STATES = (task_states.DRAFTED, task_states.AWAITING_APPROVAL)
+
+
+def edit_draft(task_id: str, editor: str, changes: dict, base_version: int) -> tuple[TaskView, int]:
+    """
+    Save the words of the draft as a new version and keep the old one. `changes` may hold title, description and body.
+    `base_version` is the version the person edited: when the draft has moved on (another person saved first) nothing is
+    saved and StaleVersion is raised. Allowed only while the task is drafted or awaiting approval. The first edit also
+    stores the writer's own draft as version 1. Returns (task, the new version number).
+    """
+    with session_scope() as session:
+        row = _locked(session, task_id)
+        if row.status not in EDITABLE_STATES:
+            raise task_states.InvalidMove(task_id, row.status, "edited")
+        draft = (row.content or {}).get("draft")
+        if not draft:
+            raise NoDraft(task_id)
+        current = _current_version(session, task_id)
+        if base_version != current:
+            raise StaleVersion(task_id, current)
+        if current == 1 and session.get(TaskVersion, (task_id, 1)) is None:
+            session.add(TaskVersion(task_id=task_id, version=1, draft=dict(draft), created_by="writer"))
+        new_draft = {**draft, **{k: v for k, v in changes.items() if k in EDITABLE_FIELDS}, "edited": True}
+        version = current + 1
+        session.add(TaskVersion(task_id=task_id, version=version, draft=new_draft, created_by=editor))
+        row.content, row.updated_at = {**(row.content or {}), "draft": new_draft}, _utcnow()
+        _add_log(session, task_id, "draft_edited", f"version {version} by {editor}", {"version": version, "editor": editor})
+        return _task(row), version

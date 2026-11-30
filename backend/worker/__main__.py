@@ -1,7 +1,7 @@
 """
 The worker process. Start it with `python -m worker` (after `pip install -e backend`, or from the backend folder).
 
-It takes diagnosis jobs from the queue one at a time and runs them (worker/runner.py). SIGTERM or SIGINT lets the
+It takes diagnosis jobs from the queue one at a time and runs them (worker/runner.py). When none waits it takes an agent job: planning or writing (worker/agent_runner.py). SIGTERM or SIGINT lets the
 step in progress finish, puts the job back in the queue with its stored steps, and exits. Run more than one
 worker for more jobs at once: they never take the same job.
 """

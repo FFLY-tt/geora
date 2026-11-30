@@ -137,7 +137,7 @@ class ToolTests(RuntimeCase):
         task = self.new_task()
         for state in (task_states.DRAFTED, task_states.AWAITING_APPROVAL):
             tasks.move(task.id, state)
-        tasks.decide(task.id, "founder@example.com", "rejected")
+        tasks.decide(task.id, "founder@example.com", "rejected", "Not what we want.")
         with self.assertRaises(task_states.InvalidMove):
             self.runtime.run_step(task.id, "publish", lambda ctx: ctx.tool("publish"))
         self.assertEqual(self.fx.published, [])
@@ -309,7 +309,7 @@ class ApprovalTests(RuntimeCase):
         again, created = tasks.decide(task.id, "b@example.com", "approved")
         self.assertEqual((created, again.approver), (False, "a@example.com"))
         with self.assertRaises(tasks.AlreadyDecided):
-            tasks.decide(task.id, "b@example.com", "rejected")
+            tasks.decide(task.id, "b@example.com", "rejected", "Not what we want.")
         self.assertEqual(tasks.get_approval(task.id).decision, "approved")
 
     def test_a_task_that_is_not_waiting_cannot_be_decided(self):
@@ -320,7 +320,7 @@ class ApprovalTests(RuntimeCase):
 
     def test_a_rejection_ends_the_task(self):
         task = self._awaiting({"text": "x"})
-        tasks.decide(task.id, "a@example.com", "rejected")
+        tasks.decide(task.id, "a@example.com", "rejected", "Not what we want.")
         self.assertEqual(tasks.get(task.id).status, task_states.REJECTED)
         with self.assertRaises(task_states.InvalidMove):
             tasks.move(task.id, task_states.APPROVED)
