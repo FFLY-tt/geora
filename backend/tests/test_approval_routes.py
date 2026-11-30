@@ -18,7 +18,7 @@ from agent.runtime import tools as runtime_tools
 from api import main as api_main
 from shared import task_states
 from shared.config import Settings
-from shared.db.repositories import agent_jobs, results, tasks
+from shared.db.repositories import agent_jobs, facts, results, tasks
 from tests._asgi import call
 from tests.test_draft_writer import CLAIMS, DRAFT_TEXT, VERDICTS, DraftCase, _gemini
 from tests.test_fact_library import _deepseek
@@ -56,7 +56,7 @@ class ApprovalCase(DraftCase):
 class GuardTests(ApprovalCase):
     ROUTES = (
         ("GET", "/workspaces"), ("GET", "/diagnoses"), ("POST", "/workspaces/1/plan"), ("GET", "/workspaces/1/tasks"),
-        ("GET", "/tasks/x"), ("POST", "/tasks/x/write"), ("PUT", "/tasks/x/draft"), ("POST", "/tasks/x/approve"), ("POST", "/tasks/x/reject"),
+        ("GET", "/tasks/x"), ("POST", "/tasks/x/write"), ("PUT", "/tasks/x/draft"), ("POST", "/tasks/x/retry"), ("POST", "/tasks/x/approve"), ("POST", "/tasks/x/reject"),
     )
 
     def test_every_route_is_closed_without_the_token_and_with_a_wrong_one(self):
@@ -324,6 +324,84 @@ class DecisionTests(ApprovalCase):
         self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1})
         self.assertEqual(len(self.sent), before)
         self.assertEqual(tasks.get(self.task.id).status, task_states.APPROVED)  # it waits for the publish step, which is not built
+
+
+class RetryTests(ApprovalCase):
+    def fail_the_check_three_times(self):
+        """The writer works, the fact check fails three times: the task ends as failed with its draft written and paid."""
+        self.api("POST", f"/tasks/{self.task.id}/write")
+        self.replies = [_gemini(DRAFT_TEXT), _deepseek({}, 500), _deepseek({}, 500), _deepseek({}, 500)]
+        results_seen = []
+        for _ in range(3):
+            job = agent_jobs.latest_for_key(f"write_draft:{self.task.id}")
+            self.make_due(job.id)
+            results_seen.append(self.work())
+        self.assertEqual(tasks.get(self.task.id).status, task_states.FAILED)
+
+    def make_due(self, job_id):
+        WritingTests.make_due(self, job_id)
+
+    def test_a_failed_task_starts_again_from_the_failed_step_without_paying_the_writer_again(self):
+        self.fail_the_check_three_times()
+        writer_calls = len(self.vertex_calls())
+        self.assertEqual(writer_calls, 1)
+        listed = self.api("GET", f"/workspaces/{self.workspace}/tasks")[2]["tasks"]
+        self.assertTrue(next(t for t in listed if t["id"] == self.task.id)["can_retry"])
+        status, _, body = self.api("POST", f"/tasks/{self.task.id}/retry")
+        self.assertEqual((status, body["task"]["status"]), (202, task_states.PROPOSED))
+        self.assertEqual(body["job"]["status"], "queued")
+        self.replies = [_deepseek(CLAIMS), _deepseek(VERDICTS)]
+        self.assertEqual(self.work(), "done")
+        self.assertEqual(len(self.vertex_calls()), writer_calls)  # the finished step was not done or paid again
+        detail = self.detail()
+        self.assertEqual(detail["task"]["status"], task_states.AWAITING_APPROVAL)
+        events = [line["event"] for line in detail["log"]]
+        self.assertIn("retried", events)  # the history stays
+        self.assertEqual(events.count("step_failed"), 3)
+        self.assertEqual(len(tasks.list_for_workspace(self.workspace)), 1)
+
+    def test_a_double_click_makes_one_job_and_a_task_that_did_not_fail_is_refused(self):
+        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/retry")[0], 409)
+        self.fail_the_check_three_times()
+        self.api("POST", f"/tasks/{self.task.id}/retry")
+        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/retry")[0], 202)
+        self.assertEqual(len([j for j in agent_jobs.list_for_workspace(self.workspace) if j.status == "queued"]), 1)
+        self.assertEqual(self.api("POST", "/tasks/missing/retry")[0], 404)
+
+    def test_a_task_that_failed_after_its_draft_cannot_be_tried_again(self):
+        self.make_draft()
+        tasks.fail(self.task.id, "Something later went wrong.")
+        self.assertFalse(tasks.can_retry(self.task.id))
+        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/retry")[0], 409)
+        with self.assertRaises(task_states.InvalidMove):
+            tasks.reopen(self.task.id)
+
+    def test_a_retry_with_too_few_facts_says_so(self):
+        self.fail_the_check_three_times()
+        for index in range(4):
+            facts.delete_fact(self.workspace, f"extra_{index}")
+        status, _, body = self.api("POST", f"/tasks/{self.task.id}/retry")
+        self.assertEqual((status, body["detail"]), (422, "Add at least 5 facts about the product before writing a draft."))
+
+
+class FactCountTests(ApprovalCase):
+    def test_a_task_cannot_be_written_with_fewer_than_five_facts_and_the_page_says_why(self):
+        facts.delete_fact(self.workspace, "extra_0")
+        listed = self.api("GET", f"/workspaces/{self.workspace}/tasks")[2]["tasks"][0]
+        self.assertEqual((listed["can_write"], listed["write_blocked"]), (False, "Add at least 5 facts about the product before writing a draft."))
+        self.assertEqual(self.detail()["task"]["write_blocked"], listed["write_blocked"])
+        status, _, body = self.api("POST", f"/tasks/{self.task.id}/write")
+        self.assertEqual((status, body["detail"]), (422, listed["write_blocked"]))
+        self.assertEqual(agent_jobs.list_for_workspace(self.workspace), [])
+        self.assertEqual(self.sent, [])
+
+    def test_a_job_made_before_the_facts_were_removed_ends_with_the_same_sentence(self):
+        self.api("POST", f"/tasks/{self.task.id}/write")
+        facts.delete_fact(self.workspace, "extra_0")
+        self.assertEqual(self.work(), "failed")
+        job = agent_jobs.latest_for_key(f"write_draft:{self.task.id}")
+        self.assertEqual(job.error_reason, "Add at least 5 facts about the product before writing a draft.")
+        self.assertEqual(self.sent, [])
 
 
 class RepositoryTests(ApprovalCase):

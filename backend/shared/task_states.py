@@ -6,7 +6,8 @@ the repository, the runner and the database check constraint all read it from he
     awaiting_approval -> rejected
     any state that is not final -> failed
 
-measured, rejected and failed are final: nothing leaves them.
+measured, rejected and failed are final: no move leaves them. The one exception is a task that failed while its draft was being
+written: `tasks.reopen` takes it back to proposed on purpose, and the log keeps the history.
 """
 
 PROPOSED = "proposed"

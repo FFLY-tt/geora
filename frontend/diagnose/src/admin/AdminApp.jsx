@@ -172,6 +172,7 @@ export default function AdminApp() {
             loadList()
           }}
           onWrite={() => act(async () => { await api.current.write(openId); await loadDetail() })}
+          onRetry={() => act(async () => setDetail(await api.current.retry(openId)))}
           onSave={(name, parts) => act(async () => setDetail(await api.current.edit(openId, detail.version, name, parts)))}
           onApprove={(name) => act(async () => setDetail(await api.current.approve(openId, detail.version, name)))}
           onReject={(name, reason) => act(async () => setDetail(await api.current.reject(openId, detail.version, name, reason)))}
@@ -230,6 +231,7 @@ export default function AdminApp() {
             onFilter={setFilter}
             onOpen={open}
             onWrite={(id) => act(async () => { await api.current.write(id); await loadList() })}
+            onRetry={(id) => act(async () => { await api.current.retry(id); await loadList() })}
             busyId={busy ? 'all' : ''}
           />
         </>

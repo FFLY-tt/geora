@@ -56,6 +56,7 @@ export const adminApi = (token) => ({
   tasks: (workspaceId, state) => call(token, 'GET', `/workspaces/${workspaceId}/tasks${state ? `?status=${encodeURIComponent(state)}` : ''}`),
   plan: (workspaceId, diagnosisId) => call(token, 'POST', `/workspaces/${workspaceId}/plan`, { diagnosis_id: diagnosisId }),
   task: (taskId) => call(token, 'GET', `/tasks/${encodeURIComponent(taskId)}`),
+  retry: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/retry`),
   write: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/write`),
   edit: (taskId, baseVersion, editor, parts) =>
     call(token, 'PUT', `/tasks/${encodeURIComponent(taskId)}/draft`, { base_version: baseVersion, editor, ...parts }),

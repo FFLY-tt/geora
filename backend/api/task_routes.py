@@ -18,7 +18,7 @@ from api.fact_routes import require_admin
 from agent import draft_writer
 from shared import task_states
 from shared.db.models import Workspace
-from shared.db.repositories import agent_jobs, api_calls, results, tasks
+from shared.db.repositories import agent_jobs, api_calls, facts, results, tasks
 from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
@@ -79,12 +79,22 @@ def _task_or_404(task_id: str) -> tasks.TaskView:
         raise HTTPException(status_code=404, detail="We could not find this task.") from None
 
 
+def _write_blocked(task: tasks.TaskView) -> str | None:
+    """The one sentence that says why a draft cannot be written yet, or None. Checked before any job is made."""
+    if task.status == task_states.PROPOSED and task.kind in draft_writer.SUPPORTED_KINDS and len(facts.list_facts(task.workspace_id)) < draft_writer.MIN_FACTS:
+        return draft_writer.NOT_ENOUGH_FACTS
+    return None
+
+
 def _summary(task: tasks.TaskView) -> dict:
     content = task.content or {}
+    blocked = _write_blocked(task)
     return {
+        "write_blocked": blocked,
         "id": task.id, "kind": task.kind, "title": task.title, "status": task.status, "priority": content.get("priority"),
         "cost_estimate_usd": content.get("cost_estimate_usd"), "has_draft": bool(content.get("draft")),
-        "can_write": task.status == task_states.PROPOSED and task.kind in draft_writer.SUPPORTED_KINDS,
+        "can_retry": task.status == task_states.FAILED and tasks.can_retry(task.id),
+        "can_write": task.status == task_states.PROPOSED and task.kind in draft_writer.SUPPORTED_KINDS and blocked is None,
     }
 
 
@@ -171,11 +181,35 @@ async def request_draft(task_id: str) -> dict:
         raise HTTPException(status_code=422, detail="We cannot write this kind of task yet.")
     if task.status != task_states.PROPOSED:
         raise HTTPException(status_code=409, detail="This task already has a draft or has ended.")
+    blocked = await asyncio.to_thread(_write_blocked, task)
+    if blocked:
+        raise HTTPException(status_code=422, detail=blocked)
     job, created = await asyncio.to_thread(
         agent_jobs.enqueue, "write_draft", task.workspace_id, f"write_draft:{task_id}", {"task_id": task_id}
     )
     logger.info("Task %s: draft requested (job %s, %s)", task_id, job.id, "queued" if created else "already queued")
     return {"job": _job_json(job), "created": created}
+
+
+@router.post("/tasks/{task_id}/retry", status_code=202)
+async def retry_task(task_id: str) -> dict:
+    """Start again a task that failed while its draft was being written. Steps that were done are not done or paid for again."""
+    task = await asyncio.to_thread(_task_or_404, task_id)
+    if task.status != task_states.FAILED:
+        job = await asyncio.to_thread(agent_jobs.latest_for_key, f"write_draft:{task_id}")
+        if job is not None and job.status in agent_jobs.ACTIVE:
+            return await asyncio.to_thread(_detail, task_id)  # a second click: the first one already started it
+        raise HTTPException(status_code=409, detail="This task has not failed, so there is nothing to try again.")
+    try:
+        await asyncio.to_thread(tasks.reopen, task_id)
+    except task_states.InvalidMove:
+        raise HTTPException(status_code=409, detail="This task cannot be tried again. Make a new task instead.") from None
+    blocked = await asyncio.to_thread(_write_blocked, tasks.get(task_id))
+    if blocked:
+        raise HTTPException(status_code=422, detail=blocked)
+    job, created = await asyncio.to_thread(agent_jobs.enqueue, "write_draft", task.workspace_id, f"write_draft:{task_id}", {"task_id": task_id})
+    logger.info("Task %s: tried again (job %s, %s)", task_id, job.id, "queued" if created else "already queued")
+    return await asyncio.to_thread(_detail, task_id)
 
 
 @router.put("/tasks/{task_id}/draft")

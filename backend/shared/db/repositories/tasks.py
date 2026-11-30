@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from shared import task_states
@@ -365,3 +365,38 @@ def edit_draft(task_id: str, editor: str, changes: dict, base_version: int) -> t
         row.content, row.updated_at = {**(row.content or {}), "draft": new_draft}, _utcnow()
         _add_log(session, task_id, "draft_edited", f"version {version} by {editor}", {"version": version, "editor": editor})
         return _task(row), version
+
+
+# -- trying again --
+
+
+def _failed_from(session, task_id: str) -> str | None:
+    """The state the task was in when it failed, read from the newest move to failed in its log."""
+    lines = session.scalars(select(TaskLog).where(TaskLog.task_id == task_id, TaskLog.event == "moved").order_by(TaskLog.id.desc())).all()
+    for line in lines:
+        if (line.details or {}).get("to") == task_states.FAILED:
+            return (line.details or {}).get("from")
+    return None
+
+
+def can_retry(task_id: str) -> bool:
+    """True for a task that failed while its draft was being written. Failing later has no step to do again."""
+    with session_scope() as session:
+        row = session.get(Task, task_id)
+        return row is not None and row.status == task_states.FAILED and _failed_from(session, task_id) == task_states.PROPOSED
+
+
+def reopen(task_id: str) -> TaskView:
+    """
+    Take a task that failed while its draft was being written back to proposed, so the work can start again. Steps that are
+    done stay done and are not paid for again. A step that failed gets its three tries back. The log keeps its history.
+    Raises InvalidMove for any other task.
+    """
+    with session_scope() as session:
+        row = _locked(session, task_id)
+        if row.status != task_states.FAILED or _failed_from(session, task_id) != task_states.PROPOSED:
+            raise task_states.InvalidMove(task_id, row.status, "tried again")
+        session.execute(update(TaskStep).where(TaskStep.task_id == task_id, TaskStep.status == "failed").values(attempts=0, lease_until=None))
+        _add_log(session, task_id, "retried", f"{row.status} -> {task_states.PROPOSED}", {"from": row.status, "to": task_states.PROPOSED, "was": row.failure_reason})
+        row.status, row.failure_reason, row.updated_at = task_states.PROPOSED, None, _utcnow()
+        return _task(row)
