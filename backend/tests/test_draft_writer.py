@@ -1,0 +1,312 @@
+"""
+The draft writer with fake providers only: the writer, the fact check and the web are all fakes, so nothing leaves the
+machine. It checks that only the skill of the task type is given, that claims without a fact are listed, that a retry
+makes one draft and pays once, that the cost is recorded, and how a brand name is taken from a page.
+"""
+
+import copy
+import os
+import unittest
+from decimal import Decimal
+from unittest.mock import patch
+
+import requests
+
+from agent import draft_writer
+from agent.runtime import SkillLibrary, StepFailed
+from shared import config, task_states
+from shared.config import Settings
+from shared.db.repositories import api_calls, facts, tasks
+from shared.providers import core, prices
+from tests.test_fact_library import _deepseek
+from tests.test_providers import TEST_PRICES, FakeProviders, _reply
+
+SETTINGS = Settings(
+    perplexity_api_key=None, deepseek_api_key="d-key", vertex_project_id="proj", vertex_location="global",
+    vertex_model="gemini-3.5-flash", draft_writer="vertex_gemini", draft_thinking_level="low", draft_max_output_tokens=9000,
+)
+PRICES = {**TEST_PRICES, "vertex_gemini/gemini-3.5-flash": {"input_per_million_usd": 1.5, "output_per_million_usd": 9.0},
+          "deepseek/deepseek-flash": {"input_per_million_usd": 0.3, "output_per_million_usd": 1.2}}
+
+DRAFT_TEXT = """title: How to check if AI recommends your SaaS
+description: A plain way to see if AI assistants name you.
+# How can a B2B SaaS check whether AI assistants recommend it?
+geora asks AI 15 realistic buyer questions. It costs 99 dollars a month for every team. [FACT NEEDED: the number of customers]
+
+## FAQ
+Is it free? Yes, the first check is free.
+
+schema:
+```json
+{"@type": "FAQPage"}
+```
+internal_links: /pricing, /about
+facts_used: how_it_works
+facts_needed: the number of customers, SOC 2 status
+"""
+CLAIMS = {"claims": [
+    {"claim": "It costs 99 dollars a month", "kind": "price", "quote": "It costs 99 dollars a month for every team."},
+    {"claim": "It asks 15 buyer questions", "kind": "feature", "quote": "geora asks AI 15 realistic buyer questions."},
+]}
+VERDICTS = {"verdicts": [
+    {"id": 0, "verdict": "not_found", "fact_field": None, "reason": "No fact about the price."},
+    {"id": 1, "verdict": "supported", "fact_field": "how_it_works", "reason": "The fact says 15 questions."},
+]}
+
+
+def _gemini(text: str, finish: str = "STOP", tokens_in: int = 4000, tokens_out: int = 2000) -> requests.Response:
+    return _reply({
+        "candidates": [{"content": {"parts": [{"text": "thinking", "thought": True}, {"text": text}]}, "finishReason": finish}],
+        "usageMetadata": {"promptTokenCount": tokens_in, "candidatesTokenCount": tokens_out, "thoughtsTokenCount": 0},
+    })
+
+
+def _page(html: str) -> requests.Response:
+    response = requests.Response()
+    response.status_code = 200
+    response.encoding = "utf-8"
+    response._content = html.encode()
+    return response
+
+
+class DraftCase(FakeProviders):
+    kind = "pages-for-ai"
+    content: dict = {}
+
+    def setUp(self):
+        super().setUp()
+        for patcher in (
+            patch.object(core, "settings", SETTINGS), patch.object(draft_writer, "settings", SETTINGS),
+            patch.object(prices, "load_prices", return_value=PRICES),
+            patch.object(core, "_vertex_token", return_value="fake-token"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.workspace = self.make_workspace(None)
+        facts.put_fact(self.workspace, "how_it_works", "geora asks AI 15 buyer questions and reports who is named.", "site", "founder")
+        self.task = tasks.create(self.kind, self.workspace, "Write a page", dict(self.content or {"main_question": "How can a B2B SaaS check whether AI assistants recommend it?", "reason": "AI used 1 page of the site."}))
+
+    def run_ok(self, replies=None):
+        self.replies = replies or [_gemini(DRAFT_TEXT), _deepseek(CLAIMS), _deepseek(VERDICTS)]
+        return draft_writer.write_draft(self.task.id)
+
+    def vertex_calls(self):
+        return [s for s in self.sent if s["provider"] == "vertex_gemini"]
+
+
+class WriteTests(DraftCase):
+    def test_only_the_skill_of_the_task_type_is_given_and_recorded_with_its_hash(self):
+        self.run_ok()
+        system = self.vertex_calls()[0]["json"]["systemInstruction"]["parts"][0]["text"]
+        self.assertIn("Pages that AI can quote", system)
+        self.assertNotIn("customer vs one competitor", system)
+        self.assertNotIn("comparison", system.lower().split("rules of this run")[0])
+        loaded = SkillLibrary().load("pages-for-ai")
+        self.assertEqual(tasks.get_step(self.task.id, "write_draft").skills, [{"name": "pages-for-ai", "hash": loaded.content_hash}])
+        self.assertEqual(tasks.get(self.task.id).content["draft"]["skills"], [{"name": "pages-for-ai", "hash": loaded.content_hash}])
+
+    def test_the_input_holds_the_task_the_facts_and_a_default_voice(self):
+        self.run_ok()
+        sent = self.vertex_calls()[0]["json"]
+        user = sent["contents"][0]["parts"][0]["text"]
+        self.assertIn("How can a B2B SaaS check whether AI assistants recommend it?", user)
+        self.assertIn("how_it_works: geora asks AI 15 buyer questions", user)
+        self.assertIn("Tone: plain, direct, no hype", user)
+        self.assertEqual(sent["generationConfig"], {"maxOutputTokens": 9000, "thinkingConfig": {"thinkingLevel": "low"}})
+        self.assertNotIn("tools", sent)  # the writer does not search the web
+
+    def test_a_brand_voice_of_the_workspace_replaces_the_default(self):
+        facts.put_voice(self.workspace, "warm and calm", ["clear"], ["revolutionary"], "We keep it simple.")
+        self.run_ok()
+        user = self.vertex_calls()[0]["json"]["contents"][0]["parts"][0]["text"]
+        self.assertIn("Tone: warm and calm", user)
+        self.assertIn("Words to avoid: revolutionary", user)
+        self.assertNotIn("no hype", user)
+
+    def test_claims_without_a_fact_and_the_facts_needed_are_stored_and_the_task_is_drafted(self):
+        draft = self.run_ok()
+        task = tasks.get(self.task.id)
+        self.assertEqual(task.status, task_states.DRAFTED)
+        self.assertEqual(task.content["draft"], draft)
+        self.assertEqual([c["claim"] for c in draft["unsupported_claims"]], ["It costs 99 dollars a month"])
+        self.assertEqual(draft["unsupported_claims"][0]["verdict"], "not_found")
+        self.assertEqual(draft["claims_checked"], 2)
+        self.assertEqual(draft["facts_needed"], ["the number of customers", "SOC 2 status"])  # the marker in the text is the same item
+        self.assertEqual(draft["facts_used"], ["how_it_works"])
+        self.assertEqual((draft["title"], draft["internal_links"]), ("How to check if AI recommends your SaaS", ["/pricing", "/about"]))
+        self.assertIn("FAQPage", draft["schema"])
+        self.assertNotIn("schema:", draft["body"])
+        self.assertNotIn("facts_needed", draft["body"])
+        self.assertEqual(task.content["reason"], "AI used 1 page of the site.")  # the plan is kept
+
+    def test_the_fact_check_gets_the_page_text_and_not_the_schema(self):
+        self.run_ok()
+        extract = next(s for s in self.sent if s["provider"] == "deepseek")["json"]["messages"][1]["content"]
+        self.assertIn("It costs 99 dollars a month", extract)
+        self.assertNotIn("FAQPage", extract)
+
+    def test_the_cost_of_each_call_is_recorded_under_the_task_and_added_to_the_draft(self):
+        draft = self.run_ok()
+        writer_cost = Decimal("4000") * Decimal("1.5") / 1_000_000 + Decimal("2000") * Decimal("9") / 1_000_000
+        spent, calls = api_calls.run_cost(self.task.id, "draft")
+        self.assertEqual((spent, calls), (writer_cost, 1))
+        total, all_calls = api_calls.run_cost(self.task.id)
+        self.assertEqual(all_calls, 3)  # the draft and the two checks
+        self.assertEqual(Decimal(draft["cost_usd"]), total)
+        self.assertGreater(total, writer_cost)
+        self.assertTrue(all(r.workspace_id == self.workspace for r in self.rows()))
+
+
+class RetryTests(DraftCase):
+    def test_a_second_call_writes_no_second_draft_and_asks_nobody(self):
+        first = self.run_ok()
+        sent_before = len(self.sent)
+        self.replies = []
+        self.assertEqual(draft_writer.write_draft(self.task.id), first)
+        self.assertEqual(len(self.sent), sent_before)
+        self.assertEqual(len(self.vertex_calls()), 1)
+        self.assertEqual(api_calls.run_cost(self.task.id)[1], 3)
+
+    def test_a_failed_check_is_retried_without_paying_the_writer_again(self):
+        self.replies = [_gemini(DRAFT_TEXT), _deepseek({}, 500)]
+        with self.assertRaises(StepFailed) as raised:
+            draft_writer.write_draft(self.task.id)
+        self.assertFalse(raised.exception.final)
+        self.assertEqual(tasks.get(self.task.id).status, task_states.PROPOSED)
+        draft = self.run_ok([_deepseek(CLAIMS), _deepseek(VERDICTS)])
+        self.assertEqual(len(self.vertex_calls()), 1)
+        self.assertEqual(tasks.get(self.task.id).status, task_states.DRAFTED)
+        self.assertEqual(draft["claims_checked"], 2)
+
+    def test_a_draft_that_was_cut_off_is_no_draft(self):
+        self.replies = [_gemini("title: Half", finish="MAX_TOKENS")]
+        with self.assertRaises(StepFailed):
+            draft_writer.write_draft(self.task.id)
+        self.assertEqual(tasks.get(self.task.id).status, task_states.PROPOSED)
+        self.assertNotIn("draft", tasks.get(self.task.id).content)
+
+    def test_two_workers_at_once_make_one_draft(self):
+        import threading
+
+        results, errors = [], []
+        self.replies = [_gemini(DRAFT_TEXT), _deepseek(CLAIMS), _deepseek(VERDICTS)] * 2
+
+        def work():
+            try:
+                results.append(draft_writer.write_draft(self.task.id))
+            except Exception as error:  # the second worker may find the step busy
+                errors.append(type(error).__name__)
+
+        threads = [threading.Thread(target=work) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(len(self.vertex_calls()), 1)
+        self.assertEqual(tasks.get(self.task.id).status, task_states.DRAFTED)
+        self.assertTrue(results)
+
+
+class RefusalTests(DraftCase):
+    def test_the_anthropic_writer_is_not_built_and_changes_nothing(self):
+        anthropic = Settings(**{**SETTINGS.__dict__, "draft_writer": "anthropic"})
+        with patch.object(draft_writer, "settings", anthropic), self.assertRaises(draft_writer.DraftNotSupported):
+            draft_writer.write_draft(self.task.id)
+        self.assertEqual(self.sent, [])
+        self.assertEqual(tasks.get(self.task.id).status, task_states.PROPOSED)
+        self.assertIsNone(tasks.get_step(self.task.id, "write_draft"))
+
+    def test_a_task_type_without_a_skill_is_refused(self):
+        other = tasks.create("list-inclusion", self.workspace, "Get into a list", {})
+        with self.assertRaises(draft_writer.DraftNotSupported):
+            draft_writer.write_draft(other.id)
+        self.assertEqual(self.sent, [])
+
+    def test_a_missing_writer_setting_stops_the_start(self):
+        with patch.dict(os.environ, {"DRAFT_WRITER": "gpt"}), self.assertRaises(ValueError):
+            config._load_draft_writer()
+        with patch.dict(os.environ, {"DRAFT_WRITER": ""}):
+            self.assertEqual(config._load_draft_writer(), "vertex_gemini")
+
+
+class ComparisonTests(DraftCase):
+    kind = "comparison-page"
+    content = {"reason": "Cookiebot appears in the answers.", "evidence": {"competitor": "cookiebot.com", "uses": 2, "source": "cited"}}
+
+    def test_the_brand_comes_from_the_competitor_page_and_only_this_skill_is_given(self):
+        html = '<html><head><title>Cookiebot CMP | Cookie consent made easy for everyone</title></head><body><p>Consent tool for websites.</p></body></html>'
+        with patch.object(draft_writer.outbound_http, "get", return_value=_page(html)) as get:
+            draft = self.run_ok([_gemini(DRAFT_TEXT + "competitor_sources: https://cookiebot.com, https://elsewhere.example/x\n"), _deepseek(CLAIMS), _deepseek(VERDICTS)])
+        self.assertEqual(get.call_args.args[0], "https://cookiebot.com")
+        self.assertEqual(draft["competitor_brand"], "Cookiebot CMP")
+        sent = self.vertex_calls()[0]["json"]
+        self.assertIn("Competitor brand name to use: Cookiebot CMP", sent["contents"][0]["parts"][0]["text"])
+        self.assertIn("Consent tool for websites.", sent["contents"][0]["parts"][0]["text"])
+        self.assertIn("customer vs one competitor", sent["systemInstruction"]["parts"][0]["text"])
+        self.assertNotIn("Pages that AI can quote", sent["systemInstruction"]["parts"][0]["text"])
+        self.assertEqual(draft["competitor_sources_not_given"], ["https://elsewhere.example/x"])
+
+    def test_a_page_that_cannot_be_read_leaves_the_domain_as_the_brand(self):
+        with patch.object(draft_writer.outbound_http, "get", side_effect=requests.ConnectionError("down")):
+            draft = self.run_ok()
+        self.assertEqual(draft["competitor_brand"], "cookiebot.com")
+        self.assertEqual(draft["pages"], [])
+        self.assertEqual(tasks.get(self.task.id).status, task_states.DRAFTED)
+
+
+class PageTests(DraftCase):
+    def test_a_page_is_read_once_in_a_day_and_the_page_text_is_cut(self):
+        long_text = "word " * 2000
+        html = f'<html><head><title>A guide</title><meta property="og:site_name" content="Example"></head><body><p>{long_text}</p></body></html>'
+        with patch.object(draft_writer.outbound_http, "get", return_value=_page(html)) as get:
+            first = draft_writer.fetch_page_excerpt("https://example.com/guide")
+            again = draft_writer.fetch_page_excerpt("https://example.com/guide")
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(first, again)
+        self.assertEqual((first["title"], first["site_name"]), ("A guide", "Example"))
+        self.assertLessEqual(len(first["excerpt"]), draft_writer.EXCERPT_CHARS)
+
+    def test_only_web_addresses_are_read(self):
+        with patch.object(draft_writer.outbound_http, "get", side_effect=AssertionError("a call was made")):
+            with self.assertRaises(ValueError):
+                draft_writer.fetch_page_excerpt("file:///etc/passwd")
+
+
+class BrandNameTests(unittest.TestCase):
+    def test_the_rules(self):
+        cases = [
+            (("Cookiebot", "x", "cookiebot.com"), "Cookiebot"),                                  # og:site_name wins
+            (("", "Cookiebot CMP | Cookie consent", "cookiebot.com"), "Cookiebot CMP"),
+            (("", "Best cookie scanner - Script Monitoring", "www.scriptmonitoring.com"), "Script Monitoring"),
+            (("", "Home", "captaincompliance.com"), "captaincompliance.com"),                    # nothing in the title
+            (("", "The Cookiebot guide to privacy and consent for every team", "cookiebot.com"), "cookiebot.com"),  # too long
+            (("", "", "https://www.example.co.uk/page"), "example.co.uk"),
+            (("", "Acme Ltd: Tools", "acme.co.uk"), "Acme Ltd"),
+        ]
+        for (site, title, domain), expected in cases:
+            with self.subTest(title=title, domain=domain):
+                self.assertEqual(draft_writer.brand_name(site, title, domain), expected)
+
+
+class ParseTests(unittest.TestCase):
+    def test_parts_are_split_and_a_missing_part_is_empty(self):
+        parsed = draft_writer.parse_draft("**title:** A\n# H1\nText [FACT NEEDED: price]\n\nfacts_used:\n- a\n- b\n")
+        self.assertEqual((parsed["title"], parsed["facts_used"], parsed["facts_needed"], parsed["schema"]), ("A", ["a", "b"], ["price"], ""))
+        self.assertEqual(parsed["body"], "# H1\nText [FACT NEEDED: price]")
+        self.assertEqual(draft_writer.parse_draft("facts_needed: none")["facts_needed"], [])
+
+    def test_the_shape_of_a_real_draft(self):
+        raw = (
+            "title: T\n# H1\nSetup: [FACT NEEDED: How long does setup take, in days?]\n\n---\n\n```schema\n{\"a\": 1}\n```\n\nschema:\n\n"
+            "internal_links: [Pricing page](/pricing), [Free check](/free)\n"
+            "facts_needed: FACT NEEDED: How long does setup take, in days?, FACT NEEDED: What standards apply?\n"
+        )
+        parsed = draft_writer.parse_draft(raw)
+        self.assertEqual(parsed["facts_needed"], ["How long does setup take, in days?", "What standards apply?"])  # no prefix, no copy, commas kept
+        self.assertEqual(parsed["internal_links"], ["/pricing", "/free"])
+        self.assertEqual(parsed["schema"], '{"a": 1}')
+        self.assertEqual(parsed["body"], "# H1\nSetup: [FACT NEEDED: How long does setup take, in days?]")
+
+
+if __name__ == "__main__":
+    unittest.main()

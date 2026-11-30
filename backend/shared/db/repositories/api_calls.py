@@ -53,3 +53,13 @@ def search_queries_this_month(provider: str, now: datetime | None = None) -> int
                 ApiCallLog.provider == provider, ApiCallLog.created_at >= month_start(moment)
             )
         ))
+
+
+def run_cost(run_id: str, purpose: str | None = None) -> tuple[Decimal, int]:
+    """(money spent, number of calls) of one run: a diagnosis id or a task id, optionally for one purpose. Unknown costs count as zero."""
+    with session_scope() as session:
+        query = select(func.coalesce(func.sum(ApiCallLog.cost_usd), 0), func.count()).where(ApiCallLog.diagnosis_id == run_id)
+        if purpose:
+            query = query.where(ApiCallLog.purpose == purpose)
+        spent, calls = session.execute(query).one()
+        return Decimal(spent), int(calls)
