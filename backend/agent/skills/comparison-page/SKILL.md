@@ -25,7 +25,7 @@ Buyers who already know two names search "A vs B" or ask an AI "A or B for my ca
 8. "Last updated" line with today's date.
 
 ## Output format
-Same as the pages-for-ai skill: title, description, body, schema (FAQPage), internal_links, facts_used, facts_needed, plus `competitor_sources:` the list of URLs used for competitor facts.
+Same fields as the pages-for-ai skill: `title`, `description`, `body_markdown`, `faq`, `schema_jsonld` (FAQPage), `internal_links`, `facts_used`, `facts_needed`. In `competitor_sources` put the list of URLs used for competitor facts.
 
 ## Do not
 - No claims about the competitor without a source URL from the task.

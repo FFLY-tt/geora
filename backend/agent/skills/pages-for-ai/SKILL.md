@@ -26,14 +26,16 @@ A buyer asks an AI assistant a question such as "best tool for X for a mid-size 
 9. Length: usually 900 to 1,500 words. Shorter is fine if the question is narrow.
 
 ## Output format
-Return Markdown with these parts in this order:
-1. `title:` meta title under 60 characters, with the main buyer phrase.
-2. `description:` meta description under 155 characters.
-3. The page body: H1, the direct answer, H2 sections, FAQ.
-4. `schema:` a suggested JSON-LD block (FAQPage, plus Product or SoftwareApplication if the facts support it).
-5. `internal_links:` 2 to 4 links, only from the known pages list in the task. If the list is empty, leave this part out.
-6. `facts_used:` the list of fact keys you used.
-7. `facts_needed:` every [FACT NEEDED] you left in the text.
+Return one JSON object with these fields and nothing outside it:
+- `title`: meta title under 60 characters, with the main buyer phrase.
+- `description`: meta description under 155 characters.
+- `body_markdown`: the page body in Markdown: H1, the direct answer, H2 sections. Do not put the FAQ here.
+- `faq`: a list of 4 to 6 objects with `question` and `answer`, taken from the buyer questions in the task.
+- `schema_jsonld`: a suggested JSON-LD block as one string (FAQPage, plus Product or SoftwareApplication if the facts support it).
+- `internal_links`: 2 to 4 links, only from the known pages list in the task. If the list is empty, use an empty list.
+- `facts_used`: the list of fact keys you used.
+- `facts_needed`: every [FACT NEEDED] you left in the text, one item for each.
+- `competitor_sources`: an empty list for this skill.
 
 ## Do not
 - Do not invent customers, numbers, awards, quotes or integrations.

@@ -5,6 +5,7 @@ makes one draft and pays once, that the cost is recorded, and how a brand name i
 """
 
 import copy
+import json
 import os
 import unittest
 from decimal import Decimal
@@ -28,22 +29,18 @@ SETTINGS = Settings(
 PRICES = {**TEST_PRICES, "vertex_gemini/gemini-3.5-flash": {"input_per_million_usd": 1.5, "output_per_million_usd": 9.0},
           "deepseek/deepseek-flash": {"input_per_million_usd": 0.3, "output_per_million_usd": 1.2}}
 
-DRAFT_TEXT = """title: How to check if AI recommends your SaaS
-description: A plain way to see if AI assistants name you.
-# How can a B2B SaaS check whether AI assistants recommend it?
-geora asks AI 15 realistic buyer questions. It costs 99 dollars a month for every team. [FACT NEEDED: the number of customers]
-
-## FAQ
-Is it free? Yes, the first check is free.
-
-schema:
-```json
-{"@type": "FAQPage"}
-```
-internal_links: /pricing, /about
-facts_used: how_it_works
-facts_needed: the number of customers, SOC 2 status
-"""
+DRAFT_DATA = {
+    "title": "How to check if AI recommends your SaaS",
+    "description": "A plain way to see if AI assistants name you.",
+    "body_markdown": "# How can a B2B SaaS check whether AI assistants recommend it?\n\ngeora asks AI 15 realistic buyer questions. It costs 99 dollars a month for every team. [FACT NEEDED: the number of customers]\n\nLast updated: November 30, 2026",
+    "faq": [{"question": "Is it free?", "answer": "Yes, the first check is free."}],
+    "schema_jsonld": '{"@type": "FAQPage"}',
+    "internal_links": ["/pricing", "/about"],
+    "facts_used": ["how_it_works"],
+    "facts_needed": ["the number of customers", "SOC 2 status"],
+    "competitor_sources": [],
+}
+DRAFT_TEXT = json.dumps(DRAFT_DATA)
 CLAIMS = {"claims": [
     {"claim": "It costs 99 dollars a month", "kind": "price", "quote": "It costs 99 dollars a month for every team."},
     {"claim": "It asks 15 buyer questions", "kind": "feature", "quote": "geora asks AI 15 realistic buyer questions."},
@@ -86,6 +83,8 @@ class DraftCase(FakeProviders):
             self.addCleanup(patcher.stop)
         self.workspace = self.make_workspace(None)
         facts.put_fact(self.workspace, "how_it_works", "geora asks AI 15 buyer questions and reports who is named.", "site", "founder")
+        for index in range(4):
+            facts.put_fact(self.workspace, f"extra_{index}", f"A fact about the product, number {index}.", "site", "founder")
         self.task = tasks.create(self.kind, self.workspace, "Write a page", dict(self.content or {"main_question": "How can a B2B SaaS check whether AI assistants recommend it?", "reason": "AI used 1 page of the site."}))
 
     def run_ok(self, replies=None):
@@ -114,7 +113,8 @@ class WriteTests(DraftCase):
         self.assertIn("How can a B2B SaaS check whether AI assistants recommend it?", user)
         self.assertIn("how_it_works: geora asks AI 15 buyer questions", user)
         self.assertIn("Tone: plain, direct, no hype", user)
-        self.assertEqual(sent["generationConfig"], {"maxOutputTokens": 9000, "thinkingConfig": {"thinkingLevel": "low"}})
+        self.assertEqual(sent["generationConfig"], {
+            "maxOutputTokens": 9000, "thinkingConfig": {"thinkingLevel": "low"}, "responseMimeType": "application/json", "responseSchema": draft_writer.RESPONSE_SCHEMA})
         self.assertNotIn("tools", sent)  # the writer does not search the web
 
     def test_a_brand_voice_of_the_workspace_replaces_the_default(self):
@@ -137,15 +137,17 @@ class WriteTests(DraftCase):
         self.assertEqual(draft["facts_used"], ["how_it_works"])
         self.assertEqual((draft["title"], draft["internal_links"]), ("How to check if AI recommends your SaaS", []))  # no known pages, so no links
         self.assertIn("FAQPage", draft["schema"])
-        self.assertNotIn("schema:", draft["body"])
-        self.assertNotIn("facts_needed", draft["body"])
+        self.assertNotIn("FAQPage", draft["body"])
+        self.assertIn("### Is it free?\n\nYes, the first check is free.", draft["body"])  # the FAQ is part of the page text
         self.assertEqual(task.content["reason"], "AI used 1 page of the site.")  # the plan is kept
 
     def test_the_fact_check_gets_the_page_text_and_not_the_schema(self):
         self.run_ok()
         extract = next(s for s in self.sent if s["provider"] == "deepseek")["json"]["messages"][1]["content"]
         self.assertIn("It costs 99 dollars a month", extract)
+        self.assertIn("Yes, the first check is free.", extract)
         self.assertNotIn("FAQPage", extract)
+        self.assertNotIn("Last updated", extract)  # the date of the day is not a fact about the product
 
     def test_the_cost_of_each_call_is_recorded_under_the_task_and_added_to_the_draft(self):
         draft = self.run_ok()
@@ -181,7 +183,7 @@ class RetryTests(DraftCase):
         self.assertEqual(draft["claims_checked"], 2)
 
     def test_a_draft_that_was_cut_off_is_no_draft(self):
-        self.replies = [_gemini("title: Half", finish="MAX_TOKENS")]
+        self.replies = [_gemini('{"title": "Half', finish="MAX_TOKENS")]
         with self.assertRaises(StepFailed):
             draft_writer.write_draft(self.task.id)
         self.assertEqual(tasks.get(self.task.id).status, task_states.PROPOSED)
@@ -220,7 +222,7 @@ class RefusalTests(DraftCase):
 
     def test_internal_links_are_kept_only_when_they_are_in_the_known_pages_list(self):
         self.known_pages = ["https://acme1.com/pricing", "https://acme1.com/blog/x"]
-        draft = self.run_ok([_gemini(DRAFT_TEXT.replace("/pricing, /about", "/pricing, /about, https://acme1.com/blog/x")), _deepseek(CLAIMS), _deepseek(VERDICTS)])
+        draft = self.run_ok([_gemini(json.dumps({**DRAFT_DATA, "internal_links": ["/pricing", "/about", "https://acme1.com/blog/x"]})), _deepseek(CLAIMS), _deepseek(VERDICTS)])
         self.assertEqual(draft["internal_links"], ["https://acme1.com/pricing", "https://acme1.com/blog/x"])
         user = self.vertex_calls()[0]["json"]["contents"][0]["parts"][0]["text"]
         self.assertIn("the only pages internal_links may use): https://acme1.com/pricing", user)
@@ -259,7 +261,7 @@ class ComparisonTests(DraftCase):
     def test_the_brand_comes_from_the_competitor_page_and_only_this_skill_is_given(self):
         html = '<html><head><title>Cookiebot CMP | Cookie consent made easy for everyone</title></head><body><p>Consent tool for websites.</p></body></html>'
         with patch.object(draft_writer.outbound_http, "get", return_value=_page(html)) as get:
-            draft = self.run_ok([_gemini(DRAFT_TEXT + "competitor_sources: https://cookiebot.com, https://elsewhere.example/x\n"), _deepseek(CLAIMS), _deepseek(VERDICTS)])
+            draft = self.run_ok([_gemini(json.dumps({**DRAFT_DATA, "competitor_sources": ["https://cookiebot.com", "https://elsewhere.example/x"]})), _deepseek(CLAIMS), _deepseek(VERDICTS)])
         self.assertEqual(get.call_args.args[0], "https://cookiebot.com")
         self.assertEqual(draft["competitor_brand"], "Cookiebot CMP")
         sent = self.vertex_calls()[0]["json"]
@@ -345,23 +347,63 @@ class BrandNameTests(unittest.TestCase):
 
 
 class ParseTests(unittest.TestCase):
-    def test_parts_are_split_and_a_missing_part_is_empty(self):
-        parsed = draft_writer.parse_draft("**title:** A\n# H1\nText [FACT NEEDED: price]\n\nfacts_used:\n- a\n- b\n")
-        self.assertEqual((parsed["title"], parsed["facts_used"], parsed["facts_needed"], parsed["schema"]), ("A", ["a", "b"], ["price"], ""))
+    def test_the_fields_are_read_and_a_missing_one_is_empty(self):
+        parsed = draft_writer.parse_draft(json.dumps({"body_markdown": "# H1\nText [FACT NEEDED: price]", "facts_used": ["a", "b"]}))
+        self.assertEqual((parsed["title"], parsed["facts_used"], parsed["facts_needed"], parsed["schema"], parsed["faq"]), ("", ["a", "b"], ["price"], "", []))
         self.assertEqual(parsed["body"], "# H1\nText [FACT NEEDED: price]")
-        self.assertEqual(draft_writer.parse_draft("facts_needed: none")["facts_needed"], [])
 
     def test_the_shape_of_a_real_draft(self):
-        raw = (
-            "title: T\n# H1\nSetup: [FACT NEEDED: How long does setup take, in days?]\n\n---\n\n```schema\n{\"a\": 1}\n```\n\nschema:\n\n"
-            "internal_links: [Pricing page](/pricing), [Free check](/free)\n"
-            "facts_needed: FACT NEEDED: How long does setup take, in days?, FACT NEEDED: What standards apply?\n"
-        )
-        parsed = draft_writer.parse_draft(raw)
+        raw = json.dumps({
+            "title": "T", "description": "D", "body_markdown": "# H1\nSetup: [FACT NEEDED: How long does setup take, in days?]",
+            "faq": [{"question": "Q one?", "answer": "A one."}, {"question": "", "answer": "dropped"}, "junk"],
+            "schema_jsonld": '{"a":1}', "internal_links": ["/pricing"], "facts_needed": ["FACT NEEDED: How long does setup take, in days?", "What standards apply?", "none"],
+        })
+        parsed = draft_writer.parse_draft("```json\n" + raw + "\n```")  # a fence around the JSON is tolerated
         self.assertEqual(parsed["facts_needed"], ["How long does setup take, in days?", "What standards apply?"])  # no prefix, no copy, commas kept
-        self.assertEqual(parsed["internal_links"], ["/pricing", "/free"])
-        self.assertEqual(parsed["schema"], '{"a": 1}')
-        self.assertEqual(parsed["body"], "# H1\nSetup: [FACT NEEDED: How long does setup take, in days?]")
+        self.assertEqual(parsed["schema"], '{\n  "a": 1\n}')
+        self.assertEqual(parsed["faq"], [{"question": "Q one?", "answer": "A one."}])
+        self.assertTrue(parsed["body"].endswith("## Frequently asked questions\n\n### Q one?\n\nA one."))
+
+    def test_text_that_is_not_the_agreed_json_is_refused_with_a_plain_message(self):
+        for bad in ("title: A\n# H1", "[1, 2]", '{"title": "x"}', '{"body_markdown": "  "}', ""):
+            with self.assertRaises(ValueError):
+                draft_writer.parse_draft(bad)
+
+    def test_a_schema_that_is_not_json_is_kept_as_it_is(self):
+        self.assertEqual(draft_writer.parse_draft(json.dumps({"body_markdown": "x", "schema_jsonld": " {oops "}))["schema"], "{oops")
+
+
+class StructuredOutputTests(DraftCase):
+    def test_the_writer_is_asked_for_json_in_the_agreed_shape(self):
+        self.run_ok()
+        config = self.vertex_calls()[0]["json"]["generationConfig"]
+        self.assertEqual(config["responseMimeType"], "application/json")
+        self.assertEqual(config["responseSchema"], draft_writer.RESPONSE_SCHEMA)
+        fields = set(draft_writer.RESPONSE_SCHEMA["properties"])
+        self.assertEqual(fields, {"title", "description", "body_markdown", "faq", "schema_jsonld", "internal_links", "facts_used", "facts_needed", "competitor_sources"})
+        for kind in draft_writer.SUPPORTED_KINDS:
+            skill = SkillLibrary().load(kind).body
+            for name in fields:
+                self.assertIn(f"`{name}`", skill, f"{kind}: {name}")
+
+    def test_an_answer_that_is_not_json_is_a_failed_step_and_is_tried_again(self):
+        self.replies = [_gemini("title: A\n# not json")]
+        with self.assertRaises(StepFailed):
+            draft_writer.write_draft(self.task.id)
+        self.assertEqual(tasks.get(self.task.id).status, task_states.PROPOSED)
+        self.assertEqual(self.run_ok()["title"], "How to check if AI recommends your SaaS")
+
+
+class EnoughFactsTests(DraftCase):
+    def test_fewer_than_five_facts_stop_the_writing_before_any_call(self):
+        facts.delete_fact(self.workspace, "extra_0")
+        with self.assertRaises(draft_writer.NotEnoughFacts) as stopped:
+            draft_writer.write_draft(self.task.id)
+        self.assertEqual(str(stopped.exception), "Add at least 5 facts about the product before writing a draft.")
+        self.assertEqual(self.sent, [])
+        self.assertEqual(tasks.get(self.task.id).status, task_states.PROPOSED)
+        facts.put_fact(self.workspace, "extra_0", "Back again.", "site", "founder")
+        self.assertEqual(self.run_ok()["claims_checked"], 2)
 
 
 if __name__ == "__main__":
