@@ -3,6 +3,7 @@ import { AdminError, adminApi, saveToken, savedToken } from './api'
 import TaskList from './TaskList'
 import TaskPage from './TaskPage'
 import TokenGate from './TokenGate'
+import WordpressPanel from './WordpressPanel'
 import { External } from './Markdown'
 import { moment } from './words'
 
@@ -28,6 +29,7 @@ export default function AdminApp() {
   const [list, setList] = useState({ tasks: [], jobs: [], states: [] })
   const [openId, setOpenId] = useState(taskIdFromAddress)
   const [detail, setDetail] = useState(null)
+  const [site, setSite] = useState(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const api = useRef(adminApi(token))
@@ -100,12 +102,17 @@ export default function AdminApp() {
   }, [token, loadList])
 
   useEffect(() => {
+    if (!token || !workspaceId) return
+    api.current.wordpress(workspaceId).then((found) => setSite(found.wordpress)).catch(() => setSite(null))
+  }, [token, workspaceId])
+
+  useEffect(() => {
     setDetail(null)
     if (token && openId) loadDetail()
   }, [token, openId, loadDetail])
 
   // While a job is running the page asks again by itself.
-  const working = list.jobs.some(isActive) || isActive(detail?.job)
+  const working = list.jobs.some(isActive) || isActive(detail?.job) || isActive(detail?.publish_job)
   useEffect(() => {
     if (!token || !working) return
     const timer = window.setInterval(() => {
@@ -173,6 +180,7 @@ export default function AdminApp() {
           }}
           onWrite={() => act(async () => { await api.current.write(openId); await loadDetail() })}
           onRetry={() => act(async () => setDetail(await api.current.retry(openId)))}
+          onPublish={() => act(async () => setDetail(await api.current.publish(openId)))}
           onSave={(name, parts) => act(async () => setDetail(await api.current.edit(openId, detail.version, name, parts)))}
           onApprove={(name) => act(async () => setDetail(await api.current.approve(openId, detail.version, name)))}
           onReject={(name, reason) => act(async () => setDetail(await api.current.reject(openId, detail.version, name, reason)))}
@@ -223,6 +231,13 @@ export default function AdminApp() {
               <p className="hint">There is no company yet. Make one with the fact library first.</p>
             )}
           </section>
+          <WordpressPanel
+            key={`${workspaceId}-${site?.site_url ?? ''}`}
+            site={site}
+            busy={busy}
+            onSave={(parts) => act(async () => setSite((await api.current.connectWordpress(workspaceId, parts)).wordpress))}
+            onRemove={() => act(async () => { await api.current.disconnectWordpress(workspaceId); setSite(null) })}
+          />
           <TaskList
             tasks={list.tasks}
             jobs={list.jobs}
