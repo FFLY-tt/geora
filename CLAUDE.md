@@ -112,8 +112,11 @@ it is true, with one sentence of why.
   `pip install -r backend/requirements.txt`, and `pip install -e backend` once, so the code can be started from any folder.
 - Backend, two processes. Both must run for a diagnosis to finish: the api only takes the request and answers
   the status questions, and the worker does the work.
-  Api: `uvicorn api.main:app --port 8000 --reload` (from any folder after `pip install -e backend`, or from `backend/`).
-  Worker: `python -m worker` (a second terminal; start more than one to run more diagnoses at once).
+  Start and stop both with `scripts/dev.sh start`, `scripts/dev.sh stop` and `scripts/dev.sh status` (logs and process ids
+  are in `.dev/`). Run `status` before a real diagnosis: exactly one worker must run, because an old worker with old code
+  can take the job. The engine comes from the environment: `ANSWER_ENGINE=vertex_gemini scripts/dev.sh start`.
+  By hand: api `uvicorn api.main:app --port 8000 --reload` (after `pip install -e backend`, or from `backend/`) and worker
+  `python -m worker`. More than one worker runs more diagnoses at once.
   Ctrl+C or SIGTERM lets the worker finish the step it is on, put the job back in the queue and stop.
   Queue state: `curl localhost:8000/api/health/queue`. The frontend in `frontend/dashboard` is paused (D17) and expects the api on port 8001,
   so start a second api with `--port 8001` if you want to use it.
