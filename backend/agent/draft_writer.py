@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from urllib.parse import urlparse
+from xml.etree import ElementTree
 
 from bs4 import BeautifulSoup
 from sqlalchemy import select
@@ -37,6 +38,9 @@ DEFAULT_VOICE = "plain, direct, no hype"
 EXCERPT_CHARS = 1500
 MAX_PAGES = 5
 PAGE_CACHE = "page_excerpt"
+KNOWN_PAGES_CACHE = "known_pages"
+MAX_KNOWN_PAGES = 100
+MAX_SITEMAPS = 5
 SEPARATORS = re.compile(r"\s+[|–—·]\s+|\s+-\s+|\s*:\s+")
 _SECTION = re.compile(r"^\W*(title|description|schema|internal_links|facts_used|facts_needed|competitor_sources)\W*:\s*(.*)$", re.I)
 _FACT_NEEDED = re.compile(r"\[FACT NEEDED:\s*([^\]]+)\]", re.I)
@@ -107,9 +111,55 @@ def fetch_page_excerpt(url: str, **_) -> dict:
     return page
 
 
+def _sitemap_addresses(text: str) -> tuple[list[str], list[str]]:
+    """(page addresses, sitemap addresses) of one sitemap file. A file that is not valid XML gives two empty lists."""
+    try:
+        root = ElementTree.fromstring(text)
+    except ElementTree.ParseError:
+        return [], []
+    found = [(el.text or "").strip() for el in root.iter() if el.tag.rsplit("}", 1)[-1] == "loc"]
+    if root.tag.rsplit("}", 1)[-1] == "sitemapindex":
+        return [], [u for u in found if u]
+    return [u for u in found if u], []
+
+
+def fetch_known_pages(domain: str, **_) -> dict:
+    """
+    The pages of a website that its sitemap.xml lists, at most MAX_KNOWN_PAGES, on the site's own host only. A sitemap that
+    cannot be read gives an empty list, and so does a site with none: the list is only a help, never a reason to fail.
+    """
+    host = (domain or "").lower().removeprefix("https://").removeprefix("http://").split("/")[0].removeprefix("www.")
+    if not host:
+        return {"domain": "", "pages": []}
+    cached = cache_store.get_cached(KNOWN_PAGES_CACHE, host)
+    if cached is not None:
+        return {"domain": host, "pages": cached["pages"]}
+    pages, queue, opened = [], [f"https://{host}/sitemap.xml"], 0
+    while queue and opened < MAX_SITEMAPS and len(pages) < MAX_KNOWN_PAGES:
+        url = queue.pop(0)
+        opened += 1
+        try:
+            response = outbound_http.get(url, headers={"User-Agent": settings.http_user_agent})
+            response.raise_for_status()
+        except Exception as error:
+            logger.warning("Sitemap %s could not be read: %s", url, type(error).__name__)
+            continue
+        found, more = _sitemap_addresses(response.text)
+        queue.extend(more)
+        for address in found:
+            parsed = urlparse(address)
+            site = (parsed.hostname or "").removeprefix("www.")
+            if parsed.scheme in ("http", "https") and (site == host or site.endswith("." + host)) and address not in pages:
+                pages.append(address)
+    pages = pages[:MAX_KNOWN_PAGES]
+    cache_store.save_cached(KNOWN_PAGES_CACHE, host, {"pages": pages})
+    return {"domain": host, "pages": pages}
+
+
 def default_registry() -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(Tool("fetch_page_excerpt", READ_ONLY, lambda idempotency_key, **kw: fetch_page_excerpt(**kw)))
+    registry.register(Tool("fetch_known_pages", READ_ONLY, lambda idempotency_key, **kw: fetch_known_pages(**kw)))
     return registry
 
 
@@ -144,7 +194,24 @@ def _workspace_name(workspace_id: int) -> str:
         return session.scalar(select(Workspace.name).where(Workspace.id == workspace_id)) or "the company"
 
 
-def assemble_input(task: tasks.TaskView, skill_body: str, company: str, facts: list, voice, pages: list[dict], competitor_brand: str | None, today: str) -> tuple[str, str]:
+def _workspace_domain(workspace_id: int) -> str:
+    with session_scope() as session:
+        return session.scalar(select(Workspace.domain).where(Workspace.id == workspace_id)) or ""
+
+
+def _known_pages(context: StepContext) -> list[str]:
+    """The pages the sitemap of the customer's website lists. Empty when the workspace has no domain or no sitemap can be read."""
+    domain = _workspace_domain(context.task.workspace_id)
+    if not domain:
+        return []
+    try:
+        return context.tool("fetch_known_pages", domain=domain)["pages"]
+    except Exception as error:
+        logger.warning("Task %s: known pages could not be read: %s", context.task.id, type(error).__name__)
+        return []
+
+
+def assemble_input(task: tasks.TaskView, skill_body: str, company: str, facts: list, voice, pages: list[dict], competitor_brand: str | None, today: str, known_pages: list[str] | None = None) -> tuple[str, str]:
     """(system text, user text). Pure: the same arguments give the same text."""
     content = task.content or {}
     system = (
@@ -173,6 +240,10 @@ def assemble_input(task: tasks.TaskView, skill_body: str, company: str, facts: l
         task_lines.append(f"Competitor brand name to use: {competitor_brand}")
     if content.get("buyer_questions"):
         task_lines.append("Buyer questions: " + " | ".join(str(q) for q in content["buyer_questions"]))
+    if known_pages:
+        task_lines.append("Known pages list of the customer's website (the only pages internal_links may use): " + ", ".join(known_pages))
+    else:
+        task_lines.append("Known pages list of the customer's website: empty. Leave the internal_links part out.")
     user = (
         "<data name=\"task\">\n" + "\n".join(task_lines) + "\n</data>\n\n"
         "<data name=\"fact_library\">\n" + fact_lines + "\n</data>\n\n"
@@ -314,10 +385,17 @@ def _write_step(context: StepContext) -> dict:
     pages, brand = _pages_and_brand(context)
     facts = facts_repo.list_facts(task.workspace_id)
     voice = facts_repo.get_voice(task.workspace_id)
-    system, user = assemble_input(task, skill.body, _workspace_name(task.workspace_id), facts, voice, pages, brand, date.today().isoformat())
+    known = _known_pages(context)
+    system, user = assemble_input(task, skill.body, _workspace_name(task.workspace_id), facts, voice, pages, brand, date.today().isoformat(), known)
     logger.info("Task %s: writing a %s draft with %s (%d facts, %d pages)", task.id, task.kind, settings.draft_writer, len(facts), len(pages))
     text = write_text(system, user)
     draft = parse_draft(text)
+    if not known:  # no known pages: the draft carries no internal links, whatever the writer gave
+        draft["internal_links"] = []
+    else:
+        by_path = {urlparse(u).path.rstrip("/") or "/": u for u in known}
+        links = [u if u in known else by_path.get(u.rstrip("/") or "/", "") for u in draft["internal_links"]]
+        draft["internal_links"] = list(dict.fromkeys(u for u in links if u))
     sources = {p["url"] for p in pages if p["role"] == "competitor"}
     draft["competitor_sources_not_given"] = [u for u in draft["competitor_sources"] if u not in sources]
     tasks.log(task.id, "draft_written", f"{len(text)} characters", {"writer": settings.draft_writer, "skill": skill.name})

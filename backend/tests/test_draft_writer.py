@@ -72,6 +72,7 @@ def _page(html: str) -> requests.Response:
 class DraftCase(FakeProviders):
     kind = "pages-for-ai"
     content: dict = {}
+    known_pages: list = []
 
     def setUp(self):
         super().setUp()
@@ -79,6 +80,7 @@ class DraftCase(FakeProviders):
             patch.object(core, "settings", SETTINGS), patch.object(draft_writer, "settings", SETTINGS),
             patch.object(prices, "load_prices", return_value=PRICES),
             patch.object(core, "_vertex_token", return_value="fake-token"),
+            patch.object(draft_writer, "fetch_known_pages", side_effect=lambda **kw: {"domain": kw["domain"], "pages": list(self.known_pages)}),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -133,7 +135,7 @@ class WriteTests(DraftCase):
         self.assertEqual(draft["claims_checked"], 2)
         self.assertEqual(draft["facts_needed"], ["the number of customers", "SOC 2 status"])  # the marker in the text is the same item
         self.assertEqual(draft["facts_used"], ["how_it_works"])
-        self.assertEqual((draft["title"], draft["internal_links"]), ("How to check if AI recommends your SaaS", ["/pricing", "/about"]))
+        self.assertEqual((draft["title"], draft["internal_links"]), ("How to check if AI recommends your SaaS", []))  # no known pages, so no links
         self.assertIn("FAQPage", draft["schema"])
         self.assertNotIn("schema:", draft["body"])
         self.assertNotIn("facts_needed", draft["body"])
@@ -216,6 +218,27 @@ class RefusalTests(DraftCase):
         self.assertEqual(tasks.get(self.task.id).status, task_states.PROPOSED)
         self.assertIsNone(tasks.get_step(self.task.id, "write_draft"))
 
+    def test_internal_links_are_kept_only_when_they_are_in_the_known_pages_list(self):
+        self.known_pages = ["https://acme1.com/pricing", "https://acme1.com/blog/x"]
+        draft = self.run_ok([_gemini(DRAFT_TEXT.replace("/pricing, /about", "/pricing, /about, https://acme1.com/blog/x")), _deepseek(CLAIMS), _deepseek(VERDICTS)])
+        self.assertEqual(draft["internal_links"], ["https://acme1.com/pricing", "https://acme1.com/blog/x"])
+        user = self.vertex_calls()[0]["json"]["contents"][0]["parts"][0]["text"]
+        self.assertIn("the only pages internal_links may use): https://acme1.com/pricing", user)
+
+    def test_with_no_known_pages_the_writer_is_told_to_leave_the_links_out(self):
+        self.run_ok()
+        self.assertIn("Known pages list of the customer's website: empty. Leave the internal_links part out.", self.vertex_calls()[0]["json"]["contents"][0]["parts"][0]["text"])
+
+    def test_the_buyer_questions_and_the_cited_pages_of_the_task_reach_the_writer(self):
+        self.task = tasks.create(self.kind, self.workspace, "Another page", {
+            "main_question": "Which tool fits a bank?", "buyer_questions": ["Which tool fits a bank?", "What is cheapest?"],
+            "pages": ["https://example.org/best"], "reason": "r"})
+        with patch.object(draft_writer.outbound_http, "get", return_value=_page("<html><head><title>Best tools</title></head><body><p>A list.</p></body></html>")):
+            self.run_ok()
+        user = self.vertex_calls()[0]["json"]["contents"][0]["parts"][0]["text"]
+        for text in ("Main buyer question: Which tool fits a bank?", "Buyer questions: Which tool fits a bank? | What is cheapest?", "URL: https://example.org/best"):
+            self.assertIn(text, user)
+
     def test_a_task_type_without_a_skill_is_refused(self):
         other = tasks.create("list-inclusion", self.workspace, "Get into a list", {})
         with self.assertRaises(draft_writer.DraftNotSupported):
@@ -252,6 +275,39 @@ class ComparisonTests(DraftCase):
         self.assertEqual(draft["competitor_brand"], "cookiebot.com")
         self.assertEqual(draft["pages"], [])
         self.assertEqual(tasks.get(self.task.id).status, task_states.DRAFTED)
+
+
+class KnownPagesTests(unittest.TestCase):
+    SITEMAP = ('<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+               '<url><loc>https://www.example.com/pricing</loc></url><url><loc>https://blog.example.com/a</loc></url>'
+               '<url><loc>https://other.org/x</loc></url><url><loc>ftp://example.com/y</loc></url></urlset>')
+
+    def setUp(self):
+        for patcher in (patch.object(draft_writer.cache_store, "get_cached", return_value=None), patch.object(draft_writer.cache_store, "save_cached")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_pages_of_the_site_only_are_listed(self):
+        with patch.object(draft_writer.outbound_http, "get", return_value=_page(self.SITEMAP)):
+            result = draft_writer.fetch_known_pages("https://www.Example.com/")
+        self.assertEqual(result, {"domain": "example.com", "pages": ["https://www.example.com/pricing", "https://blog.example.com/a"]})
+
+    def test_a_sitemap_index_is_followed_and_the_list_is_capped(self):
+        index = '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/s1.xml</loc></sitemap></sitemapindex>'
+        many = "<urlset>" + "".join(f"<url><loc>https://example.com/p{i}</loc></url>" for i in range(150)) + "</urlset>"
+        with patch.object(draft_writer.outbound_http, "get", side_effect=[_page(index), _page(many)]) as get:
+            result = draft_writer.fetch_known_pages("example.com")
+        self.assertEqual(len(result["pages"]), draft_writer.MAX_KNOWN_PAGES)
+        self.assertEqual([c.args[0] for c in get.call_args_list], ["https://example.com/sitemap.xml", "https://example.com/s1.xml"])
+
+    def test_no_sitemap_a_broken_sitemap_or_no_domain_gives_an_empty_list(self):
+        with patch.object(draft_writer.outbound_http, "get", side_effect=requests.ConnectionError("down")):
+            self.assertEqual(draft_writer.fetch_known_pages("example.com")["pages"], [])
+        with patch.object(draft_writer.outbound_http, "get", return_value=_page("<html>not a sitemap")):
+            self.assertEqual(draft_writer.fetch_known_pages("example.com")["pages"], [])
+        with patch.object(draft_writer.outbound_http, "get") as get:
+            self.assertEqual(draft_writer.fetch_known_pages("")["pages"], [])
+        get.assert_not_called()
 
 
 class PageTests(DraftCase):
