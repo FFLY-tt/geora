@@ -248,3 +248,29 @@ def release_step(task_id: str, step: str, error: str, skills: list[dict]) -> Non
         row = session.scalars(select(TaskStep).where(TaskStep.task_id == task_id, TaskStep.step == step).with_for_update()).one()
         row.status, row.error, row.skills, row.lease_until, row.updated_at = "failed", error, skills, None, _utcnow()
         _add_log(session, task_id, "step_stopped", step, {"error": error})
+
+
+def create_planned(workspace_id: int, planned: list[dict]) -> tuple[list[TaskView], int]:
+    """
+    Add tasks made by planning. Each item has kind, title, content and source_key. A task whose source_key already exists in
+    the workspace is skipped, so planning the same diagnosis again adds nothing, even when two requests run at once (a unique
+    index decides). Returns (the tasks that were added, how many already existed).
+    """
+    if not isinstance(workspace_id, int) or isinstance(workspace_id, bool):
+        raise ValueError("A task must belong to a workspace")
+    added: list[TaskView] = []
+    with session_scope() as session:
+        for item in planned:
+            task_id = str(uuid.uuid4())
+            row = session.scalars(
+                insert(Task).values(
+                    id=task_id, workspace_id=workspace_id, kind=item["kind"], title=item["title"], content=item["content"],
+                    status=task_states.PROPOSED, source_key=item["source_key"],
+                ).on_conflict_do_nothing(
+                    index_elements=["workspace_id", "source_key"], index_where=Task.source_key.isnot(None)
+                ).returning(Task)
+            ).first()
+            if row is not None:
+                _add_log(session, task_id, "created", f"{item['kind']} planned from {item['source_key']}", None)
+                added.append(_task(row))
+    return added, len(planned) - len(added)
