@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
 
 STATUS_NAMES = task_states.ALL_STATES
 NEED_REASON = "Please say why you reject this draft."
-OLD_VERSION = "Someone saved a newer version of this draft. Please reload the page and look again."
+OLD_VERSION = "Someone saved a newer copy of this draft. Please reload the page and look again."
 NO_DRAFT = "This task has no draft yet."
 
 

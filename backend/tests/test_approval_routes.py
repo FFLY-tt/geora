@@ -245,7 +245,7 @@ class DecisionTests(ApprovalCase):
         self.edit(1, body="First person.")
         status, _, body = self.edit(1, body="Second person, who saw version 1.")
         self.assertEqual(status, 409)
-        self.assertIn("newer version", body["detail"])
+        self.assertIn("newer copy", body["detail"])
         self.assertEqual(self.detail()["draft"]["body"], "First person.")
 
     def test_two_edits_at_the_same_moment_make_one_new_version(self):
