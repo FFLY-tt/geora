@@ -122,7 +122,7 @@ Goal of the week: one full run of find a gap, write the page, approve it, publis
   effect and a cost estimate each (D19).
 - **Accept when.** On a saved real diagnosis the planner proposes a stable, explained list of tasks; the
   same input gives the same list (R4); a gap that has no task type gives none and says so.
-- **Cost.** Build: M. Run: small DeepSeek use, about a few cents per plan [ASSUMPTION].
+- **Cost.** Build: M. Run: none. Planning is fixed rules with no model call.
 - **Depends on.** T2.1.
 
 ### T2.4 Draft writer (size M)
@@ -170,6 +170,9 @@ Goal of the week: the differentiating line exists in a first form, and a diagnos
   anywhere in this version (a test checks that the email connector has no send path).
 - **Cost.** Build: L. Run: page reads and drafts, about 0.5 to 2 dollars per workspace per week
   [ASSUMPTION].
+- **First step of the skill.** The first step of the "get onto the list" skill reads the page and judges
+  whether it is relevant to the customer. If it is not, the task stops and says why. Planning itself does not
+  filter by relevance, so it stays fixed and free; an approver can also reject an unrelated task.
 - **Depends on.** T1.5, T2.1, T2.4, and the stored answers of T3.4 for a cheap run.
 
 ### T3.2 Technical fix line, first version (size M)
@@ -351,6 +354,11 @@ competitors, buying questions without product names, plain text rules, the two b
     from the public internet.
 12. **A page reload loses the competitor list.** The list is kept only in the open page and sent with each
     status request. After a reload the result shows no competitor part until the form is filled in again.
+13. **The planner does not know pages AI cites that the customer should try to get onto.** For example pages
+    that appear only in answers about competitors. The planning rules do not cover them (T2.3).
+14. **The planner counts "pages AI used" for the own website rule.** The diagnosis has no "mentions" number
+    for the customer's own site, because every page of it counts as a mention, so the rule uses how many of
+    its pages AI used (T2.3).
 
 ### Waiting for the real engine
 
