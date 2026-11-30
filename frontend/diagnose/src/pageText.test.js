@@ -241,6 +241,13 @@ describe('what the page says above the Show details button', () => {
     assert.ok(!other.includes('Answers from'))
   })
 
+  test('the first page says what is measured and how long it takes', () => {
+    const { all } = visibleText(renderToStaticMarkup(createElement(Hero)))
+    assert.ok(all.includes('Are customers finding you in AI search, or your competitors?'))
+    assert.ok(all.includes('See how often AI recommends you and which pages it trusts. Takes about 3 minutes.'))
+    assert.ok(!/ChatGPT|60 seconds|Share of Voice/.test(all))
+  })
+
   test('no explanation, no legend, no conclusion box, no note about pages we could not open', () => {
     for (const name of ['Feroot, never mentioned', 'Close, with competitors', 'FreshBooks, mostly mentioned']) {
       const { all } = visibleText(page(RESULTS[name]))
