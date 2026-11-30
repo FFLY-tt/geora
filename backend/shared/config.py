@@ -10,14 +10,29 @@ import os
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 from pydantic import SecretStr
 
 # Load variables from backend/.env (shared by every service under
 # backend/, one API-key set for all of them) rather than a cwd-relative
 # .env, so every process finds it whatever its working directory. No-op in production, where the
 # variables are already injected by the platform.
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+# In a test run only the address of the database is taken from the file, so a value that a person set for development (the
+# answer engine, a key, the admin token) can never change what a test does. CI has no file at all, so this makes both the same.
+TEST_ENV_NAMES = ("DATABASE_URL", "TEST_DATABASE_URL")
+
+
+def _load_env_file() -> None:
+    if os.getenv("GEORA_ENV", "").strip().lower() == "test":
+        for name, value in dotenv_values(_ENV_FILE).items():
+            if name in TEST_ENV_NAMES and value and name not in os.environ:
+                os.environ[name] = value
+    else:
+        load_dotenv(_ENV_FILE)
+
+
+_load_env_file()
 
 
 @dataclass(frozen=True)
