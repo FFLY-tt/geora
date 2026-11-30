@@ -7,7 +7,8 @@ or from the backend folder without installing:
     cd backend && uvicorn api.main:app --port 8000 --reload
 
 This module builds the app: CORS, the error handlers and the routers. The routes themselves are in
-api/diagnose_routes.py (the free diagnosis) and api/agent_routes.py (technical package, answer capsules) and api/fact_routes.py (fact library).
+api/diagnose_routes.py (the free diagnosis) and api/agent_routes.py (technical package, answer capsules) and api/fact_routes.py (fact library)
+and api/task_routes.py (the approval page).
 """
 
 import logging
@@ -16,7 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from api import agent_routes, diagnose_routes, fact_routes
+from api import agent_routes, diagnose_routes, fact_routes, task_routes
 from shared.config import settings
 from shared.db import DatabaseUnavailable
 from shared.input_checks import register_validation_handler
@@ -62,3 +63,4 @@ async def health() -> dict:
 app.include_router(diagnose_routes.router)
 app.include_router(agent_routes.router)
 app.include_router(fact_routes.router)
+app.include_router(task_routes.router)
