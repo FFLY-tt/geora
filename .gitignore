@@ -49,3 +49,6 @@ backend/scripts/output/
 
 # pip install -e backend
 backend/*.egg-info/
+
+# Local api and worker logs and process ids (scripts/dev.sh)
+.dev/

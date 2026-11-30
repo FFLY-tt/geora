@@ -265,6 +265,7 @@ class ServerCompetitorFlowTests(DatabaseTestCase):
 
     def test_competitors_are_recorded_and_counted(self):
         response = self._diagnose("HubSpot, Pipedrive (pipedrive.com)")
+        self.assertEqual((response.answer_engine, response.answer_engine_method), ("perplexity", "v1"))  # stored with the result
         self.assertEqual(response.competitors, [{"name": "HubSpot", "domain": ""}, {"name": "Pipedrive", "domain": "pipedrive.com"}])
         counts = {e["name"]: e["mentions"] for e in response.competitor_comparison["entries"]}
         self.assertEqual(counts, {"HubSpot": 10, COMPANY: 6, "Pipedrive": 3})

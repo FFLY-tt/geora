@@ -17,7 +17,7 @@ from diagnosis import pipeline, result_cache
 from diagnosis.engines import citation_engine
 from diagnosis.models import DiagnosisResponse
 from shared import providers
-from shared.config import Settings
+from shared.config import ANSWER_ENGINE_METHODS, Settings
 from shared.db.repositories import jobs, results
 from shared.providers import core, prices
 from tests import _jobs
@@ -272,7 +272,7 @@ class GroundingLinkTests(unittest.TestCase):
     def test_the_engine_method_is_part_of_the_job_key(self):
         with patch.object(pipeline, "settings", VERTEX):
             key = pipeline.job_key("ExampleCo", "exampleco.com")
-            with patch.dict(citation_engine.ANSWER_ENGINE_METHODS, {"vertex_gemini": "v99"}):
+            with patch.dict(ANSWER_ENGINE_METHODS, {"vertex_gemini": "v99"}):
                 self.assertNotEqual(key, pipeline.job_key("ExampleCo", "exampleco.com"))
 
     def test_an_answer_with_no_search_has_no_citations_and_is_still_an_answer(self):
@@ -308,10 +308,14 @@ class GroundingLinkTests(unittest.TestCase):
 class EngineInTheKeysTests(DatabaseTestCase):
     DOMAIN = "exampleco.com"
 
-    def _store(self, engine, score, **extra):
+    def _store(self, engine, score, method="current", **extra):
         result = {"company_name": "ExampleCo", "domain": self.DOMAIN, "dimensions": [{"dimension": "citation_visibility", "score": score, "details": {}}], **extra}
         if engine is not None:
             result["answer_engine"] = engine
+            if method == "current":
+                method = ANSWER_ENGINE_METHODS[engine]
+            if method is not None:
+                result["answer_engine_method"] = method
         return results.add_result(self.DOMAIN, result, timedelta(hours=24))
 
     def _with_engine(self, engine):
@@ -336,6 +340,25 @@ class EngineInTheKeysTests(DatabaseTestCase):
             self.assertEqual(result_cache.get_previous_scores(self.DOMAIN), {"citation_visibility": 70})
         with self._with_engine("perplexity"):
             self.assertEqual(result_cache.get_cached_result(self.DOMAIN)["dimensions"][0]["score"], 40)
+
+    def test_a_result_made_with_an_older_way_of_asking_is_not_served_again(self):
+        self._store("vertex_gemini", 30, method="v1")  # made before the thinking level was set
+        self._store("vertex_gemini", 31, method=None)  # stored before the version was recorded: counts as v1
+        with self._with_engine("vertex_gemini"):
+            self.assertIsNone(result_cache.get_cached_result(self.DOMAIN))
+            self.assertIsNone(result_cache.get_cached_result_with_id(self.DOMAIN))
+            # but it is still the previous result for a comparison, the provenance tells the page it is not comparable
+            self.assertEqual(result_cache.get_previous_scores(self.DOMAIN), {"citation_visibility": 31})
+        self._store("vertex_gemini", 72)
+        with self._with_engine("vertex_gemini"):
+            self.assertEqual(result_cache.get_cached_result(self.DOMAIN)["dimensions"][0]["score"], 72)
+
+    def test_raising_the_method_version_stops_serving_the_stored_result(self):
+        self._store("vertex_gemini", 72)
+        with self._with_engine("vertex_gemini"):
+            self.assertIsNotNone(result_cache.get_cached_result(self.DOMAIN))
+            with patch.dict(ANSWER_ENGINE_METHODS, {"vertex_gemini": "v3"}):
+                self.assertIsNone(result_cache.get_cached_result(self.DOMAIN))
 
     def test_a_result_stored_before_the_engine_was_recorded_belongs_to_perplexity(self):
         self._store(None, 55)

@@ -12,8 +12,9 @@ always returns the exact same result, computed once. There is
 deliberately no way to force a recompute from the request — see
 server.py's diagnose route.
 
-A result is only reused for the answer engine that made it (settings.answer_engine): the answers of two engines are
-never mixed, neither as a fresh result nor as the "previous result" of a comparison.
+A fresh result is only reused for the answer engine and the method version of asking it that made it, so a change in how an
+engine is asked never returns an old result. The answers of two engines are never mixed, neither as a fresh result nor as
+the "previous result" of a comparison.
 
 Results live in the diagnosis_results table (shared.db). Every process
 sees the same rows and they survive a restart. A row is never changed
@@ -27,7 +28,7 @@ and the API answers 503.
 import uuid
 from datetime import timedelta
 
-from shared.config import settings
+from shared.config import ANSWER_ENGINE_METHODS, settings
 from shared.db.repositories import results
 
 CACHE_TTL = timedelta(hours=24)
@@ -61,12 +62,12 @@ def get_cached_result(domain: str) -> dict | None:
     domain, dimensions, cached_at, ...) if one that has not expired
     exists, else None.
     """
-    return _without_retired(results.newest_fresh_entry(domain, engine=settings.answer_engine))
+    return _without_retired(results.newest_fresh_entry(domain, engine=settings.answer_engine, method=ANSWER_ENGINE_METHODS[settings.answer_engine]))
 
 
 def get_cached_result_with_id(domain: str) -> tuple[str, dict] | None:
     """Like get_cached_result, with the diagnosis id: (diagnosis_id, entry), or None."""
-    found = results.newest_fresh_with_id(domain, engine=settings.answer_engine)
+    found = results.newest_fresh_with_id(domain, engine=settings.answer_engine, method=ANSWER_ENGINE_METHODS[settings.answer_engine])
     return None if found is None else (found[0], _without_retired(found[1]))
 
 

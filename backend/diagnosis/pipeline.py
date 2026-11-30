@@ -40,7 +40,7 @@ from diagnosis.site_readiness import build_site_readiness
 from diagnosis.source_bars import build_source_bars
 from diagnosis.source_layers import build_source_layers
 from shared import outbound_http, providers
-from shared.config import settings
+from shared.config import ANSWER_ENGINE_METHODS, settings
 from shared.db.repositories import jobs, results
 
 logger = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ def job_key(company_name: str, domain: str) -> str:
         "question_set_method": citation_engine.QUESTION_SET_METHOD_VERSION,
         # Answers of different engines are never mixed.
         "answer_engine": settings.answer_engine,
-        "answer_engine_method": citation_engine.ANSWER_ENGINE_METHODS[settings.answer_engine],
+        "answer_engine_method": ANSWER_ENGINE_METHODS[settings.answer_engine],
     }
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
 
@@ -212,6 +212,7 @@ def run(job: jobs.Job, worker_id: str, stop: threading.Event) -> None:
             "domain": job.domain,
             "dimensions": dimensions,
             "answer_engine": settings.answer_engine,
+            "answer_engine_method": ANSWER_ENGINE_METHODS[settings.answer_engine],
             "source_layers": layers,
             "source_bars": build_source_bars(layers),
             "site_readiness": build_site_readiness(dimensions, job.domain),

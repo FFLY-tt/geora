@@ -250,6 +250,12 @@ def _load_number(name: str, kind: type, default):
 
 ANSWER_ENGINES = ("perplexity", "vertex_gemini")
 
+# How the answers of each engine are asked. A change in how an engine is asked changes its answers, so it gets a new
+# version here. It is part of the job key, of the provenance and of the stored result, and a stored result is only served
+# for the version that made it. Results stored before this existed count as v1.
+#   vertex_gemini v1: the model's own thinking level. v2: the thinking level of VERTEX_GEMINI_THINKING_LEVEL (minimal).
+ANSWER_ENGINE_METHODS = {"perplexity": "v1", "vertex_gemini": "v2"}
+
 
 def _load_answer_engine() -> str:
     """ANSWER_ENGINE, perplexity when it is not set. Anything else stops the start with a plain message."""
