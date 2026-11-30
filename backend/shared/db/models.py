@@ -294,12 +294,16 @@ class Task(Base):
     content: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     # One plain sentence, set when the task is failed.
     failure_reason: Mapped[str | None] = mapped_column(Text)
+    # Where a planned task comes from, for example "<diagnosis id>:list-inclusion:<page>". Planning the same diagnosis again
+    # finds the same key and adds nothing. Empty for a task a person made by hand.
+    source_key: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
         CheckConstraint(_in_list("status", ALL_STATES), name="status_known"),
         Index("ix_tasks_status", "status"),
+        Index("uq_tasks_workspace_source_key", "workspace_id", "source_key", unique=True, postgresql_where=text("source_key IS NOT NULL")),
     )
 
 
