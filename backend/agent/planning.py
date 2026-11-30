@@ -71,9 +71,23 @@ class PlannedTask:
     strength: float
     key: str
     evidence: dict = field(default_factory=dict)
+    # What the writer needs to write a page that is not generic (all plain facts from the saved diagnosis).
+    main_question: str = ""
+    pages: tuple[str, ...] = ()
+    page_titles: dict = field(default_factory=dict)
+    buyer_questions: tuple[str, ...] = ()
 
     def content(self) -> dict:
+        extra = {}
+        if self.main_question:
+            extra["main_question"] = self.main_question
+        if self.pages:
+            extra["pages"] = list(self.pages)
+            extra["page_titles"] = dict(self.page_titles)
+        if self.buyer_questions:
+            extra["buyer_questions"] = list(self.buyer_questions)
         return {
+            **extra,
             "reason": self.reason, "expected_effect": self.expected_effect,
             "cost_estimate_usd": self.cost_estimate_usd, "cost_is_estimate": True,
             "priority": self.priority, "priority_formula": PRIORITY_FORMULA, "strength": self.strength,
@@ -91,11 +105,11 @@ def _priority(kind: str, strength: float) -> int:
     return round(BASE_PRIORITY[kind] * (0.5 + 0.5 * strength))
 
 
-def _task(diagnosis_id: str, kind: str, target: str, title: str, reason: str, strength: float, evidence: dict) -> PlannedTask:
+def _task(diagnosis_id: str, kind: str, target: str, title: str, reason: str, strength: float, evidence: dict, **extra) -> PlannedTask:
     strength = round(min(1.0, max(0.0, strength)), 4)
     return PlannedTask(
         kind=kind, title=title, reason=reason, expected_effect=EXPECTED_EFFECT[kind], cost_estimate_usd=COST_ESTIMATE_USD[kind],
-        priority=_priority(kind, strength), strength=strength, key=f"{diagnosis_id}:{kind}:{target}", evidence=evidence,
+        priority=_priority(kind, strength), strength=strength, key=f"{diagnosis_id}:{kind}:{target}", evidence=evidence, **extra,
     )
 
 
@@ -129,7 +143,7 @@ def _competitors(result: dict, own_domain: str) -> list[dict]:
         if entry.get("is_you") or not entry.get("mentions"):
             continue
         name = entry["name"]
-        found.append({"name": name, "uses": entry["mentions"], "evidence": f"named in {_plural(entry['mentions'], 'answer')}", "source": "named"})
+        found.append({"name": name, "uses": entry["mentions"], "evidence": f"named in {_plural(entry['mentions'], 'answer')}", "source": "named", "domain": (entry.get("domain") or "").lower()})
         seen.add(name.lower())
         if entry.get("domain"):
             seen.add(entry["domain"].lower())
@@ -138,7 +152,7 @@ def _competitors(result: dict, own_domain: str) -> list[dict]:
         if not domain or domain == own_domain or domain in seen:
             continue
         seen.add(domain)
-        found.append({"name": domain, "uses": item["citations"], "evidence": f"its product pages were cited {_plural(item['citations'], 'time')}", "source": "cited"})
+        found.append({"name": domain, "uses": item["citations"], "evidence": f"its product pages were cited {_plural(item['citations'], 'time')}", "source": "cited", "domain": domain})
     return found[: MAX_PER_TYPE["comparison-page"]]
 
 
@@ -146,13 +160,116 @@ def _readiness(result: dict) -> dict[str, dict]:
     return {i["key"]: i for i in (result.get("site_readiness") or {}).get("items") or [] if i.get("score") is not None}
 
 
+def _answer_citations(result: dict) -> list[dict]:
+    """
+    What the saved answers cited: one entry per question that was asked, {question, mention_rate, urls}. `urls` has every
+    cited address of every successful answer to the question (full address, in the order found), repeats kept.
+    """
+    details = next((d.get("details") or {} for d in result.get("dimensions") or [] if d.get("dimension") == "citation_visibility"), {})
+    found = []
+    for entry in details.get("per_query_results") or []:
+        question = " ".join(str(entry.get("query") or "").split())
+        if not question:
+            continue
+        urls = [u for run in entry.get("runs") or [] if run.get("status") == "ok" for u in run.get("all_citations") or [] if isinstance(u, str)]
+        found.append({"question": question, "mention_rate": entry.get("mention_rate") or 0.0, "urls": urls})
+    return found
+
+
+def _buyer_questions(answers: list[dict]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(a["question"] for a in answers))
+
+
+def _best_question(answers: list[dict], keep) -> tuple[str, list[str]]:
+    """
+    The question whose answers cited the most addresses that `keep` accepts (a function of the normalized address), and
+    those addresses, most cited first. Ties go to the question text, so the choice never changes. ("", []) when none.
+    """
+    best = ("", [], 0)
+    for a in sorted(answers, key=lambda a: a["question"]):
+        counts: dict[str, int] = {}
+        shown: dict[str, str] = {}  # the same page written two ways is one page; the first way found is shown
+        for url in a["urls"]:
+            normalized = normalize_citation_url(url) or url
+            if keep(normalized):
+                counts[normalized] = counts.get(normalized, 0) + 1
+                shown.setdefault(normalized, url)
+        total = sum(counts.values())
+        if total > best[2]:
+            best = (a["question"], [shown[n] for n in sorted(counts, key=lambda n: (-counts[n], n))], total)
+    return best[0], best[1]
+
+
+def _titles(result: dict) -> dict[str, str]:
+    """Page titles that the saved diagnosis has, by normalized address."""
+    return {
+        (normalize_citation_url(p.get("url") or "") or p.get("url") or ""): p["title"]
+        for l in (result.get("source_layers") or {}).get("layers") or [] for p in l.get("pages") or [] if p.get("title")
+    }
+
+
+def _with_scheme(url: str) -> str:
+    return url if "//" in url else f"https://{url}"
+
+
+def _host_of(normalized: str) -> str:
+    return normalized.split("/")[0]
+
+
+def _on_site(normalized: str, domain: str) -> bool:
+    host = _host_of(normalized)
+    return bool(domain) and (host == domain or host.endswith("." + domain))
+
+
+def _pages_for_ai_extras(answers: list[dict], questions: tuple[str, ...], titles: dict, own_domain: str) -> dict:
+    """
+    For the own website task: the question where the company is mentioned least (ties: the question that cited the most
+    pages of other websites), and the pages of other websites that answered it, most cited first, at most 3.
+    """
+    others = lambda normalized: not _on_site(normalized, own_domain)
+    ranked = sorted(answers, key=lambda a: (a["mention_rate"], a["question"]))
+    question, pages = "", []
+    if ranked:
+        lowest = ranked[0]["mention_rate"]
+        question, pages = _best_question([a for a in ranked if a["mention_rate"] == lowest], others)
+        question = question or ranked[0]["question"]
+    pages = pages[:3]
+    return {"main_question": question, "pages": tuple(_with_scheme(u) for u in pages), "buyer_questions": questions,
+            "page_titles": {_with_scheme(u): titles[normalize_citation_url(u) or u] for u in pages if titles.get(normalize_citation_url(u) or u)}}
+
+
+def _competitor_extras(answers: list[dict], titles: dict, competitor: dict) -> dict:
+    """For a comparison task: the question whose answers cited the competitor's pages most, and those pages (at most 3)."""
+    domain = competitor.get("domain") or ""
+    keep = lambda normalized: _on_site(normalized, domain)
+    question, _ = _best_question(answers, keep) if domain else ("", [])
+    # The pages come from all the answers, not only the main question: the whole picture of what AI read of the competitor.
+    _, pages = _best_question([{"question": "", "urls": [u for a in answers for u in a["urls"]]}], keep) if domain else ("", [])
+    pages = pages[:3]
+    return {
+        "fields": {"main_question": question, "pages": (), "page_titles": {}},
+        "evidence": {"competitor_pages": [_with_scheme(u) for u in pages], "competitor_domain": domain} if pages or domain else {},
+    }
+
+
+def _cited_page_extras(answers: list[dict], titles: dict, page: dict) -> dict:
+    """For a task about one cited page: the question whose answers cited it most, and the page itself."""
+    target = normalize_citation_url(page["url"]) or page["url"]
+    question, urls = _best_question(answers, lambda normalized: normalized == target)
+    shown = _with_scheme(urls[0] if urls else page["url"])
+    return {"main_question": question, "pages": (shown,), "page_titles": {shown: page["title"]} if page.get("title") else {}}
+
+
 def plan_tasks(result: dict, diagnosis_id: str) -> Plan:
     """The proposed tasks for one saved diagnosis result, and the gaps that no task type covers."""
     company = result.get("company_name") or "the company"
     domain = (result.get("domain") or "").lower()
-    answers = (result.get("source_layers") or {}).get("total_answers") or 0
     tasks: list[PlannedTask] = []
     unhandled: list[dict] = []
+    answers = _answer_citations(result)
+    all_questions = _buyer_questions(answers)
+    titles = _titles(result)
+    answer_count = (result.get("source_layers") or {}).get("total_answers") or 0
 
     # Your own website
     own = _layer(result, "own_site")
@@ -163,16 +280,19 @@ def plan_tasks(result: dict, diagnosis_id: str) -> Plan:
     if few_pages or low:
         parts = []
         if few_pages:
-            parts.append(f"AI used {_plural(own_pages, 'page')} of your website in {answers} answers")
+            parts.append(f"AI used {_plural(own_pages, 'page')} of your website in {answer_count} answers")
         if low:
             parts.append("these checks are below " + str(READINESS_OK) + ": " + ", ".join(f"{name} {score}" for name, score in low))
         strength = max([(READINESS_OK - s) / READINESS_OK for _, s in low] + [1.0 if own_pages == 0 else (OWN_SITE_MIN_PAGES - own_pages) / OWN_SITE_MIN_PAGES if few_pages else 0.0])
         tasks.append(_task(diagnosis_id, "pages-for-ai", "own-site", f"Write pages for AI to read on {domain or company}",
-                           f"{company}: " + ". ".join(parts) + ".", strength, {"own_site_pages": own_pages, "low_checks": dict(low), "answers": answers}))
+                           f"{company}: " + ". ".join(parts) + ".", strength, {"own_site_pages": own_pages, "low_checks": dict(low), "answers": answer_count},
+                           **_pages_for_ai_extras(answers, all_questions, titles, domain)))
         for competitor in _competitors(result, domain):
             tasks.append(_task(diagnosis_id, "comparison-page", competitor["name"].lower(), f"Write a comparison page: {company} and {competitor['name']}",
                                f"{competitor['name']} appears in the answers: {competitor['evidence']}. A buyer who asks about them should also find your side.",
-                               competitor["uses"] / 5, {"competitor": competitor["name"], "uses": competitor["uses"], "source": competitor["source"]}))
+                               competitor["uses"] / 5, {"competitor": competitor["name"], "uses": competitor["uses"], "source": competitor["source"],
+                                                        **_competitor_extras(answers, titles, competitor)["evidence"]},
+                               **_competitor_extras(answers, titles, competitor)["fields"], buyer_questions=all_questions))
 
     # Pages AI cites that do not mention the company
     for layer_name, kind, label, noun in PAGE_RULES:
@@ -180,8 +300,9 @@ def plan_tasks(result: dict, diagnosis_id: str) -> Plan:
         for page in _missing_pages(layer)[: MAX_PER_TYPE[kind]]:
             site = page["url"].split("/")[0]
             tasks.append(_task(diagnosis_id, kind, normalize_citation_url(page["url"]) or page["url"], f"Get {company} into {noun} on {site}",
-                               f"{label}: AI cited {page['url']} {_plural(page['citations'], 'time')} in {answers} answers, and it does not mention {company}.",
-                               page["citations"] / 5, {"url": page["url"], "page_title": page["title"], "citations": page["citations"], "layer": layer_name}))
+                               f"{label}: AI cited {page['url']} {_plural(page['citations'], 'time')} in {answer_count} answers, and it does not mention {company}.",
+                               page["citations"] / 5, {"url": page["url"], "page_title": page["title"], "citations": page["citations"], "layer": layer_name},
+                               **_cited_page_extras(answers, titles, page)))
 
     # Easy for AI to read
     readable = items.get("technical_readability")

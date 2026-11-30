@@ -201,6 +201,63 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([t.kind for t in plan.tasks], ["pages-for-ai"])  # nothing of the website was seen
 
 
+def _answers(*entries):
+    """The citation dimension of a result: each entry is (question, mention_rate, cited addresses of one answer)."""
+    details = {"per_query_results": [
+        {"query": q, "mention_rate": rate, "runs": [{"status": "ok", "all_citations": urls}]} for q, rate, urls in entries]}
+    return [{"dimension": "citation_visibility", "score": 10, "details": details}]
+
+
+class WritingInputTests(unittest.TestCase):
+    """What planning puts in the task so that the writer has a real question and real pages. Plain rules, no model."""
+
+    QUESTIONS = ["Which tool fits a bank?", "What is cheapest?", "Which tool is easiest to set up?"]
+
+    def _result(self, **changes):
+        dimensions = _answers(
+            (self.QUESTIONS[0], 0.0, ["https://lists.example/best-tools", "https://rival.com/pricing", "https://rival.com/pricing/", "https://acme.com/blog"]),
+            (self.QUESTIONS[1], 0.5, ["https://lists.example/best-tools", "https://lists.example/other", "https://rival.com/vs"]),
+            (self.QUESTIONS[2], 0.0, ["https://lists.example/best-tools", "https://rival.com/setup", "https://rival.com/pricing"]),
+        )
+        layers = [_layer("lists", [_page("lists.example/best-tools", 3), _page("lists.example/other", 1)]), _layer("own_site", [_page("acme.com/a", 1, True)])]
+        result = {**_quiet_result(layers=layers), "company_name": "Acme", "domain": "acme.com", "dimensions": dimensions,
+                  "competitor_comparison": {"entries": [{"name": "Rival", "domain": "rival.com", "mentions": 3, "is_you": False}]}}
+        result.update(changes)
+        return result
+
+    def _tasks(self, result=None):
+        return {t.kind: t for t in planning.plan_tasks(result or self._result(), "d1").tasks}
+
+    def test_a_task_about_a_cited_page_gets_the_question_that_cited_it_most_and_the_page(self):
+        content = next(t.content() for t in planning.plan_tasks(self._result(), "d1").tasks if t.evidence.get("url") == "lists.example/best-tools")
+        self.assertEqual(content["main_question"], self.QUESTIONS[1])  # cited once in each answer: the tie goes to the question text order
+        self.assertEqual(content["pages"], ["https://lists.example/best-tools"])
+        self.assertEqual(content["page_titles"], {"https://lists.example/best-tools": "Title of lists.example/best-tools"})
+
+    def test_the_own_site_task_gets_the_question_with_no_mention_that_cited_the_most_other_pages_and_all_questions(self):
+        content = self._tasks()["pages-for-ai"].content()
+        self.assertEqual(content["main_question"], self.QUESTIONS[0])
+        self.assertEqual(content["pages"], ["https://rival.com/pricing", "https://lists.example/best-tools"])
+        self.assertEqual(content["buyer_questions"], self.QUESTIONS)
+
+    def test_a_comparison_task_gets_the_pages_of_the_competitor_that_AI_cited_and_the_question_that_cited_them_most(self):
+        content = self._tasks()["comparison-page"].content()
+        self.assertEqual(content["evidence"]["competitor_pages"], ["https://rival.com/pricing", "https://rival.com/setup", "https://rival.com/vs"])
+        self.assertEqual(content["main_question"], self.QUESTIONS[0])
+        self.assertEqual(content["buyer_questions"], self.QUESTIONS)
+        self.assertNotIn("pages", content)
+
+    def test_a_result_without_saved_answers_still_plans_and_the_new_parts_are_left_out(self):
+        content = self._tasks(self._result(dimensions=[]))["pages-for-ai"].content()
+        for key in ("main_question", "pages", "buyer_questions"):
+            self.assertNotIn(key, content)
+
+    def test_the_same_result_gives_the_same_input(self):
+        first = [t.content() for t in planning.plan_tasks(self._result(), "d1").tasks]
+        second = [t.content() for t in planning.plan_tasks(copy.deepcopy(self._result()), "d1").tasks]
+        self.assertEqual(first, second)
+
+
 class WritingThePlanTests(FakeProviders):
     def setUp(self):
         super().setUp()
