@@ -41,6 +41,10 @@ class OutboundSettings:
     vertex_gemini_read_timeout_seconds: float = 90.0
     vertex_gemini_total_timeout_seconds: float = 120.0
 
+    # DeepSeek reasons before it answers, so reading a whole draft can take longer than the normal limits (one took 37 seconds).
+    deepseek_read_timeout_seconds: float = 120.0
+    deepseek_total_timeout_seconds: float = 150.0
+
     # Retries after the first try, only for timeouts, connection errors, 429 and 5xx.
     max_retries: int = 2
     backoff_base_seconds: float = 0.5
@@ -68,6 +72,8 @@ class OutboundSettings:
         """(time to wait for the next piece of the answer, the most time one attempt may take) for `provider`."""
         if provider == "vertex_gemini":
             return self.vertex_gemini_read_timeout_seconds, self.vertex_gemini_total_timeout_seconds
+        if provider == "deepseek":
+            return self.deepseek_read_timeout_seconds, self.deepseek_total_timeout_seconds
         return self.read_timeout_seconds, self.total_timeout_seconds
 
     def concurrency_for(self, provider: str) -> int:

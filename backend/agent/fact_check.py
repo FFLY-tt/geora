@@ -60,6 +60,8 @@ def _ask(system: str, user: str) -> dict:
         "model": settings.deepseek_model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "temperature": 0,
+        # Reading a whole draft does not need long reasoning, and reasoning is what made the call slow.
+        "thinking": {"type": "disabled"},
     }
     response = providers.deepseek_chat(payload, purpose="judgment")
     response.raise_for_status()
