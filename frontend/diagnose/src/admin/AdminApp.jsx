@@ -1,0 +1,239 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AdminError, adminApi, saveToken, savedToken } from './api'
+import TaskList from './TaskList'
+import TaskPage from './TaskPage'
+import TokenGate from './TokenGate'
+import { External } from './Markdown'
+import { moment } from './words'
+
+const POLL_MS = 3000
+
+const taskIdFromAddress = () => new URLSearchParams(window.location.hash.slice(1)).get('task') ?? ''
+
+function putTaskInAddress(id) {
+  window.history.replaceState(null, '', id ? `#task=${encodeURIComponent(id)}` : window.location.pathname)
+}
+
+const isActive = (job) => job && (job.status === 'queued' || job.status === 'running')
+
+export default function AdminApp() {
+  const [token, setToken] = useState(savedToken)
+  const [gateError, setGateError] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [workspaces, setWorkspaces] = useState([])
+  const [diagnoses, setDiagnoses] = useState([])
+  const [workspaceId, setWorkspaceId] = useState('')
+  const [diagnosisId, setDiagnosisId] = useState('')
+  const [filter, setFilter] = useState('')
+  const [list, setList] = useState({ tasks: [], jobs: [], states: [] })
+  const [openId, setOpenId] = useState(taskIdFromAddress)
+  const [detail, setDetail] = useState(null)
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const api = useRef(adminApi(token))
+  api.current = adminApi(token)
+
+  const lostToken = useCallback((error) => {
+    if (error instanceof AdminError && error.status === 401) {
+      saveToken('')
+      setToken('')
+      setGateError('That token is not right.')
+      return true
+    }
+    return false
+  }, [])
+
+  const enter = async (value) => {
+    setChecking(true)
+    setGateError('')
+    try {
+      await adminApi(value).workspaces()
+      saveToken(value)
+      setToken(value)
+    } catch (error) {
+      setGateError(error instanceof AdminError ? (error.status === 503 ? 'This page is not turned on yet.' : error.message) : 'Something went wrong.')
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  // Companies and saved diagnoses to pick from.
+  useEffect(() => {
+    if (!token) return
+    let stale = false
+    Promise.all([api.current.workspaces(), api.current.diagnoses()])
+      .then(([found, recent]) => {
+        if (stale) return
+        setWorkspaces(found.workspaces)
+        setDiagnoses(recent.diagnoses)
+        setWorkspaceId((current) => current || String(found.workspaces[0]?.id ?? ''))
+        setDiagnosisId((current) => current || recent.diagnoses[0]?.diagnosis_id || '')
+      })
+      .catch((error) => {
+        if (!lostToken(error)) setMessage(error.message)
+      })
+    return () => {
+      stale = true
+    }
+  }, [token, lostToken])
+
+  const loadList = useCallback(async () => {
+    if (!workspaceId) return
+    try {
+      setList(await api.current.tasks(workspaceId, filter))
+    } catch (error) {
+      if (!lostToken(error)) setMessage(error.message)
+    }
+  }, [workspaceId, filter, lostToken])
+
+  const loadDetail = useCallback(async () => {
+    if (!openId) return
+    try {
+      setDetail(await api.current.task(openId))
+    } catch (error) {
+      if (!lostToken(error)) setMessage(error.message)
+    }
+  }, [openId, lostToken])
+
+  useEffect(() => {
+    if (token) loadList()
+  }, [token, loadList])
+
+  useEffect(() => {
+    setDetail(null)
+    if (token && openId) loadDetail()
+  }, [token, openId, loadDetail])
+
+  // While a job is running the page asks again by itself.
+  const working = list.jobs.some(isActive) || isActive(detail?.job)
+  useEffect(() => {
+    if (!token || !working) return
+    const timer = window.setInterval(() => {
+      loadList()
+      if (openId) loadDetail()
+    }, POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [token, working, openId, loadList, loadDetail])
+
+  const act = async (work) => {
+    setBusy(true)
+    setMessage('')
+    try {
+      await work()
+      return true
+    } catch (error) {
+      if (!lostToken(error)) {
+        setMessage(error.message)
+        if (error instanceof AdminError && error.status === 409) loadDetail()
+      }
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const open = (id) => {
+    setMessage('')
+    putTaskInAddress(id)
+    setOpenId(id)
+  }
+
+  if (!token) return <TokenGate onToken={enter} error={gateError} checking={checking} />
+
+  const workspace = workspaces.find((item) => String(item.id) === String(workspaceId))
+  return (
+    <main className="page">
+      <header className="top">
+        <h1>Approval page</h1>
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => {
+            saveToken('')
+            setToken('')
+          }}
+        >
+          Leave
+        </button>
+      </header>
+      {message && !openId ? (
+        <p className="notice notice-bad" role="alert">
+          {message}
+        </p>
+      ) : null}
+
+      {openId && detail ? (
+        <TaskPage
+          detail={detail}
+          busy={busy}
+          message={message}
+          onBack={() => {
+            open('')
+            loadList()
+          }}
+          onWrite={() => act(async () => { await api.current.write(openId); await loadDetail() })}
+          onSave={(name, parts) => act(async () => setDetail(await api.current.edit(openId, detail.version, name, parts)))}
+          onApprove={(name) => act(async () => setDetail(await api.current.approve(openId, detail.version, name)))}
+          onReject={(name, reason) => act(async () => setDetail(await api.current.reject(openId, detail.version, name, reason)))}
+        />
+      ) : openId ? (
+        <p className="hint" role="status">
+          Loading the task.
+        </p>
+      ) : (
+        <>
+          <section className="panel" aria-label="Make tasks">
+            <h2>Make tasks from a diagnosis</h2>
+            <div className="row">
+              <label className="inline-field">
+                Company
+                <select value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
+                  {workspaces.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-field grow">
+                Diagnosis
+                <select value={diagnosisId} onChange={(event) => setDiagnosisId(event.target.value)}>
+                  {diagnoses.map((item) => (
+                    <option key={item.diagnosis_id} value={item.diagnosis_id}>
+                      {item.company_name} on {moment(item.created_at)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="button button-main"
+                disabled={busy || !workspaceId || !diagnosisId}
+                onClick={() => act(async () => { await api.current.plan(workspaceId, diagnosisId); await loadList() })}
+              >
+                Make tasks
+              </button>
+            </div>
+            {workspace ? (
+              <p className="hint">
+                Tasks are made for <External>{workspace.name}</External>. Making them again from the same diagnosis adds nothing.
+              </p>
+            ) : (
+              <p className="hint">There is no company yet. Make one with the fact library first.</p>
+            )}
+          </section>
+          <TaskList
+            tasks={list.tasks}
+            jobs={list.jobs}
+            states={list.states}
+            filter={filter}
+            onFilter={setFilter}
+            onOpen={open}
+            onWrite={(id) => act(async () => { await api.current.write(id); await loadList() })}
+            busyId={busy ? 'all' : ''}
+          />
+        </>
+      )}
+    </main>
+  )
+}
