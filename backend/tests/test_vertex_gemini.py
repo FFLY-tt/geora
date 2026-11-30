@@ -266,7 +266,8 @@ class GroundingLinkTests(unittest.TestCase):
         self.assertEqual(Settings(perplexity_api_key=None, deepseek_api_key=None).vertex_thinking_level, "minimal")
         outbound = VERTEX.outbound
         self.assertEqual(outbound.timeouts_for("vertex_gemini"), (90.0, 120.0))
-        self.assertEqual(outbound.timeouts_for("deepseek"), (outbound.read_timeout_seconds, outbound.total_timeout_seconds))
+        self.assertEqual(outbound.timeouts_for("deepseek"), (120.0, 150.0))
+        self.assertEqual(outbound.timeouts_for("perplexity"), (outbound.read_timeout_seconds, outbound.total_timeout_seconds))
         self.assertLess(outbound.read_timeout_seconds, 90.0)
 
     def test_the_engine_method_is_part_of_the_job_key(self):

@@ -359,6 +359,9 @@ competitors, buying questions without product names, plain text rules, the two b
 14. **The planner counts "pages AI used" for the own website rule.** The diagnosis has no "mentions" number
     for the customer's own site, because every page of it counts as a mention, so the rule uses how many of
     its pages AI used (T2.3).
+15. **Claims about competitors in a comparison page are not checked.** The fact check only covers claims about
+    the customer's own product. The check of competitor claims against the competitor pages is planned for Phase 3.
+    Until then a person must read what a comparison page says about the competitor before approving it.
 
 ### Waiting for the real engine
 

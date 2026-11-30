@@ -10,10 +10,12 @@
     {"field": "approval", "value": "Every action that publishes or sends something outside geora needs the customer's approval. Automatic execution is opened up step by step as trust grows.", "source": "docs/product_positioning.md, What it does"},
     {"field": "weekly_proof", "value": "Every week geora says what changed and whether the change is bigger than the normal wobble in AI answers. It does not claim credit for noise.", "source": "docs/product_positioning.md, How we are different"},
     {"field": "not_built", "value": "geora does not build ranking reports and does not build audit reports that only list problems.", "source": "docs/product_positioning.md, What we do not build"},
-    {"field": "expert_behind_it", "value": "A person who knows SEO stands behind the product and covers what the software cannot.", "source": "docs/product_positioning.md, How we are different"}
+    {"field": "expert_behind_it", "value": "A person who knows SEO stands behind the product and covers what the software cannot.", "source": "docs/product_positioning.md, How we are different"},
+    {"field": "diagnosis_scope", "value": "The free diagnosis asks 15 buyer questions for the company's category.", "source": "geora diagnosis, verified 2026-11-30"},
+    {"field": "cited_sources", "value": "The diagnosis shows which web pages the AI cited in its answers, and whether each page mentions the company.", "source": "geora diagnosis, verified 2026-11-30"}
   ],
   "brand_voice": {
-    "tone": "Plain and direct. Short sentences. Written for a marketer who is not technical. Honest about what is measured and what is not.",
+    "tone": "Plain and direct. Short sentences. Written for a marketer who is not technical. Honest about what is measured and what is not. No dashes and no horizontal rules (---). No brackets for side notes.",
     "use_words": ["AI search tools", "mentioned", "source", "proof"],
     "avoid_words": ["guaranteed", "revolutionary", "game changing", "rank number one"],
     "example": "AI mentioned you in 3 of 14 answers. Here is the one page that would change that, and how we will check it next week."

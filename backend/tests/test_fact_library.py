@@ -179,6 +179,7 @@ class FactCheckTests(FactCase):
         self.assertEqual(len(self.sent), 2)
         for sent in self.sent:
             self.assertEqual(sent["json"]["temperature"], 0)
+            self.assertEqual(sent["json"]["thinking"], {"type": "disabled"})  # reading a draft needs no long reasoning
         self.assertEqual(self.sent[0]["json"]["messages"][0]["content"], fact_check._EXTRACT_PROMPT)
         self.assertEqual(self.sent[1]["json"]["messages"][0]["content"], fact_check._JUDGE_PROMPT)
         self.assertIn("buyer_questions: The diagnosis asks AI 15", self.sent[1]["json"]["messages"][1]["content"])

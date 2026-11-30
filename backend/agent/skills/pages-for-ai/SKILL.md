@@ -19,7 +19,7 @@ A buyer asks an AI assistant a question such as "best tool for X for a mid-size 
 2. Answer it in the first 2 to 3 sentences, plainly: who the product is for, what it does, the one or two facts that matter most. An AI often quotes only this part.
 3. Then cover the follow-up questions a buyer asks next, each under its own H2 written as a question: pricing model, who it fits and who it does not fit, key integrations, setup time, security or compliance, how it compares to the usual alternatives.
 4. Use specific facts: numbers, named integrations, named standards, dates. Every fact must exist in the fact library. If a fact the page needs is missing, do not invent it: write [FACT NEEDED: what is missing] in its place.
-5. Add a short "Who should not choose us" or "When another tool fits better" line. Honest limits make the page more trustworthy to buyers and to AI.
+5. Add a short section "When another tool fits better" with real limits of the product taken from the fact library (for example a use case it does not cover, a company size it does not serve). Do not list disguised strengths. If the fact library has no limits, write [FACT NEEDED: real limits of the product].
 6. Add an FAQ of 4 to 6 short questions and answers at the end, taken from the buyer questions in the task.
 7. Show freshness: a "Last updated" line with today's date, and no outdated statements.
 8. Keep sentences short. No filler intros, no "in today's fast-paced world", no superlatives without a fact behind them ("best", "leading", "#1").
@@ -31,7 +31,7 @@ Return Markdown with these parts in this order:
 2. `description:` meta description under 155 characters.
 3. The page body: H1, the direct answer, H2 sections, FAQ.
 4. `schema:` a suggested JSON-LD block (FAQPage, plus Product or SoftwareApplication if the facts support it).
-5. `internal_links:` 2 to 4 suggested links to other pages of the customer's site, if known.
+5. `internal_links:` 2 to 4 links, only from the known pages list in the task. If the list is empty, leave this part out.
 6. `facts_used:` the list of fact keys you used.
 7. `facts_needed:` every [FACT NEEDED] you left in the text.
 
@@ -39,3 +39,5 @@ Return Markdown with these parts in this order:
 - Do not invent customers, numbers, awards, quotes or integrations.
 - Do not copy sentences from the cited pages. Learn what they cover; write your own text.
 - Do not attack competitors.
+- Do not invent example questions. Use only the buyer questions given in the task.
+- Do not link to pages that are not in the known pages list.
