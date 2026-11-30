@@ -56,19 +56,19 @@ def newest_entry(domain: str, engine: str | None = None) -> dict | None:
         return _as_entry(row) if row else None
 
 
-def newest_fresh_entry(domain: str, now: datetime | None = None, engine: str | None = None) -> dict | None:
+def newest_fresh_entry(domain: str, now: datetime | None = None, engine: str | None = None, method: str | None = None) -> dict | None:
     """The newest entry for `domain` if it has not expired yet, else None. Expiry is judged here, at read time."""
     with session_scope() as session:
-        row = session.scalars(_newest(domain, engine)).first()
+        row = session.scalars(_newest(domain, engine, method)).first()
         if row is None or row.expires_at <= (now or _utcnow()):
             return None
         return _as_entry(row)
 
 
-def newest_fresh_with_id(domain: str, now: datetime | None = None, engine: str | None = None) -> tuple[str, dict] | None:
+def newest_fresh_with_id(domain: str, now: datetime | None = None, engine: str | None = None, method: str | None = None) -> tuple[str, dict] | None:
     """Like newest_fresh_entry, with the diagnosis id of the row: (diagnosis_id, entry), or None."""
     with session_scope() as session:
-        row = session.scalars(_newest(domain, engine)).first()
+        row = session.scalars(_newest(domain, engine, method)).first()
         if row is None or row.expires_at <= (now or _utcnow()):
             return None
         return row.diagnosis_id, _as_entry(row)
@@ -90,11 +90,16 @@ def replace_competitors(domain: str, competitors: list[dict] | None, comparison:
         return _as_entry(row)
 
 
-def _newest(domain: str, engine: str | None = None):
-    """The newest row of `domain`. A row stored before the engine was recorded was made by perplexity."""
+def _newest(domain: str, engine: str | None = None, method: str | None = None):
+    """
+    The newest row of `domain`. A row stored before the engine was recorded was made by perplexity, and one stored before
+    the method version was recorded has version v1. With `method`, only rows of that version of asking the engine.
+    """
     query = select(DiagnosisResult).where(DiagnosisResult.domain == domain)
     if engine is not None:
         query = query.where(func.coalesce(DiagnosisResult.result["answer_engine"].astext, "perplexity") == engine)
+    if method is not None:
+        query = query.where(func.coalesce(DiagnosisResult.result["answer_engine_method"].astext, "v1") == method)
     return (
         query
         .order_by(DiagnosisResult.created_at.desc(), DiagnosisResult.id.desc())

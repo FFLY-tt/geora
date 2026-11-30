@@ -77,7 +77,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 
 from shared import outbound_http, providers
-from shared.config import settings
+from shared.config import ANSWER_ENGINE_METHODS, settings
 from shared._fetch_utils import fetch_page_text
 from diagnosis.engines._plain_finding_generator import make_plain_finding
 from diagnosis.engines._provenance import page_fingerprint
@@ -116,10 +116,7 @@ METHOD_VERSION = "v5"
 # v4: no product, company or brand names in a question (rule check + review).
 QUESTION_SET_METHOD_VERSION = "v4"
 
-# How the answers of each engine are asked. A change in how an engine is asked changes its answers, so it gets a new
-# version here: it is part of the job key and of the provenance, and results of an older version are not compared.
-#   vertex_gemini v1: the model's own thinking level. v2: thinking level set by VERTEX_GEMINI_THINKING_LEVEL (minimal).
-ANSWER_ENGINE_METHODS = {"perplexity": "v1", "vertex_gemini": "v2"}
+# The version of how each engine is asked lives in shared/config.py (ANSWER_ENGINE_METHODS).
 
 MAX_GENERATION_ATTEMPTS = 3
 
