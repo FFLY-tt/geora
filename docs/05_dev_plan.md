@@ -180,6 +180,9 @@ Goal of the week: the differentiating line exists in a first form, and a diagnos
   through approval. Opening a GitHub pull request is not in this version.
 - **Accept when.** For geora's own site the tickets list each file or page, the exact change and the
   reason; each ticket goes through approval; nothing is changed on the site automatically.
+- **Also.** A very small WordPress plugin that registers the custom fields for the schema data and prints the
+  JSON-LD in the page. The publish connector (T2.6) cannot put schema into a page by itself, so this plugin does
+  it. Decided 2026-12-01.
 - **Cost.** Build: M. Run: small; mostly code checks and DeepSeek, cents per site [ASSUMPTION].
 - **Depends on.** T2.1.
 
@@ -203,7 +206,11 @@ Goal of the week: the differentiating line exists in a first form, and a diagnos
 ## Week 4. Phase 2, version 0.5: ready to meet customers
 
 Goal of the week: a stranger can sign in, run the flow, and we can run it safely and bring it back from
-a backup.
+a backup. It also holds the measurement tasks of `docs/08_value_and_measurement.md` (T4.7 to T4.14).
+
+**Launch target changed (2026-12-01): 18 to 20 December.** The value and measurement work below must be done
+before the first customer is onboarded, because a baseline can only be compared with tracking on the same engine
+and model. If the date is at risk, tasks of Week 3 marked stretch move first. T4.7 to T4.14 do not move.
 
 ### T4.1 Login and workspaces (size M)
 - **Goal.** Sign in with an email link or a standard provider (choice made when the task starts). Every
@@ -260,8 +267,86 @@ a backup.
 - **Accept when.** One page of geora's own site is published through the approval flow and measured; the
   cost of the whole run is read from `api_call_log` and written in `05_dev_plan.md`, replacing the
   assumptions in this plan.
+- **Also.** This is where the WordPress connector (T2.6) is tested against a real WordPress site: geora's own
+  WordPress website. The test on WordPress Playground is not done. Decided 2026-12-01.
 - **Cost.** Build: M. Run: the real number is the output of this task.
 - **Depends on.** T4.1 to T4.5 and the tasks before.
+
+### T4.7 Choose and fund the tracking engine (size S)
+- **Goal.** Perplexity is the tracking engine (D23). Read its current official price, write the cost of one
+  customer (baseline 2 rounds x 90 answers, then 90 answers a week) in this file, set a monthly cap for it in
+  `usage_counters`, and write down the model name the provider returns.
+- **Accept when.** The number is in this file with its date and source; a call over the cap is refused with no
+  spend; the model name and version is stored with each answer.
+- **Cost.** Build: S. Run: the engine bill. First estimate [ASSUMPTION]: about 270 answers in the first week and
+  about 360 answers a month after that, per customer; the price per answer comes from the price page when the task
+  starts.
+- **Depends on.** T1.1, T1.3.
+
+### T4.8 Tiered question sets and the names rule (size M)
+- **Goal.** Question sets of 15 questions in three tiers of 5 for the free diagnosis, and a tier field on every
+  question. The rule of D28: no own name anywhere, competitor names only in tier 3. A check refuses a set that
+  breaks the rule.
+- **Accept when.** A test builds a set with the own name, and one with a competitor name in tier 1, and both are
+  refused; a valid set is stored read only with a version; the shared answers of D6 still work for tier 1 and 2.
+- **Cost.** Build: M. Run: none beyond the free diagnosis calls, which stay at 15 questions.
+- **Depends on.** T1.3.
+
+### T4.9 Paid tracking spec and the locked baseline (size L)
+- **Goal.** For a workspace: 15 tiered questions plus 15 questions about its own use cases, written by the
+  employee, confirmed by the customer, then locked. Each weekly round asks the 30 questions 3 times. The baseline
+  is two rounds in the first week with the same spec, combined, then locked and stored with the question set
+  version, the engine, the model name and version, and the dates. The customer can open the raw data.
+- **Accept when.** A locked set cannot be edited (a test tries); a round that is repeated by a retry does not add
+  answers twice; a baseline stores all its metadata; the raw answers are readable through a customer route; a
+  changed set runs next to the old one for 4 weeks (D27).
+- **Cost.** Build: L. Run: the first week 180 answers for the baseline and 90 for the first tracking round, then
+  90 answers a week per engine [ASSUMPTION], counted in `api_call_log` and held by the cap of T4.7.
+- **Depends on.** T4.7, T4.8, T4.1.
+
+### T4.10 The combined rate and its normal range (size M)
+- **Goal.** Compute the combined mention rate over the 30 questions, the 4 week rolling line, and the normal range
+  by cluster bootstrap over questions (D26). Per question rates are returned flagged "changes a lot".
+- **Accept when.** A test with a known set gives a known range; a test where all 3 answers of a question agree gives
+  a wider range than the same count treated as independent; the same data always gives the same range (fixed
+  seed); the normal wobble from the two baseline rounds is returned.
+- **Cost.** Build: M. Run: none; it is a calculation on stored data.
+- **Depends on.** T4.9.
+
+### T4.11 Two report states and the two step milestone (size M)
+- **Goal.** A report with two states. Not yet mentioned (baseline near 0): certain delivery and process signals
+  lead. Mentioned: the trend against the baseline leads. The first mention is a milestone in two steps: "first
+  seen, watching" and, after two weeks in a row, "seen again".
+- **Accept when.** Tests cover both states and both steps, including a mention that disappears after the first
+  step; the report text passes the customer text rules and uses the words rules of `docs/08_value_and_measurement.md`
+  section 4.
+- **Cost.** Build: M. Run: none.
+- **Depends on.** T4.10.
+
+### T4.12 The delivery list page (size M)
+- **Goal.** A page that lists what geora delivered in a month: published pages with title and link, technical
+  fixes with before and after, facts made consistent, each item with its evidence. Built from the approvals that
+  are already kept.
+- **Accept when.** A published task appears with its link; an item without evidence is not listed as delivered; the
+  count on top equals the rows; a customer sees only the rows of their own workspace.
+- **Cost.** Build: M. Run: none.
+- **Depends on.** T2.6, T4.1.
+
+### T4.13 The words rules in CLAUDE.md and in the text test (size S)
+- **Goal.** The "Words we never use" rules (R38) are checked by the existing text tests for customer text and for
+  the backend text of reports, not only written down. The list of banned phrases is held in one place.
+- **Accept when.** A test with a rank promise, a citation guarantee and "AI will recommend you" fails; the same
+  test passes for the approved wording.
+- **Cost.** Build: S. Run: none.
+- **Depends on.** None.
+
+### T4.14 The one snapshot line on the free diagnosis result (size S)
+- **Goal.** The result page says it is one snapshot, with the final words approved by the owner. Draft: "This is one
+  snapshot. Weekly tracking measures 90 answers to show the real trend."
+- **Accept when.** The line is on the result page; `pageText.test.js` passes with it; the owner has approved the
+  words.
+- **Cost.** Build: S. Run: none.
+- **Depends on.** None. The words need the owner's approval first.
 
 ## Phase 3 and later (not scheduled)
 
@@ -274,6 +359,19 @@ a backup.
 - Scripts and old agent cache (old P9): `batch_diagnose`, `stability_audit` through the repository
   interface, and the last file caches.
 - Billing and plans.
+- From `docs/08_value_and_measurement.md`: a ChatGPT engine for tracking, after its own cost estimate (30 questions
+  x 3 samples x 4 weeks at its current official price), then Gemini.
+- AI crawler data: check what Cloudflare already offers first, then a small WordPress plugin. Crawler visits by bot,
+  pages crawled, time from publishing to pick up, and the list of pages crawlers ask for that do not exist.
+- One tap approval on the phone, with a preview.
+- The customer home page: certain delivery first, then process signals, then the trend.
+
+## Known issues of the agent line (added 2026-12-01)
+
+1. **A retry can overwrite a change the customer made.** Writing a draft again for the same task replaces the
+   draft. The customer's edits are lost only in a retry of the same task. Accepted on 2026-12-01.
+2. **`ToolRegistry` parameter names are not tidy.** They are left as they are until there is a second tool that is
+   offered to the outside. Then they are made consistent.
 
 ## Mapping from the old plan P1 to P10
 
