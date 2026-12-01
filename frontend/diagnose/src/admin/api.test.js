@@ -1,0 +1,75 @@
+// The calls of the admin page. A fake fetch stands in for the server, so nothing leaves the machine.
+import { afterEach, beforeEach, describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { AdminError, adminApi } from './api.js'
+
+let calls
+let reply
+
+beforeEach(() => {
+  calls = []
+  reply = () => ({ ok: true, status: 200, json: async () => ({}) })
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, method: options.method, headers: options.headers, body: options.body ? JSON.parse(options.body) : undefined })
+    return reply()
+  }
+})
+
+afterEach(() => {
+  delete globalThis.fetch
+})
+
+describe('the facts of a company', () => {
+  const api = adminApi('secret')
+
+  test('every call carries the admin token', async () => {
+    await api.facts(3)
+    assert.equal(calls[0].headers['X-Admin-Token'], 'secret')
+  })
+
+  test('the facts are read, added, changed and removed', async () => {
+    await api.facts(3)
+    await api.saveFact(3, 'price', '49 dollars', 'https://example.com/pricing', 'admin')
+    await api.saveFact(3, 'price', '59 dollars', 'https://example.com/pricing', 'admin')
+    await api.removeFact(3, 'price')
+    assert.deepEqual(calls.map((call) => [call.method, call.url]), [
+      ['GET', '/api/admin/workspaces/3/facts'],
+      ['PUT', '/api/admin/workspaces/3/facts/price'],
+      ['PUT', '/api/admin/workspaces/3/facts/price'],
+      ['DELETE', '/api/admin/workspaces/3/facts/price'],
+    ])
+    assert.deepEqual(calls[1].body, { value: '49 dollars', source: 'https://example.com/pricing', added_by: 'admin' })
+    assert.equal(calls[2].body.value, '59 dollars')
+  })
+
+  test('a name with a slash or a space is sent safely', async () => {
+    await api.removeFact(3, 'a/b c')
+    assert.equal(calls[0].url, '/api/admin/workspaces/3/facts/a%2Fb%20c')
+  })
+
+  test('the voice is read, saved, and missing is not an error', async () => {
+    reply = () => ({ ok: false, status: 404, json: async () => ({ detail: 'This workspace has no brand voice yet.' }) })
+    assert.equal(await api.voice(3), null)
+    reply = () => ({ ok: true, status: 200, json: async () => ({ tone: 'warm' }) })
+    assert.deepEqual(await api.saveVoice(3, { tone: 'warm', use_words: [], avoid_words: [], example: '' }), { tone: 'warm' })
+    assert.equal(calls.at(-1).method, 'PUT')
+    assert.equal(calls.at(-1).url, '/api/admin/workspaces/3/brand-voice')
+  })
+
+  test('another error of the voice is passed on, and a refused fact gives the words of the server', async () => {
+    reply = () => ({ ok: false, status: 500, json: async () => ({ detail: 'Something broke.' }) })
+    await assert.rejects(api.voice(3), (error) => error instanceof AdminError && error.status === 500)
+    reply = () => ({ ok: false, status: 422, json: async () => ({ detail: 'source is needed' }) })
+    await assert.rejects(api.saveFact(3, 'price', 'x', '', 'admin'), /source is needed/)
+  })
+})
+
+describe('the decision', () => {
+  test('the approval says whether the person checked the claims, and never by accident', async () => {
+    const api = adminApi('secret')
+    await api.approve('t1', 2, 'founder', true)
+    await api.approve('t1', 2, 'founder')
+    assert.deepEqual(calls[0].body, { version: 2, approver: 'founder', confirmed_unsupported_claims: true })
+    assert.equal(calls[1].body.confirmed_unsupported_claims, false)
+  })
+})

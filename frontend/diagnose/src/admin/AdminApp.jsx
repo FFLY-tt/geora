@@ -3,6 +3,7 @@ import { AdminError, adminApi, saveToken, savedToken } from './api'
 import TaskList from './TaskList'
 import TaskPage from './TaskPage'
 import TokenGate from './TokenGate'
+import FactsPanel from './FactsPanel'
 import WordpressPanel from './WordpressPanel'
 import { External } from './Markdown'
 import { moment } from './words'
@@ -30,6 +31,8 @@ export default function AdminApp() {
   const [openId, setOpenId] = useState(taskIdFromAddress)
   const [detail, setDetail] = useState(null)
   const [site, setSite] = useState(null)
+  const [facts, setFacts] = useState(null)
+  const [voice, setVoice] = useState(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const api = useRef(adminApi(token))
@@ -107,6 +110,25 @@ export default function AdminApp() {
   }, [token, workspaceId])
 
   useEffect(() => {
+    setFacts(null)
+    setVoice(null)
+    if (!token || !workspaceId) return
+    let stale = false
+    Promise.all([api.current.facts(workspaceId), api.current.voice(workspaceId)])
+      .then(([found, saved]) => {
+        if (stale) return
+        setFacts(found.facts)
+        setVoice(saved)
+      })
+      .catch((error) => {
+        if (!stale && !lostToken(error)) setMessage(error.message)
+      })
+    return () => {
+      stale = true
+    }
+  }, [token, workspaceId, lostToken])
+
+  useEffect(() => {
     setDetail(null)
     if (token && openId) loadDetail()
   }, [token, openId, loadDetail])
@@ -182,7 +204,7 @@ export default function AdminApp() {
           onRetry={() => act(async () => setDetail(await api.current.retry(openId)))}
           onPublish={() => act(async () => setDetail(await api.current.publish(openId)))}
           onSave={(name, parts) => act(async () => setDetail(await api.current.edit(openId, detail.version, name, parts)))}
-          onApprove={(name) => act(async () => setDetail(await api.current.approve(openId, detail.version, name)))}
+          onApprove={(name, confirmed) => act(async () => setDetail(await api.current.approve(openId, detail.version, name, confirmed)))}
           onReject={(name, reason) => act(async () => setDetail(await api.current.reject(openId, detail.version, name, reason)))}
         />
       ) : openId ? (
@@ -238,6 +260,29 @@ export default function AdminApp() {
             onSave={(parts) => act(async () => setSite((await api.current.connectWordpress(workspaceId, parts)).wordpress))}
             onRemove={() => act(async () => { await api.current.disconnectWordpress(workspaceId); setSite(null) })}
           />
+          {facts ? (
+            <FactsPanel
+              key={`${workspaceId}-${voice?.tone ?? ''}-${facts.length}`}
+              facts={facts}
+              voice={voice}
+              busy={busy}
+              onSaveFact={(fact) =>
+                act(async () => {
+                  await api.current.saveFact(workspaceId, fact.field.trim(), fact.value, fact.source, 'admin')
+                  setFacts((await api.current.facts(workspaceId)).facts)
+                  await loadList()
+                })
+              }
+              onRemoveFact={(field) =>
+                act(async () => {
+                  await api.current.removeFact(workspaceId, field)
+                  setFacts((await api.current.facts(workspaceId)).facts)
+                  await loadList()
+                })
+              }
+              onSaveVoice={(saved) => act(async () => setVoice(await api.current.saveVoice(workspaceId, saved)))}
+            />
+          ) : null}
           <TaskList
             tasks={list.tasks}
             jobs={list.jobs}

@@ -21,11 +21,12 @@ let TaskList
 let TokenGate
 let Markdown
 let WordpressPanel
+let FactsPanel
 
 before(async () => {
   renderer = await startRenderer()
-  ;[TaskPage, TaskList, TokenGate, Markdown, WordpressPanel] = (
-    await Promise.all(['TaskPage', 'TaskList', 'TokenGate', 'Markdown', 'WordpressPanel'].map((name) => renderer.load(`/src/admin/${name}.jsx`)))
+  ;[TaskPage, TaskList, TokenGate, Markdown, WordpressPanel, FactsPanel] = (
+    await Promise.all(['TaskPage', 'TaskList', 'TokenGate', 'Markdown', 'WordpressPanel', 'FactsPanel'].map((name) => renderer.load(`/src/admin/${name}.jsx`)))
   ).map((module) => module.default)
 })
 
@@ -240,6 +241,49 @@ describe('the other pages', () => {
     const connected = visibleText(render({ site_url: 'https://example.com', username: 'editor', publish_status: 'publish', has_password: true }))
     assertClean(connected.ours, 'with a site')
     assert.doesNotMatch(render({ site_url: 'https://example.com', username: 'editor', publish_status: 'draft', has_password: true }), /value="[^"]*secret/)
+  })
+
+  const FACTS = [
+    { field: 'price', value: 'Plans start at 49 dollars a month (billed yearly)', source: 'https://example.com/pricing', checked_at: '2026-11-30T20:05:00Z', added_by: 'founder' },
+    { field: 'setup', value: 'Setup takes one afternoon - no code', source: 'Founder call', checked_at: '2026-11-29T10:00:00Z', added_by: 'founder' },
+  ]
+  const VOICE = { tone: 'warm and direct', use_words: ['team', 'plain'], avoid_words: ['synergy'], example: 'We say what we can do.' }
+  const facts = (props = {}) =>
+    renderToStaticMarkup(createElement(FactsPanel, { facts: FACTS, voice: VOICE, onSaveFact: noop, onRemoveFact: noop, onSaveVoice: noop, busy: false, ...props }))
+
+  test('the fact form is plain, with facts and a voice, and with neither', () => {
+    assertClean(visibleText(facts()).ours, 'with facts')
+    assertClean(visibleText(facts({ facts: [], voice: null })).ours, 'empty')
+  })
+
+  test('each fact shows its name, its words, its source and when it was checked, and can be changed or removed', () => {
+    const markup = facts()
+    const text = visibleText(markup).all
+    assert.match(text, /price/)
+    assert.match(text, /https:\/\/example.com\/pricing/)
+    assert.match(text, /Nov 30, 2026/)
+    assert.equal((markup.match(/>Change</g) ?? []).length, 2)
+    assert.equal((markup.match(/>Remove</g) ?? []).length, 2)
+    assert.match(markup, /<span data-external="true"[^>]*>Plans start at 49 dollars/)
+  })
+
+  test('the voice is shown in its fields and the add button waits for a name, a fact and a source', () => {
+    const markup = facts()
+    assert.match(markup, /value="warm and direct"/)
+    assert.match(markup, /value="team, plain"/)
+    assert.match(markup, /value="synergy"/)
+    assert.match(markup, /<button type="submit" class="button button-main" disabled="">Add the fact</)
+    assert.match(facts({ facts: [], voice: null }), /There are no facts yet/)
+    assert.match(facts({ facts: [], voice: null }), /No voice is saved yet/)
+  })
+
+  test('the approve button waits for the check while a claim has no fact, and not otherwise', () => {
+    const waiting = page(CASES['a draft that waits for a decision'])
+    assert.match(waiting, /I checked every highlighted claim/)
+    assert.match(waiting, /<button type="button" class="button button-main" disabled="">Approve this draft</)
+    const backed = page(CASES['a draft with every claim backed'])
+    assert.doesNotMatch(backed, /I checked every highlighted claim/)
+    assert.match(backed, /<button type="button" class="button button-main">Approve this draft</)
   })
 
   test('the words of states, kinds, jobs and the log are plain', () => {

@@ -60,7 +60,21 @@ export const adminApi = (token) => ({
   write: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/write`),
   edit: (taskId, baseVersion, editor, parts) =>
     call(token, 'PUT', `/tasks/${encodeURIComponent(taskId)}/draft`, { base_version: baseVersion, editor, ...parts }),
-  approve: (taskId, version, approver) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/approve`, { version, approver }),
+  approve: (taskId, version, approver, confirmed) =>
+    call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/approve`, { version, approver, confirmed_unsupported_claims: Boolean(confirmed) }),
+  facts: (workspaceId) => call(token, 'GET', `/workspaces/${workspaceId}/facts`),
+  saveFact: (workspaceId, field, value, source, addedBy) =>
+    call(token, 'PUT', `/workspaces/${workspaceId}/facts/${encodeURIComponent(field)}`, { value, source, added_by: addedBy }),
+  removeFact: (workspaceId, field) => call(token, 'DELETE', `/workspaces/${workspaceId}/facts/${encodeURIComponent(field)}`),
+  voice: async (workspaceId) => {
+    try {
+      return await call(token, 'GET', `/workspaces/${workspaceId}/brand-voice`)
+    } catch (error) {
+      if (error instanceof AdminError && error.status === 404) return null
+      throw error
+    }
+  },
+  saveVoice: (workspaceId, voice) => call(token, 'PUT', `/workspaces/${workspaceId}/brand-voice`, voice),
   wordpress: (workspaceId) => call(token, 'GET', `/workspaces/${workspaceId}/wordpress`),
   connectWordpress: (workspaceId, parts) => call(token, 'PUT', `/workspaces/${workspaceId}/wordpress`, parts),
   disconnectWordpress: (workspaceId) => call(token, 'DELETE', `/workspaces/${workspaceId}/wordpress`),
