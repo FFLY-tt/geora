@@ -375,6 +375,71 @@ the cost can grow without limit). Writing the know how into the code (every impr
 
 **Think again when.** A task type appears that cannot be written as fixed steps.
 
+## D23. Paid tracking starts with Perplexity as the first engine
+
+**Decision.** The first engine for paid tracking is Perplexity. ChatGPT and Gemini come later, each after its own
+cost estimate (30 questions x 3 samples x 4 weeks at its current official price). Engines are shown apart and
+never mixed. Decided 2026-12-01.
+
+**Reason.** Perplexity is already in the code and in the free diagnosis, so there is no new connector to build before
+launch. It returns its sources, which the diagnosis needs. A baseline is only comparable with tracking on the same
+engine and model, so the engine must be chosen before the first customer is onboarded.
+
+**Considered and not chosen.** Starting with three engines (three times the cost before any customer pays).
+
+**Think again when.** Perplexity changes its price or its answers in a way that breaks the baseline, or customers ask
+for another engine first.
+
+## D24. Tracking asks 30 questions, 3 times each
+
+**Decision.** Each weekly round asks 30 questions 3 times: 90 answers per engine per week. Not 50 questions x 5.
+Decided 2026-12-01.
+
+**Reason.** More different questions tell more than more repeats of one question, because the answers to one
+question are not independent. 90 answers cost less than 250 and still give a usable trend.
+
+**Think again when.** The measured normal range is too wide to show a real change after the first customers.
+
+## D25. Two baseline rounds in the first week
+
+**Decision.** The baseline is two rounds with the exact tracking spec (for example Monday and Thursday), combined,
+then locked. Decided 2026-12-01.
+
+**Reason.** The difference between the two rounds is the measured normal wobble. It is the base for saying that a
+change is larger than normal wobble. One round gives no such base. The cost is one extra round of 90 answers.
+
+## D26. The normal range comes from a cluster bootstrap by question
+
+**Decision.** The normal range of the combined mention rate is computed by resampling the 30 questions and keeping
+the 3 answers of each question together. Decided 2026-12-01.
+
+**Reason.** The 3 answers to one question are not independent, so treating 90 answers as independent would make the
+range too narrow and show changes that are noise. The earlier Wilson interval assumes independence.
+
+**Considered and not chosen.** The Wilson interval over 90 answers (too narrow here).
+
+## D27. A new question set runs next to the old one for 4 weeks
+
+**Decision.** A locked question set is never edited. If it must change, the new set runs in parallel with the old one
+for 4 weeks, so the two trends can be joined. Decided 2026-12-01.
+
+**Reason.** Editing a set in place breaks the trend and the baseline without a trace. Four weeks is the length of the
+rolling line, so the new set has a full line before the old one stops. The cost is a second set of calls for 4 weeks.
+
+## D28. Competitor names are allowed in tier 3 questions only
+
+**Decision.** The customer's own name never appears in a question. A competitor name may appear only in tier 3
+(long tail and comparison, such as "alternative to X"). Tiers 1 and 2 contain no names. This replaces the earlier
+rule that no question contains any product or company name. Decided 2026-12-01.
+
+**Reason.** Tier 3 questions are the ones real buyers ask with a name in them, and they are the easiest to win, so
+leaving names out would remove the most useful questions. The own name stays out, otherwise the answer would mention
+the customer only because we asked for it. Tiers 1 and 2 stay free of names so their answers do not depend on the
+company, which keeps the shared answers of D6 valid for them.
+
+**Effect on D6.** Only tier 1 and 2 answers can be shared between companies. Tier 3 answers with a competitor name
+depend on that name.
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.
