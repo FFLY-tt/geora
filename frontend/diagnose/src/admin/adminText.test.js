@@ -93,8 +93,11 @@ const CASES = {
   'a draft with every claim backed': detail({ draft: { ...DRAFT, unsupported_claims: [], facts_needed: [] } }),
   'a task with no draft that can be written': detail({ draft: null, version: 1, versions: [], task: { status: 'proposed', can_write: true, has_draft: false } }),
   'a draft being written': detail({ draft: null, version: 1, versions: [], task: { status: 'proposed', has_draft: false }, job: { status: 'running', error: null } }),
+  'a task that cannot be written for lack of facts': detail({
+    draft: null, version: 1, versions: [], task: { status: 'proposed', has_draft: false, can_write: false, write_blocked: 'Add at least 5 facts about the product before writing a draft.' },
+  }),
   'a draft that failed to write': detail({
-    draft: null, version: 1, versions: [], task: { status: 'failed', has_draft: false, failure_reason: 'The step did not work after 3 tries.' },
+    draft: null, version: 1, versions: [], task: { status: 'failed', has_draft: false, can_retry: true, failure_reason: 'The step did not work after 3 tries.' },
     job: { status: 'failed', error: 'The work did not finish after several tries. Please try again later.' },
   }),
 }
@@ -129,6 +132,15 @@ describe('the task page', () => {
     assert.doesNotMatch(page(CASES['a draft being written']), /Write a draft/)
   })
 
+  test('a failed task can be tried again and a task with too few facts says why instead of offering to write', () => {
+    assert.match(page(CASES['a draft that failed to write']), /Try again/)
+    assert.doesNotMatch(page(CASES['a draft that failed to write']), /There is no draft for this task/)
+    const blocked = page(CASES['a task that cannot be written for lack of facts'])
+    assert.match(blocked, /Add at least 5 facts about the product before writing a draft\./)
+    assert.doesNotMatch(blocked, /Write a draft/)
+    assert.doesNotMatch(page(CASES['a draft that waits for a decision']), /Try again/)
+  })
+
   test('the edit button is shown for a draft that can still change and not after the decision', () => {
     assert.match(page(CASES['a draft that waits for a decision']), /Edit the text/)
     assert.doesNotMatch(page(CASES['an approved draft']), /Edit the text/)
@@ -151,6 +163,8 @@ describe('the task list', () => {
   const tasks = [
     { id: 'a', kind: 'pages-for-ai', title: 'Write pages for AI to read on acme.com', status: 'proposed', priority: 85, cost_estimate_usd: 0.3, has_draft: false, can_write: true },
     { id: 'b', kind: 'list-inclusion', title: 'Get Acme into a list on example.com', status: 'proposed', priority: 60, cost_estimate_usd: 0.4, has_draft: false, can_write: false },
+    { id: 'd', kind: 'pages-for-ai', title: 'Write pages for AI to read on beta.com', status: 'failed', priority: 10, cost_estimate_usd: 0.3, has_draft: false, can_write: false, can_retry: true },
+    { id: 'e', kind: 'comparison-page', title: 'Write a comparison page: Acme and Other', status: 'proposed', priority: 10, cost_estimate_usd: 0.3, has_draft: false, can_write: false, write_blocked: 'Add at least 5 facts about the product before writing a draft.' },
     { id: 'c', kind: 'comparison-page', title: 'Write a comparison page: Acme and Rival', status: 'awaiting_approval', priority: 40, cost_estimate_usd: 0.3, has_draft: true, can_write: false },
   ]
   const states = Object.keys(STATE_TEXT)
@@ -169,6 +183,8 @@ describe('the task list', () => {
 
   test('only a task that can be written has the write button', () => {
     assert.equal((list().match(/Write a draft/g) ?? []).length, 1)
+    assert.equal((list().match(/Try again/g) ?? []).length, 1)
+    assert.match(list(), /Add at least 5 facts/)
   })
 })
 

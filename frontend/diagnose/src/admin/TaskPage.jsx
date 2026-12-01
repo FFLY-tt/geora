@@ -15,7 +15,7 @@ function List({ items }) {
 }
 
 /** One task: what it is, the draft with its problems marked, the words to change, and the decision. */
-export default function TaskPage({ detail, onBack, onWrite, onSave, onApprove, onReject, busy, message }) {
+export default function TaskPage({ detail, onBack, onWrite, onRetry, onSave, onApprove, onReject, busy, message }) {
   const { task, draft, approval, job, cost } = detail
   const waiting = task.status === 'awaiting_approval'
   const [editing, setEditing] = useState(false)
@@ -75,11 +75,17 @@ export default function TaskPage({ detail, onBack, onWrite, onSave, onApprove, o
           ) : (
             <>
               {job?.status === 'failed' ? <p role="alert">The last try did not finish. {job.error}</p> : null}
+              {task.can_retry ? (
+                <button type="button" className="button button-main" disabled={busy} onClick={onRetry}>
+                  Try again
+                </button>
+              ) : null}
+              {task.write_blocked ? <p role="status">{task.write_blocked}</p> : null}
               {task.can_write ? (
                 <button type="button" className="button button-main" disabled={busy} onClick={onWrite}>
                   Write a draft
                 </button>
-              ) : (
+              ) : task.can_retry || task.write_blocked ? null : (
                 <p>There is no draft for this task.</p>
               )}
             </>

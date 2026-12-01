@@ -241,6 +241,9 @@ a backup.
 - **Also.** After the deployment and the import on the VPS (`import_local_state.py`), delete the old files
   under `diagnose_service/state/` that were only kept as an import source (`company_categories.json`,
   `judgments/`, and `question_sets.json` once it is imported). Decided 2026-11-28.
+- **Also.** The approval page `/admin` has no login until T4.1 is done (it only needs the admin token). It must not be
+  deployed to the public internet before then. The deployment files leave `/admin` and the `/api/admin` routes out by
+  default: the Caddy file passes through only the customer page and the diagnosis routes. Decided 2026-11-30.
 - **Cost.** Build: M. Run: the VPS, about 5 to 10 euro a month [ASSUMPTION].
 - **Depends on.** T1.4, T1.5.
 
