@@ -408,3 +408,18 @@ class EnoughFactsTests(DraftCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SkillRuleTests(unittest.TestCase):
+    NO_INVENTED_NUMBERS = (
+        "Do not state setup time, number of steps, install method, pricing, plans, limits or any number "
+        "unless it is in the fact library. Write [FACT NEEDED: ...] instead."
+    )
+
+    def test_both_writing_skills_forbid_numbers_that_are_not_in_the_fact_library(self):
+        from pathlib import Path
+
+        for name in ("pages-for-ai", "comparison-page"):
+            text = (Path(draft_writer.__file__).parent / "skills" / name / "SKILL.md").read_text()
+            do_not = text.split("## Do not", 1)[1]
+            self.assertIn(self.NO_INVENTED_NUMBERS, do_not, name)
