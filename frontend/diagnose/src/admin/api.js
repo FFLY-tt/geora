@@ -61,6 +61,10 @@ export const adminApi = (token) => ({
   edit: (taskId, baseVersion, editor, parts) =>
     call(token, 'PUT', `/tasks/${encodeURIComponent(taskId)}/draft`, { base_version: baseVersion, editor, ...parts }),
   approve: (taskId, version, approver) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/approve`, { version, approver }),
+  wordpress: (workspaceId) => call(token, 'GET', `/workspaces/${workspaceId}/wordpress`),
+  connectWordpress: (workspaceId, parts) => call(token, 'PUT', `/workspaces/${workspaceId}/wordpress`, parts),
+  disconnectWordpress: (workspaceId) => call(token, 'DELETE', `/workspaces/${workspaceId}/wordpress`),
+  publish: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/publish`),
   reject: (taskId, version, approver, reason) =>
     call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/reject`, { version, approver, reason }),
 })
