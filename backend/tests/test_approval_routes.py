@@ -16,9 +16,12 @@ import requests
 from agent import draft_writer
 from agent.runtime import tools as runtime_tools
 from api import main as api_main
+from api import task_routes
 from shared import task_states
 from shared.config import Settings
+from shared.db.models import Task
 from shared.db.repositories import agent_jobs, facts, results, tasks
+from shared.db.session import session_scope
 from tests._asgi import call
 from tests.test_draft_writer import CLAIMS, DRAFT_TEXT, VERDICTS, DraftCase, _gemini
 from tests.test_fact_library import _deepseek
@@ -265,24 +268,47 @@ class DecisionTests(ApprovalCase):
         self.assertEqual(self.edit(1, body="x")[0], 409)  # no draft yet
         self.make_draft()
         self.assertEqual(self.api("PUT", f"/tasks/{self.task.id}/draft", {"base_version": 1})[0], 422)
-        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1})[0], 200)
+        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "confirmed_unsupported_claims": True})[0], 200)
         self.assertEqual(self.edit(1, body="too late")[0], 409)
         self.assertEqual(self.api("PUT", "/tasks/missing/draft", {"base_version": 1, "body": "x"})[0], 404)
 
     def test_approving_keeps_a_copy_of_the_version_that_was_seen_and_deciding_twice_changes_nothing(self):
         self.make_draft()
         self.edit(1, body="The words that were approved.")
-        stale = self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "approver": "founder"})
+        stale = self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "approver": "founder", "confirmed_unsupported_claims": True})
         self.assertEqual(stale[0], 409)  # decided on a version that is not the newest
         self.assertEqual(self.detail()["task"]["status"], task_states.AWAITING_APPROVAL)
-        status, _, approved = self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 2, "approver": "founder"})
+        status, _, approved = self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 2, "approver": "founder", "confirmed_unsupported_claims": True})
         self.assertEqual(status, 200)
         self.assertEqual(approved["task"]["status"], task_states.APPROVED)
         self.assertEqual(approved["approval"]["decision"], "approved")
         self.assertEqual(approved["approval"]["content_seen"]["draft"]["body"], "The words that were approved.")
-        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 2})[0], 200)
+        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 2, "confirmed_unsupported_claims": True})[0], 200)
         self.assertEqual(len([l for l in self.detail()["log"] if l["event"] == "decided"]), 1)
         self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/reject", {"version": 2, "reason": "Changed my mind."})[0], 409)
+
+    def test_a_draft_with_claims_that_have_no_fact_needs_the_check_to_be_confirmed(self):
+        self.make_draft()
+        self.assertTrue(self.detail()["draft"]["unsupported_claims"])
+        for body in ({"version": 1}, {"version": 1, "confirmed_unsupported_claims": False}):
+            status, _, answer = self.api("POST", f"/tasks/{self.task.id}/approve", body)
+            self.assertEqual((status, answer["detail"]), (422, task_routes.NEED_CHECK))
+        self.assertEqual(self.detail()["task"]["status"], task_states.AWAITING_APPROVAL)
+        self.assertIsNone(tasks.get_approval(self.task.id))
+        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "confirmed_unsupported_claims": True})[0], 200)
+
+    def test_a_draft_with_every_claim_backed_is_approved_without_the_confirmation(self):
+        self.make_draft()
+        with session_scope() as session:
+            row = session.get(Task, self.task.id)
+            content = dict(row.content)
+            content["draft"] = {**content["draft"], "unsupported_claims": []}
+            row.content = content
+        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1})[0], 200)
+
+    def test_rejecting_never_needs_the_confirmation(self):
+        self.make_draft()
+        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/reject", {"version": 1, "reason": "No."})[0], 200)
 
     def test_a_rejection_needs_a_reason_and_keeps_it(self):
         self.make_draft()
@@ -309,7 +335,7 @@ class DecisionTests(ApprovalCase):
             outcomes.append(self.api("POST", f"/tasks/{self.task.id}/{path}", body)[0])
 
         threads = [
-            threading.Thread(target=go, args=("approve", {"version": 1, "approver": "a"})),
+            threading.Thread(target=go, args=("approve", {"version": 1, "approver": "a", "confirmed_unsupported_claims": True})),
             threading.Thread(target=go, args=("reject", {"version": 1, "approver": "b", "reason": "No."})),
         ]
         [t.start() for t in threads]
@@ -321,7 +347,7 @@ class DecisionTests(ApprovalCase):
     def test_nothing_is_sent_outside_geora_when_a_task_is_approved(self):
         self.make_draft()
         before = len(self.sent)
-        self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1})
+        self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "confirmed_unsupported_claims": True})
         self.assertEqual(len(self.sent), before)
         self.assertEqual(tasks.get(self.task.id).status, task_states.APPROVED)  # it waits for the publish step, which is not built
 

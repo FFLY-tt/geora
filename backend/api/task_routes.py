@@ -30,6 +30,7 @@ STATUS_NAMES = task_states.ALL_STATES
 NEED_REASON = "Please say why you reject this draft."
 OLD_VERSION = "Someone saved a newer copy of this draft. Please reload the page and look again."
 NO_DRAFT = "This task has no draft yet."
+NEED_CHECK = "This draft still has claims with no fact behind them. Please confirm that you checked every one."
 
 
 class PlanBody(BaseModel):
@@ -47,6 +48,7 @@ class EditBody(BaseModel):
 class ApproveBody(BaseModel):
     version: int = Field(..., ge=1)
     approver: str = Field("admin", max_length=200)
+    confirmed_unsupported_claims: bool = False
 
 
 class WordpressBody(BaseModel):
@@ -313,6 +315,10 @@ async def _decide(task_id: str, decision: str, approver: str, version: int, reas
 
 @router.post("/tasks/{task_id}/approve")
 async def approve(task_id: str, body: ApproveBody) -> dict:
+    task = await asyncio.to_thread(_task_or_404, task_id)
+    draft = (task.content or {}).get("draft")
+    if isinstance(draft, dict) and draft.get("unsupported_claims") and not body.confirmed_unsupported_claims:
+        raise HTTPException(status_code=422, detail=NEED_CHECK)
     return await _decide(task_id, "approved", body.approver, body.version)
 
 
