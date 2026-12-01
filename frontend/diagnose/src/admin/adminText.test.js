@@ -20,11 +20,12 @@ let TaskPage
 let TaskList
 let TokenGate
 let Markdown
+let WordpressPanel
 
 before(async () => {
   renderer = await startRenderer()
-  ;[TaskPage, TaskList, TokenGate, Markdown] = (
-    await Promise.all(['TaskPage', 'TaskList', 'TokenGate', 'Markdown'].map((name) => renderer.load(`/src/admin/${name}.jsx`)))
+  ;[TaskPage, TaskList, TokenGate, Markdown, WordpressPanel] = (
+    await Promise.all(['TaskPage', 'TaskList', 'TokenGate', 'Markdown', 'WordpressPanel'].map((name) => renderer.load(`/src/admin/${name}.jsx`)))
   ).map((module) => module.default)
 })
 
@@ -86,6 +87,29 @@ const CASES = {
     task: { status: 'approved' },
     approval: { decision: 'approved', approver: 'founder', reason: null, decided_at: '2026-11-30T20:05:00Z' },
   }),
+  'an approved draft with a site connected': detail({
+    task: { status: 'approved' }, wordpress: { site_url: 'https://example.com', username: 'editor', publish_status: 'draft', has_password: true },
+    approval: { decision: 'approved', approver: 'founder', reason: null, decided_at: '2026-11-30T20:05:00Z' },
+  }),
+  'an approved draft with no site': detail({
+    task: { status: 'approved' }, wordpress: null,
+    approval: { decision: 'approved', approver: 'founder', reason: null, decided_at: '2026-11-30T20:05:00Z' },
+  }),
+  'an approved draft that failed to publish': detail({
+    task: { status: 'approved' }, wordpress: { site_url: 'https://example.com', username: 'editor', publish_status: 'publish', has_password: true },
+    publish_job: { status: 'failed', error: 'The site did not accept the user name or the application password.' },
+    approval: { decision: 'approved', approver: 'founder', reason: null, decided_at: '2026-11-30T20:05:00Z' },
+  }),
+  'an approved draft being published': detail({
+    task: { status: 'approved' }, wordpress: { site_url: 'https://example.com', username: 'editor', publish_status: 'draft', has_password: true },
+    publish_job: { status: 'running', error: null },
+    approval: { decision: 'approved', approver: 'founder', reason: null, decided_at: '2026-11-30T20:05:00Z' },
+  }),
+  'a published draft': detail({
+    task: { status: 'executed' }, wordpress: { site_url: 'https://example.com', username: 'editor', publish_status: 'draft', has_password: true },
+    published: { post_id: 101, link: 'https://example.com/?p=101', status: 'draft', schema_saved: false, schema_note: 'The site needs an SEO plugin or a theme that shows the schema, and it must keep the field geora_schema_jsonld.' },
+    approval: { decision: 'approved', approver: 'founder', reason: null, decided_at: '2026-11-30T20:05:00Z' },
+  }),
   'a rejected draft': detail({
     task: { status: 'rejected' },
     approval: { decision: 'rejected', approver: 'founder', reason: 'Too generic - start again.', decided_at: '2026-11-30T20:05:00Z' },
@@ -141,6 +165,21 @@ describe('the task page', () => {
     assert.doesNotMatch(page(CASES['a draft that waits for a decision']), /Try again/)
   })
 
+  test('the publish button shows only for an approved draft and only with a site connected', () => {
+    assert.match(page(CASES['an approved draft with a site connected']), /Publish to WordPress/)
+    assert.match(page(CASES['an approved draft that failed to publish']), /Publish to WordPress/)
+    for (const label of ['an approved draft with no site', 'an approved draft being published', 'a published draft', 'a draft that waits for a decision', 'a rejected draft']) {
+      assert.doesNotMatch(page(CASES[label]), /Publish to WordPress/, label)
+    }
+    assert.match(page(CASES['an approved draft with no site']), /Connect a WordPress site/)
+  })
+
+  test('a published draft shows the link to the post and the note about the schema', () => {
+    const markup = page(CASES['a published draft'])
+    assert.match(markup, /href="https:\/\/example.com\/\?p=101"/)
+    assert.match(markup, /SEO plugin/)
+  })
+
   test('the edit button is shown for a draft that can still change and not after the decision', () => {
     assert.match(page(CASES['a draft that waits for a decision']), /Edit the text/)
     assert.doesNotMatch(page(CASES['an approved draft']), /Edit the text/)
@@ -193,6 +232,14 @@ describe('the other pages', () => {
     assertClean(visibleText(renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: '', checking: false }))).ours, 'token page')
     assertClean(visibleText(renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: 'That token is not right.', checking: false }))).ours, 'token error')
     assert.match(renderToStaticMarkup(createElement(Markdown, { text: '## Hi', claims: [] })), /<h3>/)
+  })
+
+  test('the WordPress form is plain, with a site and without', () => {
+    const render = (site) => renderToStaticMarkup(createElement(WordpressPanel, { site, onSave: noop, onRemove: noop, busy: false }))
+    assertClean(visibleText(render(null)).ours, 'no site')
+    const connected = visibleText(render({ site_url: 'https://example.com', username: 'editor', publish_status: 'publish', has_password: true }))
+    assertClean(connected.ours, 'with a site')
+    assert.doesNotMatch(render({ site_url: 'https://example.com', username: 'editor', publish_status: 'draft', has_password: true }), /value="[^"]*secret/)
   })
 
   test('the words of states, kinds, jobs and the log are plain', () => {

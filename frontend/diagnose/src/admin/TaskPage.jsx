@@ -15,8 +15,8 @@ function List({ items }) {
 }
 
 /** One task: what it is, the draft with its problems marked, the words to change, and the decision. */
-export default function TaskPage({ detail, onBack, onWrite, onRetry, onSave, onApprove, onReject, busy, message }) {
-  const { task, draft, approval, job, cost } = detail
+export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, onSave, onApprove, onReject, busy, message }) {
+  const { task, draft, approval, job, cost, published, wordpress, publish_job: publishJob } = detail
   const waiting = task.status === 'awaiting_approval'
   const [editing, setEditing] = useState(false)
   const [rejecting, setRejecting] = useState(false)
@@ -199,6 +199,45 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onSave, onA
                 </>
               ) : null}
             </p>
+          ) : null}
+
+          {task.status === 'approved' ? (
+            <div className="decision">
+              {publishJob && (publishJob.status === 'queued' || publishJob.status === 'running') ? (
+                <p role="status">Publishing. {JOB_TEXT[publishJob.status]}. This page updates by itself.</p>
+              ) : wordpress ? (
+                <>
+                  {publishJob?.status === 'failed' ? (
+                    <p className="notice notice-bad" role="alert">
+                      The last try did not work. <External>{publishJob.error}</External>
+                    </p>
+                  ) : null}
+                  <div className="actions">
+                    <button type="button" className="button button-main" disabled={busy} onClick={onPublish}>
+                      Publish to WordPress
+                    </button>
+                    <span className="hint">
+                      {wordpress.publish_status === 'publish' ? 'The post goes live at once.' : 'The post is saved as a draft in WordPress.'}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <p className="hint">Connect a WordPress site for this company on the first page, then come back to publish.</p>
+              )}
+            </div>
+          ) : null}
+          {task.status === 'executed' && published ? (
+            <div className="notice notice-good" role="status">
+              <p>
+                {published.status === 'publish' ? 'The post is live.' : 'The post is saved as a draft in WordPress.'}{' '}
+                {published.link ? (
+                  <a href={published.link} target="_blank" rel="noreferrer noopener">
+                    <External>Open the post</External>
+                  </a>
+                ) : null}
+              </p>
+              {published.schema_note ? <p className="hint">{published.schema_note}</p> : null}
+            </div>
           ) : null}
 
           {waiting && !editing ? (

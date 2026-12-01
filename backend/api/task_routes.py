@@ -16,9 +16,10 @@ from sqlalchemy import select
 
 from api.fact_routes import require_admin
 from agent import draft_writer
-from shared import task_states
+from agent.connectors import wordpress
+from shared import secret_box, task_states
 from shared.db.models import Workspace
-from shared.db.repositories import agent_jobs, api_calls, facts, results, tasks
+from shared.db.repositories import agent_jobs, api_calls, facts, results, tasks, wordpress as wordpress_repo
 from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,14 @@ class EditBody(BaseModel):
 class ApproveBody(BaseModel):
     version: int = Field(..., ge=1)
     approver: str = Field("admin", max_length=200)
+
+
+class WordpressBody(BaseModel):
+    site_url: str = Field(..., max_length=300)
+    username: str = Field(..., max_length=200)
+    # Write only: it is never sent back. Empty keeps the password that is stored.
+    app_password: str | None = Field(None, max_length=200)
+    publish_status: str = Field("draft", max_length=20)
 
 
 class RejectBody(ApproveBody):
@@ -116,6 +125,9 @@ def _detail(task_id: str) -> dict:
             "decided_at": approval.decided_at.isoformat(), "content_seen": approval.content_seen,
         },
         "job": _job_json(agent_jobs.latest_for_key(f"write_draft:{task_id}")),
+        "publish_job": _job_json(agent_jobs.latest_for_key(f"publish_wordpress:{task_id}")),
+        "published": content.get("published"),
+        "wordpress": None if (site := wordpress_repo.get_public(task.workspace_id)) is None else site.as_dict(),
         "cost": {"spent_usd": str(spent), "model_calls": calls},
         "log": tasks.log_lines(task_id),
     }
@@ -227,6 +239,56 @@ async def edit_draft(task_id: str, body: EditBody) -> dict:
         raise HTTPException(status_code=409, detail=NO_DRAFT) from None
     except task_states.InvalidMove:
         raise HTTPException(status_code=409, detail="This draft can no longer be changed.") from None
+    return await asyncio.to_thread(_detail, task_id)
+
+
+# -- WordPress --
+
+
+@router.get("/workspaces/{workspace_id}/wordpress")
+async def read_wordpress(workspace_id: int) -> dict:
+    await _need_workspace(workspace_id)
+    site = await asyncio.to_thread(wordpress_repo.get_public, workspace_id)
+    return {"wordpress": site.as_dict() if site else None}
+
+
+@router.put("/workspaces/{workspace_id}/wordpress")
+async def connect_wordpress(workspace_id: int, body: WordpressBody) -> dict:
+    """Save the WordPress site of a company. The application password is encrypted and never returned."""
+    await _need_workspace(workspace_id)
+    try:
+        site_url = wordpress.normalize_site_url(body.site_url)
+        saved = await asyncio.to_thread(wordpress_repo.put, workspace_id, site_url, body.username, body.app_password, body.publish_status)
+    except wordpress.WordPressError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except secret_box.SecretsKeyMissing as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    logger.info("Workspace %s: WordPress site %s connected", workspace_id, site_url)
+    return {"wordpress": saved.as_dict()}
+
+
+@router.delete("/workspaces/{workspace_id}/wordpress")
+async def disconnect_wordpress(workspace_id: int) -> dict:
+    await _need_workspace(workspace_id)
+    if not await asyncio.to_thread(wordpress_repo.delete, workspace_id):
+        raise HTTPException(status_code=404, detail="No WordPress site is connected.")
+    return {"wordpress": None}
+
+
+@router.post("/tasks/{task_id}/publish", status_code=202)
+async def publish_task(task_id: str) -> dict:
+    """Publish an approved task to the WordPress site of its company. Pressing twice shares one job. Nothing else can publish."""
+    task = await asyncio.to_thread(_task_or_404, task_id)
+    if task.status == task_states.EXECUTED:
+        return await asyncio.to_thread(_detail, task_id)  # already published: the answer is what was stored
+    if task.status != task_states.APPROVED:
+        raise HTTPException(status_code=409, detail="Only an approved draft can be published.")
+    if await asyncio.to_thread(wordpress_repo.get_public, task.workspace_id) is None:
+        raise HTTPException(status_code=422, detail="Connect a WordPress site to this company first.")
+    job, created = await asyncio.to_thread(agent_jobs.enqueue, "publish_wordpress", task.workspace_id, f"publish_wordpress:{task_id}", {"task_id": task_id})
+    logger.info("Task %s: publish requested (job %s, %s)", task_id, job.id, "queued" if created else "already queued")
     return await asyncio.to_thread(_detail, task_id)
 
 

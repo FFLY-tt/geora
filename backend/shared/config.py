@@ -177,9 +177,14 @@ class Settings:
     database_url: SecretStr | None = None
     # The token of the founder's own tools (fact library routes). Until login exists (T4.1) those routes only work with it.
     admin_token: SecretStr | None = None
+    # The key that encrypts the secrets kept for a workspace (the application password of a WordPress site). A Fernet key, made by the
+    # owner (see shared/secret_box.py). Without it nothing is stored and the connectors refuse to work.
+    secrets_key: SecretStr | None = None
+    # Lets the WordPress connector reach a site on this machine over http. For tests on a laptop only, never on a server.
+    wordpress_allow_local: bool = False
 
     def __post_init__(self):
-        for name in ("perplexity_api_key", "deepseek_api_key", "anthropic_api_key", "database_url", "admin_token"):
+        for name in ("perplexity_api_key", "deepseek_api_key", "anthropic_api_key", "database_url", "admin_token", "secrets_key"):
             value = getattr(self, name)
             if isinstance(value, str):
                 object.__setattr__(self, name, SecretStr(value))
@@ -201,6 +206,10 @@ class Settings:
         if self.answer_engine == "vertex_gemini":
             return bool(self.vertex_project_id) and bool(self.vertex_model)
         return bool(self.perplexity_api_key)
+
+    def secrets_key_value(self) -> str:
+        """The key as plain text, only to build the cipher. Empty when not set."""
+        return self.secrets_key.get_secret_value() if self.secrets_key else ""
 
     def admin_token_value(self) -> str:
         """The admin token as plain text, only to compare with the one sent. Empty when not set."""
@@ -326,6 +335,8 @@ def _load_settings() -> Settings:
         min_successful_answers=_load_number("MIN_SUCCESSFUL_ANSWERS", int, 10),
         database_url=_secret("DATABASE_URL"),
         admin_token=_secret("ADMIN_TOKEN"),
+        secrets_key=_secret("SECRETS_KEY"),
+        wordpress_allow_local=(os.getenv("WORDPRESS_ALLOW_LOCAL") or "").strip().lower() in ("1", "true", "yes"),
     )
 
 

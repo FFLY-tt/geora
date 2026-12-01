@@ -11,8 +11,9 @@ import threading
 from datetime import timedelta
 
 from agent import draft_writer, planning
-from agent.runtime import StepBusy, StepFailed
-from shared import providers, task_states
+from agent.connectors import wordpress
+from agent.runtime import StepBusy, StepFailed, ToolRefused, ToolRegistry
+from shared import providers, secret_box, task_states
 from shared.db.repositories import agent_jobs, results, tasks
 
 logger = logging.getLogger("worker")
@@ -75,7 +76,44 @@ def write_draft_job(job: agent_jobs.AgentJobView) -> dict:
     return {"task_id": task_id}
 
 
-HANDLERS = {"plan": plan_job, "write_draft": write_draft_job}
+def publish_wordpress_job(job: agent_jobs.AgentJobView) -> dict:
+    """
+    Put the approved draft of a task on the WordPress site of its workspace, then move the task to executed. Only an approved task is
+    published (the registry refuses the tool otherwise). A task that is executed already returns what was stored, so a repeat does
+    nothing. A failure leaves the task approved, so the person can press the button again.
+    """
+    task_id = str(job.payload.get("task_id") or "")
+    try:
+        task = tasks.get(task_id)
+    except tasks.TaskNotFound:
+        raise JobFailed("We could not find this task.") from None
+    if task.workspace_id != job.workspace_id:
+        raise JobFailed("This task belongs to another workspace.")
+    if task.status == task_states.EXECUTED:
+        return (task.content or {}).get("published") or {}
+    registry = ToolRegistry()
+    wordpress.register(registry)
+    tasks.log(task_id, "publish_started", "WordPress")
+    try:
+        published = registry.call(wordpress.TOOL_NAME, task_id, f"{task_id}:publish", for_task=task_id)
+    except ToolRefused:
+        raise JobFailed("This task is not approved, so nothing was published.") from None
+    except (secret_box.SecretsKeyMissing, secret_box.SecretsUnreadable) as error:
+        tasks.log(task_id, "publish_failed", str(error))
+        raise JobFailed(str(error)) from None
+    except wordpress.WordPressError as error:
+        tasks.log(task_id, "publish_failed", str(error), {"permanent": error.permanent})
+        if error.permanent:
+            raise JobFailed(str(error)) from None
+        raise
+    current = tasks.get(task_id)
+    tasks.update_content(task_id, {**current.content, "published": published})
+    tasks.move(task_id, task_states.EXECUTED)
+    tasks.log(task_id, "published", published.get("link") or "", {"post_id": published.get("post_id"), "status": published.get("status")})
+    return published
+
+
+HANDLERS = {"plan": plan_job, "write_draft": write_draft_job, "publish_wordpress": publish_wordpress_job}
 
 
 class _Heartbeat:
