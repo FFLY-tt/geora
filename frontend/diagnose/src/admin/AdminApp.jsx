@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AdminError, adminApi, saveToken, savedToken } from './api'
 import TaskList from './TaskList'
 import TaskPage from './TaskPage'
+import QuestionSetsPage from './QuestionSetsPage'
 import TokenGate from './TokenGate'
 import FactsPanel from './FactsPanel'
 import WordpressPanel from './WordpressPanel'
@@ -34,6 +35,7 @@ export default function AdminApp() {
   const [facts, setFacts] = useState(null)
   const [voice, setVoice] = useState(null)
   const [message, setMessage] = useState('')
+  const [page, setPage] = useState('tasks')
   const [busy, setBusy] = useState(false)
   const api = useRef(adminApi(token))
   api.current = adminApi(token)
@@ -185,13 +187,22 @@ export default function AdminApp() {
           Leave
         </button>
       </header>
-      {message && !openId ? (
+      <nav className="tabs" aria-label="Pages">
+        <button type="button" className={page === 'tasks' ? 'button button-main' : 'button'} onClick={() => setPage('tasks')}>
+          Tasks
+        </button>
+        <button type="button" className={page === 'questions' ? 'button button-main' : 'button'} onClick={() => setPage('questions')}>
+          Question sets
+        </button>
+      </nav>
+      {page === 'questions' ? <QuestionSetsPage api={api} lostToken={lostToken} /> : null}
+      {page === 'questions' ? null : message && !openId ? (
         <p className="notice notice-bad" role="alert">
           {message}
         </p>
       ) : null}
 
-      {openId && detail ? (
+      {page === 'questions' ? null : openId && detail ? (
         <TaskPage
           detail={detail}
           busy={busy}

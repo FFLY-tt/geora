@@ -22,11 +22,12 @@ let TokenGate
 let Markdown
 let WordpressPanel
 let FactsPanel
+let QuestionSetsPanel
 
 before(async () => {
   renderer = await startRenderer()
-  ;[TaskPage, TaskList, TokenGate, Markdown, WordpressPanel, FactsPanel] = (
-    await Promise.all(['TaskPage', 'TaskList', 'TokenGate', 'Markdown', 'WordpressPanel', 'FactsPanel'].map((name) => renderer.load(`/src/admin/${name}.jsx`)))
+  ;[TaskPage, TaskList, TokenGate, Markdown, WordpressPanel, FactsPanel, QuestionSetsPanel] = (
+    await Promise.all(['TaskPage', 'TaskList', 'TokenGate', 'Markdown', 'WordpressPanel', 'FactsPanel', 'QuestionSetsPanel'].map((name) => renderer.load(`/src/admin/${name}.jsx`)))
   ).map((module) => module.default)
 })
 
@@ -305,6 +306,73 @@ describe('the other pages', () => {
     for (const refusal of REFUSALS) assertClean(factError(refusal), refusal)
     assert.equal(factError('source is needed'), 'Please fill in the source box.')
     assert.doesNotMatch(factError('use_words must be a list of words'), /use_words/)
+  })
+
+  const CATEGORIES = [
+    { category_id: 'web', category_name: 'Web Script Monitoring', current_version: 4, tiered: false, draft: null, competitors: null },
+    { category_id: 'crm', category_name: 'Sales CRM Software', current_version: 5, tiered: true, draft: { version: 6, ready: false }, competitors: { status: 'approved', kept: 3, found: 5 } },
+  ]
+  const LIST = {
+    category_id: 'crm', status: 'approved', reviewed_by: 'founder', reviewed_at: '2026-12-02T10:00:00Z',
+    selected: ['Reflectiz'],
+    candidates: [
+      { name: 'Reflectiz', mentions: 4, source: 'answers+known list' }, { name: 'Jscrambler', mentions: 2, source: 'answers' },
+      { name: 'Cookiebot', mentions: 0, source: 'known list' }, { name: 'Acme Guard', mentions: 0, source: 'manual' },
+    ],
+  }
+  const draftOf = (over = {}) => ({
+    category_id: 'crm', category_name: 'Sales CRM Software', version: 6, revision: 2, ready: true, problems: [], counts: { 1: 5, 2: 5, 3: 5 }, competitors: ['Reflectiz'],
+    questions: Array.from({ length: 15 }, (_, index) => ({ index, tier: 1 + Math.floor(index / 5), question: `Which tool is best for team ${index} (really)?`.replace(/[()]/g, ''), issues: [] })),
+    ...over,
+  })
+  const REVIEWS = [
+    { version: 6, actor: 'founder', action: 'draft_created', detail: {}, at: '2026-12-02T10:00:00Z' },
+    { version: 6, actor: 'anna', action: 'question_edited', detail: {}, at: '2026-12-02T10:05:00Z' },
+  ]
+  const sets = (props = {}) =>
+    renderToStaticMarkup(createElement(QuestionSetsPanel, {
+      categories: CATEGORIES, categoryId: 'crm', onPick: noop, competitors: LIST, draft: draftOf(), reviews: REVIEWS, busy: false, message: '',
+      handlers: { find: noop, saveCompetitors: noop, make: noop, edit: noop, remove: noop, regenerate: noop, approve: noop, discard: noop }, ...props,
+    }))
+
+  test('the question set page is plain in every state', () => {
+    assertClean(visibleText(sets()).ours, 'a draft that is ready')
+    const broken = draftOf({
+      ready: false, counts: { 1: 4, 2: 5, 3: 5 }, problems: ['Tier 1 has 4 questions and needs 5.', 'Question 3 contains the product name Jscrambler.'],
+      questions: draftOf().questions.map((item) => (item.index === 2 ? { ...item, issues: ['contains the product name Jscrambler'] } : item)),
+    })
+    assertClean(visibleText(sets({ draft: broken })).ours, 'a draft with problems')
+    assertClean(visibleText(sets({ draft: null, reviews: [] })).ours, 'no draft')
+    assertClean(visibleText(sets({ competitors: null, draft: null, categoryId: 'web' })).ours, 'no competitors yet')
+    assertClean(visibleText(sets({ categories: [], categoryId: '' })).ours, 'no categories')
+    assertClean(visibleText(sets({ message: 'Someone changed this draft. Please reload the page and look again.' })).ours, 'an error')
+  })
+
+  test('a draft can be approved only when every check passed', () => {
+    assert.match(sets(), /<button type="button" class="button button-main">Approve and lock this set</)
+    const broken = draftOf({ ready: false, problems: ['Tier 1 has 4 questions and needs 5.'] })
+    const markup = sets({ draft: broken })
+    assert.match(markup, /<button type="button" class="button button-main" disabled="">Approve and lock this set</)
+    assert.match(markup, /You cannot approve yet/)
+    assert.doesNotMatch(sets(), /You cannot approve yet/)
+  })
+
+  test('a draft can be made only from a list of competitors that was reviewed', () => {
+    assert.match(sets({ draft: null }), /<button type="button" class="button button-main">Make a draft</)
+    const waiting = sets({ draft: null, competitors: { ...LIST, status: 'candidates', selected: [], reviewed_by: null, reviewed_at: null } })
+    assert.match(waiting, /<button type="button" class="button button-main" disabled="">Make a draft</)
+    assert.match(waiting, /Review the competitors first/)
+  })
+
+  test('the questions are in three groups of five, with the kept competitors ticked, and the names of products are marked as not ours', () => {
+    const markup = sets()
+    for (const title of ['Group 1: general questions', 'Group 2: specific situations', 'Group 3: comparisons']) assert.match(markup, new RegExp(title))
+    assert.equal((markup.match(/Ask for a new question/g) ?? []).length, 15)
+    assert.match(markup, /<input type="checkbox" checked=""\/?>\s*<span data-external="true">Reflectiz</)
+    assert.doesNotMatch(markup, /<input type="checkbox" checked=""\/?>\s*<span data-external="true">Jscrambler</)
+    assert.match(markup, /<textarea rows="2">Which tool is best for team 0/)
+    assert.match(markup, /Who did what/)
+    assert.match(visibleText(markup).all, /Changed a question by anna on Dec 2, 2026/)
   })
 
   test('the words of states, kinds, jobs and the log are plain', () => {
