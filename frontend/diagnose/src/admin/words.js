@@ -67,3 +67,19 @@ export function logText(line) {
   if (line.event === 'decided') return line.details?.decision === 'approved' ? 'The draft was approved.' : 'The draft was rejected.'
   return LOG_TEXT[line.event] ?? 'Something happened.'
 }
+
+/** The sentence a person sees when the fact library refuses something. The server words are short and technical, so they are rewritten here. */
+export function factError(message) {
+  const text = String(message ?? '')
+  const missing = text.match(/^(\w+) is needed$/)
+  if (missing) {
+    const box = { field: 'name', value: 'fact', source: 'source' }[missing[1]]
+    return box ? `Please fill in the ${box} box.` : 'Please fill in every box.'
+  }
+  if (/brand voice is empty/i.test(text)) return 'Please fill in at least one box of the voice.'
+  if (/cannot be both used and avoided/i.test(text)) return 'A word is in both lists. Take it out of one of them.'
+  if (/must be a list of words/i.test(text)) return 'Please separate the words with commas.'
+  if (/could not find this fact/i.test(text)) return 'This fact is already gone. Please reload the page.'
+  if (/monthly spending limit|not available/i.test(text)) return text
+  return 'We could not save this. Please check the boxes and try again.'
+}

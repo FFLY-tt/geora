@@ -6,7 +6,7 @@ import TokenGate from './TokenGate'
 import FactsPanel from './FactsPanel'
 import WordpressPanel from './WordpressPanel'
 import { External } from './Markdown'
-import { moment } from './words'
+import { factError, moment } from './words'
 
 const POLL_MS = 3000
 
@@ -144,7 +144,7 @@ export default function AdminApp() {
     return () => window.clearInterval(timer)
   }, [token, working, openId, loadList, loadDetail])
 
-  const act = async (work) => {
+  const act = async (work, explain = (text) => text) => {
     setBusy(true)
     setMessage('')
     try {
@@ -152,7 +152,7 @@ export default function AdminApp() {
       return true
     } catch (error) {
       if (!lostToken(error)) {
-        setMessage(error.message)
+        setMessage(explain(error.message))
         if (error instanceof AdminError && error.status === 409) loadDetail()
       }
       return false
@@ -271,16 +271,16 @@ export default function AdminApp() {
                   await api.current.saveFact(workspaceId, fact.field.trim(), fact.value, fact.source, 'admin')
                   setFacts((await api.current.facts(workspaceId)).facts)
                   await loadList()
-                })
+                }, factError)
               }
               onRemoveFact={(field) =>
                 act(async () => {
                   await api.current.removeFact(workspaceId, field)
                   setFacts((await api.current.facts(workspaceId)).facts)
                   await loadList()
-                })
+                }, factError)
               }
-              onSaveVoice={(saved) => act(async () => setVoice(await api.current.saveVoice(workspaceId, saved)))}
+              onSaveVoice={(saved) => act(async () => setVoice(await api.current.saveVoice(workspaceId, saved)), factError)}
             />
           ) : null}
           <TaskList
