@@ -80,10 +80,11 @@ def extract(category_id: str) -> dict:
         for name in names:
             if any(tiered_questions._is_company(name, term) for term in companies):
                 continue
-            mentions = sum(1 for answer in answers if engine._product_name_in_text(name, answer))
+            answer_ids = [i for i, answer in enumerate(answers) if engine._product_name_in_text(name, answer)]
+            mentions = len(answer_ids)
             if source == "answers" and mentions == 0:
                 continue  # a name the model gave that no answer contains is not trusted
-            entry = candidates.setdefault(name.lower(), {"name": name, "sources": [], "mentions": mentions})
+            entry = candidates.setdefault(name.lower(), {"name": name, "sources": [], "mentions": mentions, "answer_ids": answer_ids})
             if source not in entry["sources"]:
                 entry["sources"].append(source)
     ranked = sorted(candidates.values(), key=lambda c: (-c["mentions"], c["name"].lower()))

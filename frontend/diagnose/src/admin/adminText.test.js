@@ -372,6 +372,23 @@ describe('the other pages', () => {
     assertClean(visibleText(sets()).all, 'new draft button')
   })
 
+  test('two names of one product are joined: the second is counted with the first and only the first can be kept', () => {
+    const joined = sets({
+      competitors: {
+        ...LIST,
+        aliases: { Reflectiz: ['Acme Guard'] },
+        candidates: LIST.candidates.map((c) => ({ ...c, mentions_total: c.name === 'Reflectiz' ? 5 : c.mentions })),
+      },
+    })
+    const text = visibleText(joined)
+    assert.match(text.all, /Counted with Reflectiz ?\./)
+    assert.match(text.all, /Named in 5 answers with the other ways of writing it\./)
+    assert.equal((joined.match(/Same product as/g) ?? []).length, 3, 'a first name that has other names has no choice, the others have one')
+    assert.equal((joined.match(/type="checkbox"/g) ?? []).length, 3, 'an alias has no box of its own')
+    assertClean(text.all, 'joined names')
+    assert.doesNotMatch(sets(), /Counted with/)
+  })
+
   test('the questions are in three groups of five, with the kept competitors ticked, and the names of products are marked as not ours', () => {
     const markup = sets()
     for (const title of ['Group 1: general questions', 'Group 2: specific situations', 'Group 3: comparisons']) assert.match(markup, new RegExp(title))

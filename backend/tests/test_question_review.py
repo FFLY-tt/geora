@@ -134,6 +134,100 @@ class CompetitorListTests(ReviewCase):
         self.assertEqual(competitor_lists.approved_names(CATEGORY_ID), [])
 
 
+class AliasTests(ReviewCase):
+    """Different ways of writing one product are joined into one competitor with a main name and aliases."""
+
+    ANSWERS_WITH_ALIASES = [
+        "Try Jscrambler or Scrambler Labs.",  # both ways of writing it, one answer
+        "Reflectiz is a good choice. Scrambler Labs too.",
+        "Source Defense works for small shops.",
+    ]
+
+    def setUp(self):
+        super().setUp()
+        runs = [{"status": "ok", "answer_text": answer} for answer in self.ANSWERS_WITH_ALIASES]
+        entry = {"company_name": "Feroot Security", "domain": "feroot.com", "dimensions": [{"dimension": "citation_visibility", "details": {"per_query_results": [{"runs": runs}]}}]}
+        results.add_result("feroot.com", entry, timedelta(hours=2), "d-2", created_at=None)
+
+    def found(self):
+        found, _ = self.find(products=("Jscrambler", "Scrambler Labs", "Reflectiz", "Source Defense"))
+        return {c["name"]: c for c in found["candidates"]}
+
+    def test_an_alias_is_counted_with_its_main_name_once_per_answer(self):
+        names = self.found()
+        self.assertEqual(names["Jscrambler"]["answer_ids"], [0])
+        self.assertEqual(names["Scrambler Labs"]["answer_ids"], [0, 1])
+        done = competitor_lists.review(CATEGORY_ID, ["Jscrambler", "Reflectiz"], [], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Scrambler Labs"]}])
+        totals = {c["name"]: c["mentions_total"] for c in done["candidates"]}
+        self.assertEqual(totals["Jscrambler"], 2)  # answers 0 and 1, and answer 0 counts once
+        self.assertEqual(totals["Reflectiz"], 1)
+        self.assertEqual(done["aliases"], {"Jscrambler": ["Scrambler Labs"]})
+
+    def test_questions_use_the_main_name_and_an_alias_is_not_kept_on_its_own(self):
+        self.found()
+        done = competitor_lists.review(CATEGORY_ID, ["Jscrambler", "Scrambler Labs", "Reflectiz", "Source Defense"], [], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Scrambler Labs"]}])
+        self.assertEqual(done["selected"], ["Jscrambler", "Reflectiz", "Source Defense"])
+        self.assertEqual(competitor_lists.approved_names(CATEGORY_ID), ["Jscrambler", "Reflectiz", "Source Defense"])
+        self.assertEqual(competitor_lists.approved_names_with_aliases(CATEGORY_ID), ["Jscrambler", "Reflectiz", "Source Defense", "Scrambler Labs"])
+        seen = []
+        ask = _asker({1: [TIER1], 2: [TIER2], 3: [TIER3]})
+
+        def spy(tier, description, allowed, feedback=()):
+            seen.append(list(allowed))
+            return ask(tier, description, allowed, feedback)
+
+        review_module.create_draft(CATEGORY_ID, "founder", ask=spy, review=_pass)
+        self.assertEqual(seen[0], ["Jscrambler", "Reflectiz", "Source Defense"])
+
+    def test_the_main_name_of_a_group_is_kept_even_when_it_was_not_ticked(self):
+        self.found()
+        done = competitor_lists.review(CATEGORY_ID, [], [], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Scrambler Labs"]}])
+        self.assertEqual(done["selected"], ["Jscrambler"])
+
+    def test_a_question_that_names_an_alias_of_a_kept_competitor_passes_the_checks_and_a_stranger_does_not(self):
+        self.found()
+        competitor_lists.review(CATEGORY_ID, ["Jscrambler", "Reflectiz", "Source Defense"], [], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Scrambler Labs"]}])
+        shown = review_module.create_draft(CATEGORY_ID, "founder", ask=_asker({1: [TIER1], 2: [TIER2], 3: [TIER3]}), review=_pass)
+        edited = review_module.edit_question(CATEGORY_ID, 10, "What is a good alternative to Scrambler Labs for a bank?", shown["revision"], "founder")
+        self.assertTrue(edited["ready"], edited["problems"])
+        tier1 = review_module.edit_question(CATEGORY_ID, 0, "Is Scrambler Labs the best tool for a shop?", edited["revision"], "founder")
+        self.assertFalse(tier1["ready"])  # names are for tier 3 only
+
+    def test_wrong_groups_are_refused(self):
+        self.found()
+        review = competitor_lists.review
+        with self.assertRaises(competitor_lists.NameUnknown):
+            review(CATEGORY_ID, [], [], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Nobody"]}])
+        with self.assertRaises(competitor_lists.BadMerge):  # one name in two groups
+            review(CATEGORY_ID, [], [], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Reflectiz"]}, {"name": "Source Defense", "aliases": ["Reflectiz"]}])
+        with self.assertRaises(competitor_lists.BadMerge):  # a name that is a main name and an alias
+            review(CATEGORY_ID, [], [], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Reflectiz"]}, {"name": "Reflectiz", "aliases": ["Source Defense"]}])
+        self.assertEqual(competitor_lists.get(CATEGORY_ID)["status"], "candidates")
+
+    def test_a_group_is_replaced_by_the_next_review_and_kept_when_none_is_sent(self):
+        self.found()
+        group = [{"name": "Jscrambler", "aliases": ["Scrambler Labs"]}]
+        competitor_lists.review(CATEGORY_ID, ["Reflectiz"], [], [], "founder", merged=group)
+        kept = competitor_lists.review(CATEGORY_ID, ["Reflectiz"], [], [], "founder")
+        self.assertEqual(kept["aliases"], {"Jscrambler": ["Scrambler Labs"]})
+        undone = competitor_lists.review(CATEGORY_ID, ["Reflectiz", "Jscrambler", "Scrambler Labs"], [], [], "founder", merged=[])
+        self.assertEqual(undone["aliases"], {})
+        self.assertEqual(undone["selected"], ["Reflectiz", "Jscrambler", "Scrambler Labs"])
+        self.assertEqual({c["name"]: c["mentions_total"] for c in undone["candidates"]}["Jscrambler"], 1)
+
+    def test_removing_a_name_takes_it_out_of_its_group(self):
+        self.found()
+        competitor_lists.review(CATEGORY_ID, [], [], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Scrambler Labs"]}])
+        again, _ = self.find(products=("Reflectiz",))  # a search again: the names that are still candidates stay joined
+        self.assertEqual(again["aliases"], {"Jscrambler": ["Scrambler Labs"]})
+        gone = competitor_lists.review(CATEGORY_ID, [], [], ["Scrambler Labs"], "founder")
+        self.assertEqual(gone["aliases"], {})
+
+    def test_a_list_saved_before_the_answer_numbers_were_kept_counts_the_largest_of_the_group(self):
+        old = [{"name": "Aha", "mentions": 6}, {"name": "Aha!", "mentions": 6}, {"name": "Jira", "mentions": 12}]
+        totals = {c["name"]: c["mentions_total"] for c in competitor_lists.with_totals(old, {"Aha": ["Aha!"]})}
+        self.assertEqual(totals, {"Aha": 6, "Aha!": 6, "Jira": 12})
+
 class DraftTests(ReviewCase):
     def test_a_draft_is_not_used_by_the_diagnosis_until_it_is_approved(self):
         shown = self.draft()
@@ -388,6 +482,18 @@ class RouteTests(ReviewCase):
         status, _, shown = self.api("GET", f"/categories/{CATEGORY_ID}/draft")
         self.assertEqual((shown["draft"], [r["action"] for r in shown["reviews"]]), (None, ["draft_created", "question_edited", "question_edited", "approved"]))
         self.assertEqual(self.api("PUT", f"/categories/{CATEGORY_ID}/draft/questions/0", {"text": "A question about tools?", "revision": 3})[0], 404)
+
+    def test_the_competitor_route_takes_groups_of_names(self):
+        with patch.object(citation_engine, "_post_deepseek_json", return_value={"products": ["Jscrambler", "Reflectiz", "Source Defense", "Acme Guard"]}):
+            self.api("POST", f"/categories/{CATEGORY_ID}/competitors/find")
+        body = {"selected": ["Jscrambler"], "reviewer": "founder", "merged": [{"name": "Jscrambler", "aliases": ["Acme Guard"]}]}
+        status, _, saved = self.api("PUT", f"/categories/{CATEGORY_ID}/competitors", body)
+        self.assertEqual((status, saved["competitors"]["aliases"]), (200, {"Jscrambler": ["Acme Guard"]}))
+        self.assertEqual(self.api("GET", f"/categories/{CATEGORY_ID}/competitors")[2]["competitors"]["aliases"], {"Jscrambler": ["Acme Guard"]})
+        status, _, bad = self.api("PUT", f"/categories/{CATEGORY_ID}/competitors", {**body, "merged": [{"name": "Jscrambler", "aliases": ["Reflectiz"]}, {"name": "Source Defense", "aliases": ["Reflectiz"]}]})
+        self.assertEqual((status, bad["detail"]), (422, "Reflectiz is in more than one group."))
+        status, _, bad = self.api("PUT", f"/categories/{CATEGORY_ID}/competitors", {**body, "merged": [{"name": "Jscrambler", "aliases": ["Nobody"]}]})
+        self.assertEqual((status, bad["detail"]), (422, "Nobody is not in the list."))
 
     def test_the_new_draft_route(self):
         self.approve_names()

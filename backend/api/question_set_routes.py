@@ -26,7 +26,13 @@ NO_DRAFT = "This category has no draft."
 UNAVAILABLE = "A service we need is not available right now. Please try again later."
 
 
+class MergedNames(BaseModel):
+    name: str = Field(..., max_length=200)
+    aliases: list[str] = Field(default_factory=list, max_length=20)
+
+
 class CompetitorsBody(BaseModel):
+    merged: list[MergedNames] | None = Field(None, max_length=100)
     selected: list[str] = Field(default_factory=list, max_length=200)
     added: list[str] = Field(default_factory=list, max_length=50)
     removed: list[str] = Field(default_factory=list, max_length=200)
@@ -64,8 +70,8 @@ def _problems(error: Exception) -> HTTPException:
         return HTTPException(status_code=409, detail=OLD_DRAFT)
     if isinstance(error, question_review.ChecksFailed):
         return HTTPException(status_code=422, detail=" ".join(error.problems) or "The checks did not pass.")
-    if isinstance(error, (question_review.BadQuestion, competitor_lists.NameUnknown)):
-        return HTTPException(status_code=422, detail=str(error) if isinstance(error, question_review.BadQuestion) else f"{error} is not in the list.")
+    if isinstance(error, (question_review.BadQuestion, competitor_lists.NameUnknown, competitor_lists.BadMerge)):
+        return HTTPException(status_code=422, detail=f"{error} is not in the list." if isinstance(error, competitor_lists.NameUnknown) else str(error))
     if isinstance(error, KeyError):
         return HTTPException(status_code=404, detail="We could not find this category.")
     if isinstance(error, (requests.RequestException, providers.ProviderAuthError, ValueError)):
@@ -120,7 +126,8 @@ async def review_competitors(category_id: str, body: CompetitorsBody) -> dict:
     await _run(_need_category, category_id)
     if await _run(competitor_lists.get, category_id) is None:
         raise HTTPException(status_code=409, detail="Please find the competitors first.")
-    result = await _run(competitor_lists.review, category_id, body.selected, body.added, body.removed, body.reviewer.strip() or "admin")
+    result = await _run(competitor_lists.review, category_id, body.selected, body.added, body.removed, body.reviewer.strip() or "admin",
+                       None if body.merged is None else [m.model_dump() for m in body.merged])
     logger.info("Category %s: competitor list approved with %d names", category_id, len(result["selected"]))
     return {"competitors": result}
 

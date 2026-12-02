@@ -65,7 +65,10 @@ def check_set(questions: list[str], tiers: list[int], brand_terms: list[dict], a
 
 def _view(category_id: str, draft: dict) -> dict:
     competitors = competitor_lists.get(category_id) or {}
-    allowed = competitors.get("selected", []) if competitors.get("status") == "approved" else []
+    allowed = (
+        [*competitors.get("selected", []), *[a for main in competitors.get("selected", []) for a in competitors.get("aliases", {}).get(main, [])]]
+        if competitors.get("status") == "approved" else []
+    )
     others = [c["name"] for c in competitors.get("candidates", [])]
     questions, tiers = draft["questions"], draft.get("tiers") or []
     checks = check_set(questions, tiers, _companies(category_id), allowed, others)
