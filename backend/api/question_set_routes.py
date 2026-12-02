@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from api.fact_routes import require_admin
 from diagnosis import competitor_candidates, question_review
 from shared import providers
-from shared.db.repositories import competitor_lists
+from shared.db.repositories import competitor_lists, jobs
 from shared.db.repositories import question_sets as repo
 
 logger = logging.getLogger(__name__)
@@ -97,7 +97,10 @@ def _summary(category: dict) -> dict:
 
 @router.get("/categories")
 async def list_categories() -> dict:
-    return {"categories": await _run(lambda: [_summary(c) for c in repo.list_categories()])}
+    return {
+        "categories": await _run(lambda: [_summary(c) for c in repo.list_categories()]),
+        "waiting_new_categories": await _run(jobs.count_waiting_categories),
+    }
 
 
 @router.get("/categories/{category_id}/competitors")
