@@ -237,7 +237,7 @@ class DiagnosisJob(Base):
     competitors: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     # The answer engine the job was started for. The daily limit of an engine counts the jobs of the day by it.
     answer_engine: Mapped[str] = mapped_column(Text, server_default="perplexity")
-    # queued, running, done or failed.
+    # queued, running, waiting_review (the kind of product is new and its questions wait for a person), done or failed.
     status: Mapped[str] = mapped_column(Text, server_default="queued")
     step: Mapped[str | None] = mapped_column(Text)
     progress_text: Mapped[str] = mapped_column(Text, server_default="")
@@ -247,13 +247,19 @@ class DiagnosisJob(Base):
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     error_reason: Mapped[str | None] = mapped_column(Text)
+    # The category whose questions this job waits for (status waiting_review).
+    category_id: Mapped[str | None] = mapped_column(Text)
+    # Where to send the result once it is ready, left by the visitor who waited. notified_at is set when it was sent.
+    notify_email: Mapped[str | None] = mapped_column(Text)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
-        Index("uq_diagnosis_jobs_one_active_per_key", "job_key", unique=True, postgresql_where=text("status IN ('queued', 'running')")),
+        Index("uq_diagnosis_jobs_one_active_per_key", "job_key", unique=True, postgresql_where=text("status IN ('queued', 'running', 'waiting_review')")),
         Index("ix_diagnosis_jobs_status_run_after", "status", "run_after"),
-        CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
+        Index("ix_diagnosis_jobs_waiting_category", "category_id", postgresql_where=text("status = 'waiting_review'")),
+        CheckConstraint("status IN ('queued', 'running', 'waiting_review', 'done', 'failed')", name="status_known"),
         CheckConstraint("progress_percent BETWEEN 0 AND 100", name="percent_in_range"),
         CheckConstraint("attempts >= 0", name="attempts_not_negative"),
     )
@@ -391,7 +397,7 @@ class AgentJob(Base):
     workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="RESTRICT"))
     job_key: Mapped[str] = mapped_column(Text)
     payload: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
-    # queued, running, done or failed.
+    # queued, running, waiting_review (the kind of product is new and its questions wait for a person), done or failed.
     status: Mapped[str] = mapped_column(Text, server_default="queued")
     attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     locked_by: Mapped[str | None] = mapped_column(Text)
