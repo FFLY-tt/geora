@@ -174,5 +174,51 @@ class SevenDayTests(DatabaseTestCase):
         self.assertEqual(jobs.queue_stats()["queued"], 0)
 
 
+class QuestionSetVersionTests(DatabaseTestCase):
+    """A stored result is returned only for the question set version it was made with."""
+
+    QUESTIONS = [f"Which tool number {i} helps teams in zone{i}?" for i in range(15)]
+
+    def setUp(self):
+        super().setUp()
+        from shared.db.repositories import categories
+        from shared.db.repositories import question_sets as sets
+
+        self.sets = sets
+        self.category = sets.create_category("Scripts", "Tools for scripts.", {"questions": self.QUESTIONS, "status": "frozen"})
+        categories.add_assignment(DOMAIN, {"category_id": self.category, "company_name": "Acme"})
+
+    def store(self, version: int | None = 1, category: str | None = None):
+        entry = _entry()
+        if version is not None:
+            entry["provenance"] = {"question_set": {"category_id": category or self.category, "version": version}}
+        return results.add_result(DOMAIN, entry, result_cache.cache_ttl(), "run-1", created_at=datetime.now(timezone.utc))
+
+    def test_a_result_of_the_current_set_is_returned(self):
+        self.store(1)
+        self.assertEqual(_jobs.start(BODY)[1]["id"], "run-1")
+
+    def test_a_result_of_an_older_set_is_not_returned_and_a_new_diagnosis_runs(self):
+        self.store(1)
+        self.sets.add_version(self.category, {"questions": [q + " Now?" for q in self.QUESTIONS], "status": "frozen"})
+        self.assertIsNone(result_cache.get_cached_result(DOMAIN))
+        status, started = _jobs.start(BODY)
+        self.assertEqual(status, 202)
+        self.assertNotEqual(started["id"], "run-1")
+
+    def test_the_old_result_can_still_be_opened_by_its_id(self):
+        self.store(1)
+        self.sets.add_version(self.category, {"questions": [q + " Now?" for q in self.QUESTIONS], "status": "frozen"})
+        self.assertEqual(_jobs.read("run-1")[0], 200)
+
+    def test_a_result_of_another_category_is_not_returned(self):
+        self.store(1, category="some-other-category")
+        self.assertIsNone(result_cache.get_cached_result(DOMAIN))
+
+    def test_a_result_with_no_recorded_set_is_returned_as_before(self):
+        self.store(None)
+        self.assertIsNotNone(result_cache.get_cached_result(DOMAIN))
+
+
 if __name__ == "__main__":
     unittest.main()

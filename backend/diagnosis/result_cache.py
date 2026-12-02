@@ -12,7 +12,7 @@ always returns the exact same result, computed once. There is
 deliberately no way to force a recompute from the request — see
 server.py's diagnose route.
 
-A fresh result is only reused for the answer engine and the method version of asking it that made it, so a change in how an
+A fresh result is only reused for the answer engine, the method version of asking it and the question set version that made it, so a change in how an
 engine is asked never returns an old result. The answers of two engines are never mixed, neither as a fresh result nor as
 the "previous result" of a comparison.
 
@@ -28,6 +28,7 @@ and the API answers 503.
 import uuid
 from datetime import timedelta
 
+from diagnosis.engines._question_sets import get_company_assignment, get_current_question_set
 from shared.config import ANSWER_ENGINE_METHODS, settings
 from shared.db.repositories import results
 
@@ -60,19 +61,39 @@ def _without_retired(entry: dict | None) -> dict | None:
     return cleaned
 
 
+def _made_with_current_questions(domain: str, entry: dict) -> bool:
+    """
+    False when the company is sorted into a category whose approved question set is not the one this result was made with.
+    The result is then not served: a new set is a new yardstick (docs/08, 3.6). A result with no recorded question set, or a
+    company with no category yet, is served as before.
+    """
+    used = (entry.get("provenance") or {}).get("question_set")
+    assignment = get_company_assignment(domain)
+    if not used or not assignment:
+        return True
+    current = get_current_question_set(assignment["category_id"])
+    if current is None:
+        return True
+    return used.get("category_id") == current["category_id"] and used.get("version") == current["version"]
+
+
 def get_cached_result(domain: str) -> dict | None:
     """
     Return the stored diagnosis entry for `domain` (company_name,
     domain, dimensions, cached_at, ...) if one that has not expired
     exists, else None.
     """
-    return _without_retired(results.newest_fresh_entry(domain, engine=settings.answer_engine, method=ANSWER_ENGINE_METHODS[settings.answer_engine]))
+    entry = _without_retired(results.newest_fresh_entry(domain, engine=settings.answer_engine, method=ANSWER_ENGINE_METHODS[settings.answer_engine]))
+    return entry if entry is not None and _made_with_current_questions(domain, entry) else None
 
 
 def get_cached_result_with_id(domain: str) -> tuple[str, dict] | None:
     """Like get_cached_result, with the diagnosis id: (diagnosis_id, entry), or None."""
     found = results.newest_fresh_with_id(domain, engine=settings.answer_engine, method=ANSWER_ENGINE_METHODS[settings.answer_engine])
-    return None if found is None else (found[0], _without_retired(found[1]))
+    if found is None:
+        return None
+    entry = _without_retired(found[1])
+    return (found[0], entry) if _made_with_current_questions(domain, entry) else None
 
 
 def get_result_by_diagnosis_id(diagnosis_id: str) -> dict | None:

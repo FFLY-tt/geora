@@ -68,9 +68,9 @@ Before building our own log reader, check what Cloudflare already offers for AI 
 ### 3.6 The free diagnosis is a fixed yardstick
 Customers will run the free diagnosis again and again to check whether the digital employee works. So the free page must be stable and agree with paid tracking. Decided 2026-12-01.
 1. **Locked questions.** The 15 questions of the free diagnosis are fixed before launch and locked. After launch, a new version is allowed only if the page says that the version changed, and the old and new versions run side by side for 4 weeks (D27).
-2. **One engine and one model version.** The free diagnosis and paid tracking use the same engine and the same model version. After launch this is Perplexity. Results made with the development engine (vertex_gemini) are never shown outside.
+2. **One engine and one model version.** The free diagnosis and paid tracking use the same engine and the same model version. After launch this is Perplexity. Results made with the development engine (vertex_gemini) are never shown outside: with `GEORA_ENV=production` the service refuses to start with that engine.
 3. **Same questions as paid tracking.** The 15 questions of the free diagnosis are the 15 category questions among the 30 of paid tracking, word for word.
-4. **Saved for 7 days.** The result of one domain is saved for 7 days (`FREE_RESULT_TTL_DAYS`, 7 by default). Asking again inside 7 days returns the same result, and the page says on which date a fresh check can be run.
+4. **Saved for 7 days.** The result of one domain is saved for 7 days (`FREE_RESULT_TTL_DAYS`, 7 by default). Asking again inside 7 days returns the same result, and the page says on which date a fresh check can be run. A saved result is returned only for the engine, the method version and the question set version that made it: a new approved question set gives a new diagnosis at once.
 5. **A normal range, no groups.** The result shows the normal range of the count. It does not show counts per tier: with 5 questions per tier they change too much. Tiers are an aid inside the paid report only.
 6. **Paying customers.** After login (T4.1), a paying customer who opens the free page is guided to the weekly tracking report. This is planned and not built.
 

@@ -240,6 +240,11 @@ def running_in_test() -> bool:
     return os.getenv("GEORA_ENV", "").strip().lower() == "test"
 
 
+def running_in_production() -> bool:
+    """True when GEORA_ENV=production."""
+    return os.getenv("GEORA_ENV", "").strip().lower() == "production"
+
+
 def _secret(name: str) -> SecretStr | None:
     value = os.getenv(name)
     return SecretStr(value) if value else None
@@ -304,6 +309,9 @@ def _load_answer_engine() -> str:
     value = (os.getenv("ANSWER_ENGINE") or "perplexity").strip().lower()
     if value not in ANSWER_ENGINES:
         raise ValueError(f"ANSWER_ENGINE must be one of {', '.join(ANSWER_ENGINES)}")
+    if value == "vertex_gemini" and running_in_production():
+        # The free diagnosis and paid tracking use the same engine, Perplexity (docs/08, 3.6). Gemini is for the owner's Mac.
+        raise ValueError("ANSWER_ENGINE=vertex_gemini is a development engine and is refused when GEORA_ENV=production")
     return value
 
 
