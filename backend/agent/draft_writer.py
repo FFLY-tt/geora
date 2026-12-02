@@ -359,6 +359,16 @@ def parse_draft(text: str) -> dict:
     }
 
 
+def open_fact_markers(draft: dict) -> list[str]:
+    """The [FACT NEEDED] markers still in the words of a draft. A draft with one must not be approved."""
+    found: list[str] = []
+    for key in ("title", "description", "body", "schema"):
+        value = draft.get(key)
+        if isinstance(value, str):
+            found += [" ".join(m.split()) for m in _FACT_NEEDED.findall(value)]
+    return found
+
+
 # -- the steps --
 
 
