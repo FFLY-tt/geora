@@ -65,6 +65,17 @@ Before building our own log reader, check what Cloudflare already offers for AI 
 - **Not yet mentioned** (baseline near 0): certain delivery and process signals lead the report. The first mention is a milestone, shown in two steps: "first seen, watching" the first time, "seen again" when it holds for two weeks in a row.
 - **Mentioned:** the trend against the baseline leads, with certain delivery below it.
 
+### 3.6 The free diagnosis is a fixed yardstick
+Customers will run the free diagnosis again and again to check whether the digital employee works. So the free page must be stable and agree with paid tracking. Decided 2026-12-01.
+1. **Locked questions.** The 15 questions of the free diagnosis are fixed before launch and locked. After launch, a new version is allowed only if the page says that the version changed, and the old and new versions run side by side for 4 weeks (D27).
+2. **One engine and one model version.** The free diagnosis and paid tracking use the same engine and the same model version. After launch this is Perplexity. Results made with the development engine (vertex_gemini) are never shown outside.
+3. **Same questions as paid tracking.** The 15 questions of the free diagnosis are the 15 category questions among the 30 of paid tracking, word for word.
+4. **Saved for 7 days.** The result of one domain is saved for 7 days (`FREE_RESULT_TTL_DAYS`, 7 by default). Asking again inside 7 days returns the same result, and the page says on which date a fresh check can be run.
+5. **A normal range, no groups.** The result shows the normal range of the count. It does not show counts per tier: with 5 questions per tier they change too much. Tiers are an aid inside the paid report only.
+6. **Paying customers.** After login (T4.1), a paying customer who opens the free page is guided to the weekly tracking report. This is planned and not built.
+
+How the normal range is computed (first version): a bootstrap by question. The mentions and the answers of each of the 15 questions stay together. 2000 times, 15 questions are drawn with replacement from the 15, and the mention rate of each draw is the mentions divided by the answers of the drawn questions. The 5th and the 95th percentile of the 2000 rates are the 90 percent interval. Both are multiplied by the number of answers and rounded to whole counts. The random seed is fixed, so the same result always gives the same range. The first version will be calibrated later with the real wobble measured by the two baseline rounds (3.3).
+
 ## 4. Words we never use
 - Allowed to promise: the list of deliveries, the process signals.
 - Allowed to show: the visibility trend against the baseline.

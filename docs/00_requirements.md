@@ -127,3 +127,14 @@ can see (see `CLAUDE.md`).
 | R38 | 2026-12-01 | We never say: a rank promise, a citation guarantee, "AI will recommend you", or that our numbers are what users of an AI tool exactly see. We say "what we measured". The free diagnosis says it is one snapshot. Details in `docs/08_value_and_measurement.md`, section 4. |
 | R39 | 2026-12-01 | Nothing is published or sent outside without the customer's approval, and every approval is kept as part of the delivery record. The customer home page shows certain delivery first, then process signals, then the trend. Details in `docs/08_value_and_measurement.md`, section 5 and 6. |
 | R40 | 2026-12-01 | The customer's own name never appears in a question. A competitor name may appear only in tier 3 questions (long tail and comparison). Tiers 1 and 2 contain no product or company names. This replaces the earlier rule that no question may contain any product or company name. Details in `docs/08_value_and_measurement.md`, section 3.1. |
+
+
+## The free diagnosis as a fixed yardstick (recorded 2026-12-01)
+
+| # | Date | Requirement |
+|---|---|---|
+| R41 | 2026-12-01 | The free diagnosis is a fixed yardstick. Its 15 questions are locked before launch and are the 15 category questions of paid tracking, word for word. A change of version must be shown on the page and the two versions run side by side for 4 weeks. Details in `docs/08_value_and_measurement.md`, section 3.6. |
+| R42 | 2026-12-01 | The free diagnosis and paid tracking use the same engine and model version (Perplexity after launch). Results of the development engine are never shown outside. |
+| R43 | 2026-12-01 | The result of one domain is saved for 7 days. Asking again inside 7 days returns the same result and the page names the date of the next fresh check. |
+| R44 | 2026-12-01 | The free result shows a normal range of the mention count, from a bootstrap by question, and no counts per tier. |
+| R45 | 2026-12-01 | A paying customer who is logged in is guided from the free page to the weekly tracking report (after T4.1). |

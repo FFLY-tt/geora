@@ -348,6 +348,13 @@ and model. If the date is at risk, tasks of Week 3 marked stretch move first. T4
 - **Cost.** Build: S. Run: none.
 - **Depends on.** None. The words need the owner's approval first.
 
+### T4.16 Guide a logged in paying customer from the free page to the weekly report (size S)
+- **Goal.** A paying customer who is logged in and opens the free page sees a link to the weekly tracking report and not
+  the free form (R45).
+- **Accept when.** A test with a paying account shows the link; a visitor without an account sees the free page as before.
+- **Cost.** Build: S. Run: none.
+- **Depends on.** T4.1 and T4.9.
+
 ## Phase 3 and later (not scheduled)
 
 - Send PR emails automatically: Gmail authorization, CASL checks, follow ups, an unsubscribe list.
