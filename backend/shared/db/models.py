@@ -194,6 +194,7 @@ class QuestionSet(Base):
     __table_args__ = (
         UniqueConstraint("category_id", "version", name="uq_question_sets_category_id_version"),
         Index("uq_question_sets_one_active", "category_id", unique=True, postgresql_where=text("status = 'active'")),
+        Index("uq_question_sets_one_draft", "category_id", unique=True, postgresql_where=text("status = 'draft'")),
         CheckConstraint("status IN ('draft', 'active', 'retired')", name="status_known"),
         CheckConstraint("source IN ('seed', 'generated')", name="source_known"),
         CheckConstraint("version >= 1", name="version_positive"),
@@ -428,6 +429,44 @@ class WordpressConnection(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (CheckConstraint("publish_status IN ('draft', 'publish')", name="publish_status_known"),)
+
+
+class CategoryCompetitors(Base):
+    """
+    The competitors of one category that tier 3 questions may name. `candidates` is what was found (names found in AI answers,
+    the known list, and names added by hand), `selected` is what the founder kept. Tier 3 questions use `selected`
+    and only when the status is approved.
+    """
+
+    __tablename__ = "category_competitors"
+
+    category_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    candidates: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    selected: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    status: Mapped[str] = mapped_column(Text, server_default="candidates")
+    method_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (CheckConstraint("status IN ('candidates', 'approved')", name="status_known"),)
+
+
+class QuestionSetReview(Base):
+    """What people did to a question set draft: who, when and what. Rows are only added."""
+
+    __tablename__ = "question_set_reviews"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    category_id: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer)
+    actor: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(Text)
+    detail: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_question_set_reviews_category_id", "category_id", "id"),)
 
 
 class TaskLog(Base):

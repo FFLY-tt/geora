@@ -7,11 +7,12 @@ here return the same record shape the file based store used to return, so the en
 """
 
 import re
+from datetime import datetime, timezone
 
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from shared.db.models import QuestionSet
+from shared.db.models import QuestionSet, QuestionSetReview
 from shared.db.session import session_scope
 
 # Keys of a version record that are kept in the `review` column. Everything else except the questions
@@ -134,3 +135,113 @@ def import_version(category_id: str, category_name: str, category_description: s
             status="active" if active else "retired", source="seed", **_columns(version_record),
         ))
         return "added"
+
+
+# -- drafts: a version that people review before it is locked --------------------------------------------------------------
+
+
+class DraftExists(Exception):
+    """The category already has a draft. Approve it or throw it away first."""
+
+
+class NoDraft(Exception):
+    """The category has no draft."""
+
+
+class StaleDraft(Exception):
+    """The draft was changed by someone else after the page was loaded."""
+
+
+def _log(session: Session, category_id: str, version: int, actor: str, action: str, detail: dict | None = None) -> None:
+    session.add(QuestionSetReview(category_id=category_id, version=version, actor=actor, action=action, detail=detail or {}))
+
+
+def _draft_row(session: Session, category_id: str, lock: bool = False) -> QuestionSet | None:
+    query = select(QuestionSet).where(QuestionSet.category_id == category_id, QuestionSet.status == "draft")
+    return session.scalars(query.with_for_update() if lock else query).first()
+
+
+def _draft_view(row: QuestionSet) -> dict:
+    return {
+        "category_id": row.category_id, "category_name": row.category_name, "category_description": row.category_description,
+        "revision": row.details.get("revision", 0), **_record(row),
+    }
+
+
+def add_draft(category_id: str, version_record: dict, actor: str) -> int:
+    """Store `version_record` as the draft of a category: the next version number, not active, open to changes. One draft at a time."""
+    with session_scope() as session:
+        _lock_categories(session)
+        rows = _rows_of(session, category_id)
+        if not rows:
+            raise KeyError(category_id)
+        if any(row.status == "draft" for row in rows):
+            raise DraftExists(category_id)
+        version = max(row.version for row in rows) + 1
+        columns = _columns(version_record)
+        columns["details"] = {**columns["details"], "revision": 0}
+        session.add(QuestionSet(
+            category_id=category_id, version=version, category_name=rows[-1].category_name,
+            category_description=rows[-1].category_description, status="draft", source="generated", **columns,
+        ))
+        _log(session, category_id, version, actor, "draft_created", {"questions": len(version_record["questions"])})
+        return version
+
+
+def get_draft(category_id: str) -> dict | None:
+    with session_scope() as session:
+        row = _draft_row(session, category_id)
+        return _draft_view(row) if row else None
+
+
+def update_draft(category_id: str, revision: int, actor: str, action: str, questions: list, detail: dict, details_patch: dict | None = None) -> dict:
+    """
+    Change the questions of the draft. `revision` is the one the page loaded: when someone else changed the draft since,
+    nothing is saved (StaleDraft). The change is written to the review log with who made it.
+    """
+    with session_scope() as session:
+        row = _draft_row(session, category_id, lock=True)
+        if row is None:
+            raise NoDraft(category_id)
+        if row.details.get("revision", 0) != revision:
+            raise StaleDraft(category_id)
+        row.questions = list(questions)
+        row.details = {**row.details, **(details_patch or {}), "revision": revision + 1}
+        _log(session, category_id, row.version, actor, action, detail)
+        session.flush()
+        return _draft_view(row)
+
+
+def approve_draft(category_id: str, revision: int, actor: str) -> int:
+    """Lock the draft: the old active version is retired and the draft becomes the active one. It can never be changed again."""
+    with session_scope() as session:
+        _lock_categories(session)
+        row = _draft_row(session, category_id, lock=True)
+        if row is None:
+            raise NoDraft(category_id)
+        if row.details.get("revision", 0) != revision:
+            raise StaleDraft(category_id)
+        session.execute(update(QuestionSet).where(QuestionSet.category_id == category_id, QuestionSet.status == "active").values(status="retired"))
+        row.details = {**row.details, "approved_by": actor, "approved_at": datetime.now(timezone.utc).isoformat()}
+        row.review = {**row.review, "status": "frozen"}
+        row.status = "active"
+        _log(session, category_id, row.version, actor, "approved", {"questions": list(row.questions)})
+        return row.version
+
+
+def discard_draft(category_id: str, actor: str) -> int:
+    """Throw the draft away. Only a draft can be deleted. Returns its version."""
+    with session_scope() as session:
+        row = _draft_row(session, category_id, lock=True)
+        if row is None:
+            raise NoDraft(category_id)
+        version = row.version
+        _log(session, category_id, version, actor, "discarded", {})
+        session.delete(row)
+        return version
+
+
+def list_reviews(category_id: str) -> list[dict]:
+    with session_scope() as session:
+        rows = session.scalars(select(QuestionSetReview).where(QuestionSetReview.category_id == category_id).order_by(QuestionSetReview.id)).all()
+        return [{"version": r.version, "actor": r.actor, "action": r.action, "detail": r.detail, "at": r.created_at.isoformat()} for r in rows]
