@@ -1045,7 +1045,7 @@ def _checked_size(question_set: dict, log: dict) -> tuple[dict | None, dict]:
     """
     A frozen question set is only used when it has exactly REQUIRED_QUERY_COUNT
     questions. A smaller, older one (5 questions) is never silently replaced:
-    it has to be extended on purpose (backend/scripts/question_sets.py extend).
+    it has to be replaced on purpose by a new approved version (the question set review page of /admin).
     """
     count = len(question_set.get("questions") or [])
     if count != REQUIRED_QUERY_COUNT:
@@ -1443,8 +1443,8 @@ def _question_set_failure_result(domain: str, resolve_log: dict) -> DimensionSco
         facts_summary = dimension_note + "Status: The stored customer questions for this category are out of date."
         reason = (
             f"The frozen question set for category '{resolve_log.get('category_id')}' has {resolve_log.get('question_count')} "
-            f"questions but {REQUIRED_QUERY_COUNT} are required; extend it with "
-            f"backend/scripts/question_sets.py extend {resolve_log.get('category_id')}."
+            f"questions but {REQUIRED_QUERY_COUNT} are required; make a new draft and approve it on the "
+            "question set review page of /admin."
         )
     elif failure == "no_usable_questions":
         fallback = (
