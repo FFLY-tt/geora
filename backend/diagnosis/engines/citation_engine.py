@@ -106,7 +106,9 @@ DIMENSION_NAME = "citation_visibility"
 # v3: the questions are "which product to buy" questions, not how-to questions.
 # v4: the questions name no product, company or brand.
 # v5: the DeepSeek model is deepseek-flash, because deepseek-chat is gone (used for the ordinary word name check).
-METHOD_VERSION = "v5"
+# v6: the 15 questions are in three tiers of 5. A tier 3 question may name a competitor, and a question that names
+#     the company being tested is left out for that company, so the count of answers can be below 15.
+METHOD_VERSION = "v6"
 
 # Recorded on every stored question-set version. Bump when the
 # generation/check method changes; existing frozen sets are NOT
@@ -114,7 +116,9 @@ METHOD_VERSION = "v5"
 # v2: 15 questions per set, checked for duplicates and paraphrases.
 # v3: buying questions only (rule check + review).
 # v4: no product, company or brand names in a question (rule check + review).
-QUESTION_SET_METHOD_VERSION = "v4"
+# v5: three tiers of 5 questions (see tiered_questions.py). Only tier 3 may name a competitor.
+QUESTION_SET_METHOD_VERSION = "v5"
+LEGACY_QUESTION_SET_METHOD_VERSION = "v4"
 
 # The version of how each engine is asked lives in shared/config.py (ANSWER_ENGINE_METHODS).
 
@@ -546,7 +550,9 @@ def _call_deepseek_for_queries(
     return parsed["queries"]
 
 
-def _call_deepseek_for_question_review(category_description: str, questions: list[str], existing_questions=()) -> list[dict]:
+def _call_deepseek_for_question_review(
+    category_description: str, questions: list[str], existing_questions=(), system_prompt: str | None = None
+) -> list[dict]:
     """
     Ask DeepSeek, question by question, whether each one reads like a
     real buyer who doesn't know any vendor would ask an AI assistant.
@@ -559,7 +565,7 @@ def _call_deepseek_for_question_review(category_description: str, questions: lis
     if existing_questions:
         existing = "\n".join(f"- {question}" for question in existing_questions)
         user_content += f"\n\nEXISTING QUESTIONS (for comparison only, do not review)\n{existing}"
-    parsed = _post_deepseek_json(_QUESTION_REVIEW_SYSTEM_PROMPT, user_content)
+    parsed = _post_deepseek_json(system_prompt or _QUESTION_REVIEW_SYSTEM_PROMPT, user_content)
 
     reviews = parsed.get("reviews")
     if not isinstance(reviews, list):
@@ -947,7 +953,7 @@ def refresh_question_set(
             "questions": kept[:REQUIRED_QUERY_COUNT],
             "status": "frozen",
             "generated_on": datetime.now(timezone.utc).date().isoformat(),
-            "generation_method_version": QUESTION_SET_METHOD_VERSION,
+            "generation_method_version": LEGACY_QUESTION_SET_METHOD_VERSION,
             "model": settings.deepseek_model,
             "auto_check": {"chosen_attempt": 0, "passed_count": len(kept), "substantive_passed_count": len(kept), "attempts": []},
         }
@@ -972,7 +978,7 @@ def _build_version_record(
         "questions": questions,
         "status": status,
         "generated_on": datetime.now(timezone.utc).date().isoformat(),
-        "generation_method_version": QUESTION_SET_METHOD_VERSION,
+        "generation_method_version": LEGACY_QUESTION_SET_METHOD_VERSION,
         "model": settings.deepseek_model,
         "auto_check": {
             "chosen_attempt": chosen_attempt,
@@ -1042,7 +1048,9 @@ def _resolve_question_set(company_name: str, domain: str) -> tuple[dict | None, 
         category_id = match["matched_category_id"]
         source = "matched_existing_category"
         if category_id is None:
-            version_record, attempts = generate_checked_question_set(
+            from diagnosis.engines import tiered_questions  # here and not at the top: that module imports this one
+
+            version_record, attempts = tiered_questions.generate_tiered_question_set(
                 classified["description"], _brand_terms_for_category(None, company_name, domain)
             )
             log["generation_attempts"] = attempts
@@ -1566,9 +1574,14 @@ def check_citation_visibility(company_name: str, domain: str) -> DimensionScore:
     if question_set is None:
         return _question_set_failure_result(domain, resolve_log)
 
+    from diagnosis.engines import tiered_questions  # here and not at the top: that module imports this one
+
     category = question_set["category_name"]
     category_description = question_set["category_description"]
-    queries = list(question_set["questions"])
+    # A tier 3 question that names this company is left out for it: not asked, not counted.
+    split = tiered_questions.split_for_company(question_set, company_name, domain)
+    queries = split["questions"]
+    tiers_by_question = dict(zip(queries, split["tiers"]))
     question_set_info = {
         "category_id": question_set["category_id"],
         "category_name": category,
@@ -1581,11 +1594,17 @@ def check_citation_visibility(company_name: str, domain: str) -> DimensionScore:
     # A reused set was checked against the companies known when it was
     # generated; flag (never silently alter) any question that happens
     # to contain THIS company's name or domain.
+    # Tier 3 questions may name a competitor, so only the company's own name is looked for there (and they were left out above).
+    own_name = [{"company_name": company_name, "domain": normalize_domain(domain)}]
     brand_hits = [
-        q for q in queries if _deterministic_question_issues(q, [{"company_name": company_name, "domain": normalize_domain(domain)}])[0]
+        q for q in queries
+        if (tiers_by_question[q] != 3 and _deterministic_question_issues(q, own_name)[0])
+        or (tiers_by_question[q] == 3 and tiered_questions.names_company(q, company_name, domain))
     ]
     if brand_hits:
         question_set_info["brand_warning"] = brand_hits
+    if split["left_out"]:
+        question_set_info["questions_left_out"] = split["left_out"]
     generation_log = [{"outcome": question_set["source"], **resolve_log}]
     page_fingerprints = resolve_log.get("page_fingerprints", [])
 
@@ -1694,6 +1713,7 @@ def check_citation_visibility(company_name: str, domain: str) -> DimensionScore:
                 "category": category,
                 "question_set": question_set_info,
                 "queries": queries,
+                "tier_counts": tiered_questions.tier_counts(per_query_results, tiers_by_question),
                 "runs_per_query": RUNS_PER_QUERY,
                 "name_is_common_word": name_is_common_word,
                 "total_uncertain_runs": total_uncertain_runs,
@@ -1725,6 +1745,7 @@ def check_citation_visibility(company_name: str, domain: str) -> DimensionScore:
             "generation_attempts": generation_log,
             "runs_per_query": RUNS_PER_QUERY,
             "queries_total": len(queries),
+            "tier_counts": tiered_questions.tier_counts(per_query_results, tiers_by_question),
             "queries_valid": len(valid_queries),
             "average_mention_rate": round(average_mention_rate, 3),
             "name_is_common_word": name_is_common_word,

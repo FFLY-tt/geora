@@ -20,6 +20,8 @@ Usage:
     python backend/scripts/question_sets.py extend-all
     python backend/scripts/question_sets.py refresh <category_id>
     python backend/scripts/question_sets.py refresh-all
+    python backend/scripts/question_sets.py tier <category_id>
+    python backend/scripts/question_sets.py tier-all
 
 `extend` grows a category's current set to the required number of questions
 (15) by keeping its questions as they are and generating only the missing
@@ -34,7 +36,11 @@ questions fail), keeps the ones that pass exactly as they are, and replaces only
 the others, with the same checks as a new set. It adds a new version, and writes
 nothing unless the whole new set passes. `refresh-all` does it for every category.
 
-After `regenerate`, `extend` or `refresh`, the new version is stored in the database (question_sets table).
+`tier` makes a new version in three tiers of 5 questions (see diagnosis/engines/tiered_questions.py) and locks it. Tier 3 may
+name the competitors that AI answers of the category mention most; they are counted from the stored diagnoses of the companies in
+the category. A category whose current version is already in tiers is left alone. `tier-all` does it for every category.
+
+After `regenerate`, `extend`, `refresh` or `tier`, the new version is stored in the database (question_sets table).
 Nothing is written to state/ any more.
 """
 
@@ -51,6 +57,7 @@ sys.path.insert(0, str(_BACKEND_DIR))
 
 from diagnosis.engines import _question_sets  # noqa: E402
 from diagnosis.engines import citation_engine  # noqa: E402
+from diagnosis.engines import tiered_questions  # noqa: E402
 from shared.config import settings  # noqa: E402
 
 
@@ -191,6 +198,38 @@ def _refresh_all() -> int:
     return status
 
 
+def _tier(category_id: str) -> int:
+    record = _question_sets.get_category(category_id)
+    if record is None:
+        print(f"Unknown category: {category_id}", file=sys.stderr)
+        return 1
+    if not settings.has_deepseek_key():
+        print("DEEPSEEK_API_KEY is not configured.", file=sys.stderr)
+        return 1
+    current = _question_sets.get_current_question_set(category_id) or {}
+    if current.get("tiers"):
+        print(f"{category_id}: version {current['version']} is already in tiers; nothing to do")
+        return 0
+    companies = _question_sets.get_companies_in_category(category_id)
+    names = tiered_questions.competitor_names(category_id, companies, tiered_questions.category_answers([c["domain"] for c in companies]))
+    version_record, attempts = tiered_questions.generate_tiered_question_set(record["category_description"], companies, names)
+    if version_record is None:
+        print(f"{category_id}: no usable set after {len(attempts)} attempts; nothing was written.\n" + json.dumps(attempts, indent=2, ensure_ascii=False), file=sys.stderr)
+        return 1
+    new_version = _question_sets.add_question_set_version(category_id, version_record)
+    print(f"{category_id}: created version {new_version} ({version_record['status']}), competitor names: {', '.join(names) or 'none'}")
+    for tier, question in zip(version_record["tiers"], version_record["questions"]):
+        print(f"  tier {tier}: {question}")
+    return 0
+
+
+def _tier_all() -> int:
+    status = 0
+    for category in _question_sets.list_categories():
+        status |= _tier(category["category_id"])
+    return status
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Inspect or explicitly regenerate frozen buyer question sets.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -211,6 +250,9 @@ def main() -> int:
     )
     refresh_parser.add_argument("category_id")
     subparsers.add_parser("refresh-all", help="Refresh every category.")
+    tier_parser = subparsers.add_parser("tier", help="Make a new version of a category's set in three tiers and lock it.")
+    tier_parser.add_argument("category_id")
+    subparsers.add_parser("tier-all", help="Make the tiered version for every category that has none.")
     args = parser.parse_args()
 
     if args.command == "list":
@@ -225,6 +267,10 @@ def main() -> int:
         return _refresh(args.category_id)
     if args.command == "refresh-all":
         return _refresh_all()
+    if args.command == "tier":
+        return _tier(args.category_id)
+    if args.command == "tier-all":
+        return _tier_all()
     return _regenerate(args.category_id)
 
 
