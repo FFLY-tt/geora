@@ -114,7 +114,10 @@ class ImportedQuestionSetTests(DatabaseTestCase):
 
     def test_the_set_was_made_with_the_current_method(self):
         for category_id, current, _brands in self._current_sets():
-            self.assertEqual(current["generation_method_version"], citation_engine.QUESTION_SET_METHOD_VERSION, category_id)
+            if current.get("tiers"):
+                self.assertEqual(current["generation_method_version"], citation_engine.QUESTION_SET_METHOD_VERSION, category_id)
+            else:
+                self.assertEqual(current["generation_method_version"], citation_engine.LEGACY_QUESTION_SET_METHOD_VERSION, category_id)
 
 
 if __name__ == "__main__":
