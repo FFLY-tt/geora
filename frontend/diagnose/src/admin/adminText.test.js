@@ -23,11 +23,12 @@ let Markdown
 let WordpressPanel
 let FactsPanel
 let QuestionSetsPanel
+let TrackingPanel
 
 before(async () => {
   renderer = await startRenderer()
-  ;[TaskPage, TaskList, TokenGate, Markdown, WordpressPanel, FactsPanel, QuestionSetsPanel] = (
-    await Promise.all(['TaskPage', 'TaskList', 'TokenGate', 'Markdown', 'WordpressPanel', 'FactsPanel', 'QuestionSetsPanel'].map((name) => renderer.load(`/src/admin/${name}.jsx`)))
+  ;[TaskPage, TaskList, TokenGate, Markdown, WordpressPanel, FactsPanel, QuestionSetsPanel, TrackingPanel] = (
+    await Promise.all(['TaskPage', 'TaskList', 'TokenGate', 'Markdown', 'WordpressPanel', 'FactsPanel', 'QuestionSetsPanel', 'TrackingPanel'].map((name) => renderer.load(`/src/admin/${name}.jsx`)))
   ).map((module) => module.default)
 })
 
@@ -416,5 +417,93 @@ describe('the other pages', () => {
     assert.equal(dollars(12), '$12.00')
     assert.equal(dollars(null), '')
     assertClean(moment('2026-11-30T20:05:00Z'), 'moment')
+  })
+})
+
+
+describe('the tracking page', () => {
+  const noop = () => {}
+  const handlers = new Proxy({}, { get: () => noop })
+  const ROUND = {
+    id: 'r1', seq: 1, kind: 'baseline', status: 'done', error_reason: null,
+    summary: { mentions: 9, answers: 87, rate: 0.1034, low: 0.05, high: 0.17, seconds: 410, cost_usd: '0.19', model_versions: ['gemini-3.5-flash-001'] },
+  }
+  const questions = (draftState) =>
+    Array.from({ length: 30 }, (_, index) => ({
+      index, origin: index < 15 ? 'category' : 'customer', tier: 1 + Math.floor((index % 15) / 5), question: `Which tool is best for team ${index}?`, skipped: index === 14, issues: [],
+    })).map((q) => ({ ...q, ...(draftState ?? {}) }))
+  const STATE = {
+    company: { company_name: 'Feroot Security', domain: 'feroot.com' },
+    category: { ready: true, category_id: 'web', category_name: 'Web Script Monitoring', version: 5 },
+    facts: 5,
+    competitors: { status: 'approved', reviewed_by: 'anna', reviewed_at: '2026-12-02T10:00:00Z', selected: ['Reflectiz'], aliases: {}, candidates: [{ name: 'Reflectiz', mentions: 3, source: 'category list' }] },
+    draft: null, reviews: [], active: null, rounds: [], baseline: null, next_round: { can_start: false, reason: 'Approve the questions first.' }, gap_days: 2, engine: 'vertex_gemini',
+  }
+  const panel = (over = {}, props = {}) => renderToStaticMarkup(createElement(TrackingPanel, { state: { ...STATE, ...over }, busy: false, message: '', shown: null, handlers, ...props }))
+  const DRAFT = { version: 1, revision: 0, ready: true, problems: [], counts: { 1: 5, 2: 5, 3: 5 }, questions: questions() }
+  const BASELINE = {
+    locked_at: '2026-12-04T10:00:00Z', round_ids: ['r1', 'r2'],
+    meta: { set_version: 1, engine: 'vertex_gemini', model_versions: { round_1: ['m-1'], round_2: ['m-1'] }, same_model_versions: true, round_dates: { round_1: '2026-12-02T10:00:00Z', round_2: '2026-12-04T10:00:00Z' } },
+    summary: {
+      combined: { mentions: 15, answers: 174, rate: 0.0862, low: 0.04, high: 0.14 }, round_1: { rate: 0.1034 }, round_2: { rate: 0.069 },
+      difference: { rate_points: 3.4, mentions: 3, larger_round: 1 }, per_question: [{ question: 0, mentions: 1, answers: 6 }],
+    },
+  }
+
+  test('every state is plain', () => {
+    const states = {
+      'no category set': { category: { ready: false, reason: 'Run the free check for this website first, so we know its kind of product.' } },
+      'no competitors yet': { competitors: null },
+      'competitors not confirmed': { competitors: { ...STATE.competitors, status: 'candidates' } },
+      'a draft': { draft: DRAFT },
+      'a draft with problems': { draft: { ...DRAFT, ready: false, problems: ['Question 16 repeats a question of the category.'] } },
+      'locked questions and a running round': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [{ ...ROUND, status: 'running', summary: {} }], next_round: { can_start: false, reason: 'The first round has not finished yet.' } },
+      'a failed round': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [{ ...ROUND, status: 'failed', error_reason: 'The round did not finish after several tries. Please try again later.', summary: {} }] },
+      'two rounds and a locked baseline': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [ROUND, { ...ROUND, id: 'r2', seq: 2 }], baseline: BASELINE },
+    }
+    for (const [name, over] of Object.entries(states)) assertClean(visibleText(panel(over)).ours, name)
+    assertClean(visibleText(panel({}, { message: 'The second round can start on December 4.' })).ours, 'a refusal')
+  })
+
+  test('the questions are 15 fixed ones and 15 that can be changed, and a question that names the customer says it is not asked', () => {
+    const markup = panel({ draft: DRAFT })
+    assert.equal((markup.match(/Ask for a new question/g) ?? []).length, 15)
+    assert.match(markup, /This question names the customer, so it is not asked\./)
+    assert.match(markup, /<button type="button" class="button button-main">Approve and lock these questions</)
+    assert.match(panel({ draft: { ...DRAFT, ready: false, problems: ['x'] } }), /<button type="button" class="button button-main" disabled="">Approve and lock these questions</)
+  })
+
+  test('a draft can be made only with a kind of product, confirmed competitors and three facts', () => {
+    assert.match(panel(), /<button type="button" class="button button-main">Make a draft</)
+    assert.match(panel({ facts: 2 }), /<button type="button" class="button button-main" disabled="">Make a draft</)
+    assert.match(panel({ facts: 2 }), /Add at least 3 facts about the product first\./)
+    assert.match(panel({ competitors: { ...STATE.competitors, status: 'candidates' } }), /Confirm the competitors of this customer first\./)
+    assert.match(panel({ category: { ready: false, reason: 'Run the free check for this website first, so we know its kind of product.' } }), /disabled="">Make a draft</)
+  })
+
+  test('the second round waits for its date and the baseline shows the combined rate, the range and the wobble', () => {
+    const waiting = visibleText(panel({ active: { version: 1 }, rounds: [ROUND], next_round: { can_start: false, reason: 'The second round can start on December 4.' } })).all
+    assert.match(waiting, /Start the second round/)
+    assert.match(waiting, /The second round can start on December 4\./)
+    assert.match(waiting, /AI mentioned the company in 9 of 87 answers, which is 10\.3%\. Normal range: 5% to 17%\./)
+    const locked = visibleText(panel({ active: { version: 1 }, rounds: [ROUND, { ...ROUND, id: 'r2', seq: 2 }], baseline: BASELINE })).all
+    assert.match(locked, /The baseline is locked/)
+    assert.match(locked, /in 15 of 174 answers, which is 8\.6%\. Normal range: 4% to 14%\./)
+    assert.match(locked, /The difference of 3\.4 points between the two rounds is the wobble we measured\./)
+    assert.doesNotMatch(locked, /Start the (first|second) round/)
+  })
+
+  test('the raw answers can be opened, with the question and the answer marked as not ours', () => {
+    const shown = { round: ROUND, answers: [{ question_index: 0, sample: 1, question: 'Which tool?', answer_text: 'Try Reflectiz (really).', is_hit: false }] }
+    const markup = panel({ active: { version: 1 }, rounds: [ROUND] }, { shown })
+    assert.match(markup, /Hide the answers/)
+    assert.match(markup, /<span data-external="true">Try Reflectiz/)
+    assert.match(visibleText(markup).ours, /Question 1, answer 1\. Does not mention the company\./)
+  })
+
+  test('a failed round can be tried again', () => {
+    const markup = panel({ active: { version: 1 }, rounds: [{ ...ROUND, status: 'failed', error_reason: 'x', summary: {} }] })
+    assert.match(markup, /Try this round again/)
+    assert.doesNotMatch(panel({ active: { version: 1 }, rounds: [ROUND] }), /Try this round again/)
   })
 })

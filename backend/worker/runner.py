@@ -13,7 +13,7 @@ from diagnosis.engines.citation_engine import NewCategoryWaiting
 from shared import providers
 from shared.db import DatabaseUnavailable
 from shared.db.repositories import jobs
-from worker import agent_runner
+from worker import agent_runner, tracking_runner
 
 logger = logging.getLogger("worker")
 
@@ -101,7 +101,9 @@ def run_once(worker_id: str, stop: threading.Event, heartbeat_seconds: float = H
     job = jobs.claim_next(worker_id)
     if job is None:
         # No diagnosis waits: look at the agent queue (planning and writing).
-        return agent_runner.run_once(worker_id, heartbeat_seconds)
+        outcome = agent_runner.run_once(worker_id, heartbeat_seconds)
+        # Then the rounds of paid tracking.
+        return outcome if outcome is not None else tracking_runner.run_once(worker_id, stop, heartbeat_seconds)
     logger.info("Diagnosis %s: taken by %s", job.id, worker_id)
     return process(job, worker_id, stop, heartbeat_seconds)
 
