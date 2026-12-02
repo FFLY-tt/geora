@@ -180,21 +180,24 @@ def category_answers(domains: list[str]) -> list[str]:
 # -- checks --------------------------------------------------------------------------------------------------------------
 
 
-def _tier_issues(tier: int, question: str, brand_terms: list[dict], allowed: list[str]) -> list[str]:
-    """The rule based problems of one question of one tier. Empty when it is fine."""
+def _tier_issues(tier: int, question: str, brand_terms: list[dict], allowed: list[str], other_names: list[str] = ()) -> list[str]:
+    """
+    The rule based problems of one question of one tier. Empty when it is fine. `other_names` are product names found for the
+    category that may not be named (the candidates that were not kept, and in tiers 1 and 2 every candidate).
+    """
     issues = []
     for term in brand_terms:
         if names_company(question, term.get("company_name") or "", term.get("domain") or ""):
             issues.append(f"contains the name of a company that uses the set: {term.get('company_name') or term.get('domain')}")
     if engine._DOMAIN_PATTERN.search(question):
         issues.append("contains a website domain")
-    names = engine.product_names_in_question(question)
+    names = engine.product_names_in_question(question, other_names)
     if tier == 3:
         # "Google Tag Manager" is one allowed name: its parts are not other products.
         rest = question
         for name in sorted(allowed, key=len, reverse=True):
             rest = re.sub(re.escape(name), " ", rest, flags=re.IGNORECASE)
-        names = engine.product_names_in_question(rest)
+        names = engine.product_names_in_question(rest, [n for n in other_names if n.lower() not in {a.lower() for a in allowed}])
     if tier in (1, 2):
         issues += [f"contains the product name {name!r}" for name in names]
         if engine.buying_question_issue(question) is not None:
@@ -239,6 +242,22 @@ def _ask(tier: int, category_description: str, allowed: list[str], feedback=()) 
     if not isinstance(found, list):
         raise ValueError(f"DeepSeek response missing expected fields: {parsed!r}")
     return [" ".join(q.split()) for q in found if isinstance(q, str) and q.strip()]
+
+
+def ask_one(tier: int, category_description: str, allowed: list[str], others: list[str], refused: list[str]) -> str:
+    """One new question for a tier, different from the other questions of the set and from the ones that were refused."""
+    prompt = _prompt(tier, 1).replace("exactly 1 questions", "exactly 1 question").replace("exactly 1 entries", "exactly 1 entry")
+    user = category_description
+    if tier == 3:
+        user += "\n\nCOMPETITOR NAMES\n" + ("\n".join(f"- {name}" for name in allowed) if allowed else "(none)")
+    if others:
+        user += "\n\nTHE OTHER QUESTIONS OF THE SET (do not repeat or reword them)\n" + "\n".join(f"- {q}" for q in others)
+    if refused:
+        user += "\n\nEARLIER QUESTIONS THAT WERE REFUSED. Write a different question that avoids these problems.\n" + "\n".join(f"- {r}" for r in refused)
+    found = engine._post_deepseek_json(prompt, user).get("queries")
+    if not isinstance(found, list) or len(found) != 1 or not isinstance(found[0], str):
+        raise ValueError(f"DeepSeek response missing expected fields: {found!r}")
+    return sanitize_banned_formatting(" ".join(found[0].split()))
 
 
 def generate_tiered_question_set(
