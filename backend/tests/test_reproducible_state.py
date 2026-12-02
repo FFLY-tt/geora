@@ -31,6 +31,7 @@ import diagnosis.engines.evidence_engine as evidence_engine  # noqa: E402
 import diagnosis.engines.recency_engine as recency_engine  # noqa: E402
 import diagnosis.engines.relevance_engine as relevance_engine  # noqa: E402
 import diagnosis.engines.technical_engine as technical_engine  # noqa: E402
+from diagnosis.engines import tiered_questions  # noqa: E402
 from diagnosis import provenance  # noqa: E402
 from diagnosis import result_cache  # noqa: E402
 from tests._db import DatabaseTestCase  # noqa: E402
@@ -72,18 +73,19 @@ def _citation_patches(stack: ExitStack, *, queries_side_effect=None, match=None,
                 return_value=match or {"matched_category_id": None, "reason": "Different product."},
             )
         ),
+        # A new category is made in three tiers: one ask and one review for each tier, 5 questions each.
         queries=stack.enter_context(
             patch.object(
-                citation_engine,
-                "_call_deepseek_for_queries",
-                side_effect=queries_side_effect or (lambda description, count=None, existing=(), avoid_names=(): list(QUESTIONS)),
+                tiered_questions,
+                "_ask",
+                side_effect=queries_side_effect or (lambda tier, description, allowed: QUESTIONS[(tier - 1) * 5 : tier * 5]),
             )
         ),
         review=stack.enter_context(
             patch.object(
                 citation_engine,
                 "_call_deepseek_for_question_review",
-                side_effect=review if callable(review) else (lambda description, questions, existing=(): list(review)),
+                side_effect=review if callable(review) else (lambda description, questions, existing=(), system_prompt=None: list(review[: len(questions)])),
             )
         ),
     )
@@ -95,7 +97,7 @@ class QuestionSetPerCategoryTests(_StateDirTestCase):
         with ExitStack() as stack:
             first = _citation_patches(stack)
             result1 = citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
-        self.assertEqual(first.queries.call_count, 1)
+        self.assertEqual(first.queries.call_count, 3)  # one for each tier
 
         with ExitStack() as stack:
             second = _citation_patches(stack)
@@ -150,8 +152,10 @@ class QuestionSetPerCategoryTests(_StateDirTestCase):
         self.assertEqual(version["questions"], QUESTIONS)
         self.assertEqual(version["status"], "frozen")
         self.assertRegex(version["generated_on"], r"^\d{4}-\d{2}-\d{2}$")
-        reviewed = version["auto_check"]["attempts"][0]["questions"]
-        self.assertTrue(all(q["llm_passes"] and q["llm_reason"] for q in reviewed))
+        self.assertEqual(version["tiers"], [1] * 5 + [2] * 5 + [3] * 5)
+        reviewed = [q for tier in version["auto_check"]["attempts"][0]["tiers"] for q in tier["questions"]]
+        self.assertEqual(len(reviewed), 15)
+        self.assertTrue(all(q["review"]["passes"] and q["review"]["reason"] for q in reviewed))
 
     def test_question_set_never_expires(self):
         with ExitStack() as stack:
@@ -188,57 +192,37 @@ class QuestionSetPerCategoryTests(_StateDirTestCase):
 
 class QuestionSetAutoCheckTests(_StateDirTestCase):
     def test_failed_auto_check_is_retried_then_frozen(self):
-        reviews = iter(
-            [
-                [{"passes": False, "reason": "Sounds like a vendor wrote it."}] + ALL_PASS[1:],
-                list(ALL_PASS),
-            ]
-        )
+        pass5 = [{"passes": True, "reason": "A real buyer would ask this."}] * 5
+        reviews = iter([[{"passes": False, "reason": "Sounds like a vendor wrote it."}] + pass5[1:], list(pass5), list(pass5), list(pass5)])
         with ExitStack() as stack:
-            mocks = _citation_patches(stack, review=lambda description, questions, existing=(): next(reviews))
+            mocks = _citation_patches(stack, review=lambda description, questions, existing=(), system_prompt=None: next(reviews))
             result = citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
 
-        self.assertEqual(mocks.queries.call_count, 2)
+        self.assertEqual(mocks.queries.call_count, 4)  # the three tiers, and tier 1 again
         self.assertEqual(result.details["question_set"]["status"], "frozen")
         self.assertNotIn("note", result.details["question_set"])
 
-    def test_three_failed_attempts_use_best_batch_marked_needs_attention(self):
-        batches = iter([distinct_questions(15 * n, 15) for n in (0, 1, 2)])
-        pass_counts = iter([8, 14, 11])
-
-        def review(description, questions, existing=()):
-            passing = next(pass_counts)
-            return [
-                {"passes": i < passing, "reason": "ok" if i < passing else "Not a real buyer question."}
-                for i in range(15)
-            ]
+    def test_a_tier_that_never_passes_stores_nothing_and_the_diagnosis_says_it_could_not_run(self):
+        def review(description, questions, existing=(), system_prompt=None):
+            second_tier = "- It is about one specific situation" in (system_prompt or "")
+            return [{"passes": not second_tier, "reason": "ok" if not second_tier else "Not a real buyer question."} for _ in questions]
 
         with ExitStack() as stack:
-            mocks = _citation_patches(stack, queries_side_effect=lambda d, count=None, existing=(), avoid_names=(): next(batches), review=review)
+            mocks = _citation_patches(stack, review=review)
             result = citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
 
-        self.assertEqual(mocks.queries.call_count, citation_engine.MAX_GENERATION_ATTEMPTS)
-        self.assertNotEqual(result.score, -1)  # the diagnosis still runs
-        info = result.details["question_set"]
-        self.assertEqual(info["status"], "needs_attention")
-        self.assertIn("Question set quality pending review", info["note"])
-        self.assertEqual([e["query"] for e in result.details["per_query_results"]], distinct_questions(15, 15))
-
-        stored = question_sets.get_current_question_set(info["category_id"])
-        self.assertEqual(stored["status"], "needs_attention")
-        self.assertEqual(stored["auto_check"]["chosen_attempt"], 2)
-        self.assertEqual(len(stored["auto_check"]["attempts"]), 3)
+        self.assertEqual(mocks.queries.call_count, 3 + 2)  # all tiers once, then only tier 2 twice more
+        self.assertEqual(result.score, -1)
+        self.assertEqual(question_sets.list_categories(), [])
 
     def test_brand_or_wrong_count_batches_are_never_stored(self):
-        batches = iter(
-            [
-                ["Is Feroot Security good?"] + QUESTIONS[1:],
-                QUESTIONS[:14],
-                ["Should I buy from feroot.com?"] + QUESTIONS[1:],
-            ]
-        )
+        tier_1 = iter([["Is Feroot Security good?"] + QUESTIONS[1:5], QUESTIONS[:4], ["Should I buy from feroot.com?"] + QUESTIONS[1:5]])
+
+        def ask(tier, description, allowed):
+            return next(tier_1) if tier == 1 else QUESTIONS[(tier - 1) * 5 : tier * 5]
+
         with ExitStack() as stack:
-            _citation_patches(stack, queries_side_effect=lambda d, count=None, existing=(), avoid_names=(): next(batches))
+            _citation_patches(stack, queries_side_effect=ask)
             result = citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
 
         self.assertEqual(result.score, -1)
