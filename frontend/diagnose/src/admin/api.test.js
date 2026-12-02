@@ -74,6 +74,42 @@ describe('the decision', () => {
   })
 })
 
+describe('the tracking of a customer', () => {
+  const api = adminApi('secret')
+
+  test('the competitors, the questions, the rounds and the answers use the tracking routes of the customer', async () => {
+    await api.tracking(7)
+    await api.startTrackingCompetitors(7)
+    await api.saveTrackingCompetitors(7, { selected: ['A'], reviewer: 'admin', merged: [] })
+    await api.makeTrackingDraft(7, 'admin')
+    await api.editTrackingQuestion(7, 16, 'A better question?', 2, 'admin')
+    await api.removeTrackingQuestion(7, 17, 3, 'admin')
+    await api.regenerateTrackingQuestion(7, 17, 4, 'admin')
+    await api.approveTrackingDraft(7, 5, 'admin')
+    await api.discardTrackingDraft(7, 'ann a')
+    await api.startTrackingRound(7)
+    await api.retryTrackingRound(7, 'r 1')
+    await api.trackingAnswers(7, 'r 1')
+    const base = '/api/admin/workspaces/7/tracking'
+    assert.deepEqual(calls.map((call) => [call.method, call.url]), [
+      ['GET', base],
+      ['POST', `${base}/competitors/start`],
+      ['PUT', `${base}/competitors`],
+      ['POST', `${base}/draft`],
+      ['PUT', `${base}/draft/questions/16`],
+      ['POST', `${base}/draft/questions/17/remove`],
+      ['POST', `${base}/draft/questions/17/regenerate`],
+      ['POST', `${base}/draft/approve`],
+      ['DELETE', `${base}/draft?actor=ann%20a`],
+      ['POST', `${base}/baseline/next`],
+      ['POST', `${base}/rounds/r%201/retry`],
+      ['GET', `${base}/rounds/r%201/answers`],
+    ])
+    assert.deepEqual(calls[4].body, { text: 'A better question?', revision: 2, actor: 'admin' })
+    assert.deepEqual(calls[7].body, { revision: 5, actor: 'admin' })
+  })
+})
+
 describe('the question sets', () => {
   const api = adminApi('secret')
 

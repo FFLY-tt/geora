@@ -472,6 +472,23 @@ cluster bootstrap by question stays for paid tracking (D26), where each question
 with the older method gets the new range when it is read. The method is still a first version, to be calibrated with the
 real wobble of the two baseline rounds.
 
+## D31. How paid tracking stores its questions, rounds and baseline
+
+**Decision.** The 30 questions of a workspace are a locked version (a database trigger refuses any change after approval).
+The 15 category questions are copied word for word at approval time, so a later change of the category set never changes
+a tracking set. Every answer is its own row with the model version the provider sent back, and a row is never changed or
+deleted. A round stores its answers one by one and asks only for what is missing when it starts again. The baseline is two
+rounds of the same set on the same engine, locked once; the difference between the two rounds is stored as the measured
+wobble. The normal range of tracking is a cluster bootstrap by question (2000 draws, seed fixed, 90 percent); the free page
+uses the Wilson interval (D30). Decided 2026-12-02.
+
+**Reason.** A trend is only worth something if the questions, the engine and the raw answers behind the baseline cannot
+change afterwards. Copying the 15 questions makes the set self contained. One row per answer makes the raw data readable and
+a retry cheap and safe.
+
+**Not chosen.** A shared answer cache between the 3 answers of a question (they must be independent). Pointing to the
+category set instead of copying it (a later change would move the baseline).
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.

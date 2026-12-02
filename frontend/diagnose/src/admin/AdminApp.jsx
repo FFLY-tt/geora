@@ -3,6 +3,7 @@ import { AdminError, adminApi, saveToken, savedToken } from './api'
 import TaskList from './TaskList'
 import TaskPage from './TaskPage'
 import QuestionSetsPage from './QuestionSetsPage'
+import TrackingPage from './TrackingPage'
 import TokenGate from './TokenGate'
 import FactsPanel from './FactsPanel'
 import WordpressPanel from './WordpressPanel'
@@ -205,6 +206,9 @@ export default function AdminApp() {
         <button type="button" className={page === 'questions' ? 'button button-main' : 'button'} onClick={() => setPage('questions')}>
           Question sets
         </button>
+        <button type="button" className={page === 'tracking' ? 'button button-main' : 'button'} onClick={() => setPage('tracking')}>
+          Tracking
+        </button>
       </nav>
       {page === 'tasks' && waitingKinds > 0 ? (
         <p className="notice" role="status">
@@ -215,13 +219,28 @@ export default function AdminApp() {
         </p>
       ) : null}
       {page === 'questions' ? <QuestionSetsPage api={api} lostToken={lostToken} /> : null}
-      {page === 'questions' ? null : message && !openId ? (
+      {page === 'tracking' ? (
+        <>
+          <label className="inline-field">
+            Customer
+            <select value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
+              {workspaces.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <TrackingPage api={api} lostToken={lostToken} workspaceId={workspaceId} />
+        </>
+      ) : null}
+      {page !== 'tasks' ? null : message && !openId ? (
         <p className="notice notice-bad" role="alert">
           {message}
         </p>
       ) : null}
 
-      {page === 'questions' ? null : openId && detail ? (
+      {page !== 'tasks' ? null : openId && detail ? (
         <TaskPage
           detail={detail}
           busy={busy}

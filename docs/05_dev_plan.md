@@ -303,6 +303,14 @@ and model. If the date is at risk, tasks of Week 3 marked stretch move first. T4
 - **Cost.** Build: L. Run: the first week 180 answers for the baseline and 90 for the first tracking round, then
   90 answers a week per engine [ASSUMPTION], counted in `api_call_log` and held by the cap of T4.7.
 - **Depends on.** T4.7, T4.8, T4.1.
+- **Status (2026-12-02).** The part that works without login is built (pull request AH): the tracking set of a workspace
+  (30 questions: the 15 approved category questions word for word, and 15 about the customer, a draft that is reviewed in
+  `/admin` and then locked), the rounds (30 questions times 3 separate answers, stored one by one, the model version stored
+  with each answer, cost from `api_call_log`), the two round baseline (the gap is `TRACKING_BASELINE_GAP_DAYS`, 2 by default),
+  its lock and the difference between the rounds as the measured wobble. Not built yet: the customer's own confirmation and
+  the customer route for the raw answers (both wait for T4.1 login), the weekly round after the baseline, and the 4 week
+  parallel run of a changed set (D27). A tier 3 question of the category that names the customer is kept in the set and marked
+  as not asked, so a set can have fewer than 30 asked questions.
 
 ### T4.10 The combined rate and its normal range (size M)
 - **Goal.** Compute the combined mention rate over the 30 questions, the 4 week rolling line, and the normal range
