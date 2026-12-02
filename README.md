@@ -58,7 +58,7 @@ with the previous check when both the method versions and the question set versi
 `backend/scripts/batch_diagnose.py` runs the diagnostic tool's 6
 scoring engines over a list of companies read from a CSV file, one
 company at a time (never in parallel, with a 5-second pause between
-companies), bypassing the 24-hour result cache of `POST /api/diagnoses` so
+companies), bypassing the 7-day result cache of `POST /api/diagnoses` so
 every company gets a fresh diagnosis.
 
 ```

@@ -1,34 +1,30 @@
 """
 The normal range of the mention count on the free result: "Normal range: A to B of N."
 
-Method, first version (docs/08_value_and_measurement.md, section 3.6): a bootstrap by question. The mentions and the
-answers of one question stay together. RESAMPLES times, the questions are drawn with replacement, as many as there
-are, and the mention rate of the draw is its mentions divided by its answers. The 5th and the 95th percentile of the
-rates are the 90 percent interval. They are multiplied by the number of answers and rounded to whole counts.
+Method, version v2 (docs/08_value_and_measurement.md, section 3.6): the Wilson score interval at 90 percent (z = 1.645) of the
+mentions out of the answers, multiplied by the number of answers and rounded to whole counts. The free diagnosis asks each
+question once, so a draw by question is the same as a plain draw, and it gives "0 to 0" at the edges, which misleads. The Wilson
+interval stays sensible there: 0 of 15 gives 0 to 2. The bootstrap by question is for paid tracking, where each question is
+asked three times (diagnosis/tracking_stats.py).
 
-The random generator has a fixed seed and is made again for each call, so the same answers always give the same range.
-The first version is to be calibrated later with the real wobble of the two baseline rounds.
+It uses only the stored answers and no random numbers, so the same answers always give the same range, and a result saved
+with an older method gets the new range when it is read. The first version is to be calibrated later with the real wobble of
+the two baseline rounds.
 """
 
 import math
-import random
+
+from diagnosis.engines._stats import wilson_interval
+
+Z_90 = 1.645
 
 METHOD = {
-    "name": "bootstrap_by_question",
-    "version": "v1",
-    "resamples": 2000,
+    "name": "wilson_interval",
+    "version": "v2",
     "interval_percent": 90,
-    "seed": 20261201,
+    "z": Z_90,
     "calibration": "First version. To be calibrated with the real wobble measured by two baseline rounds.",
 }
-
-
-def _percentile(sorted_values: list[float], fraction: float) -> float:
-    """The percentile with linear steps between the two nearest values."""
-    position = fraction * (len(sorted_values) - 1)
-    below = math.floor(position)
-    above = math.ceil(position)
-    return sorted_values[below] + (sorted_values[above] - sorted_values[below]) * (position - below)
 
 
 def _whole(value: float) -> int:
@@ -36,35 +32,25 @@ def _whole(value: float) -> int:
     return int(math.floor(value + 0.5 + 1e-9))
 
 
-def _per_question(per_query_results: list[dict]) -> list[tuple[int, int]]:
-    """[(mentions, answers)] for each question that has at least one answer."""
-    found = []
+def _counts(per_query_results: list[dict]) -> tuple[int, int]:
+    """(mentions, answers) over the answers that came back."""
+    mentions = answers = 0
     for entry in per_query_results or []:
-        runs = [run for run in entry.get("runs") or [] if run.get("status") == "ok"]
-        if runs:
-            found.append((sum(1 for run in runs if run.get("is_hit")), len(runs)))
-    return found
+        for run in entry.get("runs") or []:
+            if run.get("status") == "ok":
+                answers += 1
+                mentions += 1 if run.get("is_hit") else 0
+    return mentions, answers
 
 
 def compute(per_query_results: list[dict]) -> dict | None:
-    """
-    {low, high, total} for the answers behind a mention count, or None when fewer than two questions have an answer
-    (nothing to resample). `low` and `high` are whole counts out of `total` answers.
-    """
-    questions = _per_question(per_query_results)
-    if len(questions) < 2:
+    """{low, high, total}: whole counts out of `total` answers, or None when no answer came back."""
+    mentions, total = _counts(per_query_results)
+    interval = wilson_interval(mentions, total, Z_90)
+    if interval is None:
         return None
-    total = sum(answers for _, answers in questions)
-    rng = random.Random(METHOD["seed"])
-    rates = []
-    for _ in range(METHOD["resamples"]):
-        drawn = rng.choices(questions, k=len(questions))
-        answers = sum(a for _, a in drawn)
-        rates.append(sum(m for m, _ in drawn) / answers)
-    rates.sort()
-    tail = (100 - METHOD["interval_percent"]) / 200
-    low = max(0, _whole(_percentile(rates, tail) * total))
-    high = min(total, _whole(_percentile(rates, 1 - tail) * total))
+    low = max(0, _whole(interval[0] * total))
+    high = min(total, _whole(interval[1] * total))
     return {"low": low, "high": high, "total": total}
 
 

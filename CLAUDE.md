@@ -91,6 +91,9 @@ it is true, with one sentence of why.
 7. Cost: can this make the API bill grow without a limit? Is there a cap, and are the calls counted?
 
 ## Working method
+- When one task opens more than one pull request and they change the same file (docs included), the later pull
+  request is built on the branch of the earlier one (its base is the earlier branch), not on main. Write the order
+  in which they must be merged in the report. This stops merge conflicts.
 - Write the plan before the work. Say what will change, what will not, and how it will be checked.
 - Every task list has verification steps. A task without a way to check it is not finished.
 - Change only the code the task is about. Write down what else you noticed, in the report, and do not fix it.

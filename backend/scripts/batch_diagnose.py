@@ -10,7 +10,7 @@ more outbound requests back to back than a single ad-hoc diagnosis, so
 it has to be a better-behaved visitor than the live product is.
 
 Unlike the live /api/diagnose route, this script bypasses
-result_cache.py's 24-hour result cache entirely (it is simply never
+result_cache.py's 7-day result cache entirely (it is simply never
 imported), since the whole point of a batch run is a fresh diagnosis
 for every company. citation_engine's frozen per-category question sets
 and the LLM judgment cache (both committed under

@@ -39,10 +39,10 @@ def _status_body(job_id: str, status: str, percent: int, text: str, error: str |
 
 def _shape(entry: dict) -> dict:
     """The stored entry in the shape of the response model, so an old stored result has the same fields as a new one."""
-    if "normal_range" not in entry:
-        # Results saved before the normal range existed: it is made again from the stored answers. The same answers give the same range.
-        citation = next((d for d in entry.get("dimensions") or [] if isinstance(d, dict) and d.get("dimension") == "citation_visibility"), None)
-        entry = {**entry, "normal_range": normal_range.for_citation(citation)}
+    # The normal range is always made again from the stored answers, so a result saved with an older method gets the current
+    # one. It uses no random numbers: the same answers give the same range.
+    citation = next((d for d in entry.get("dimensions") or [] if isinstance(d, dict) and d.get("dimension") == "citation_visibility"), None)
+    entry = {**entry, "normal_range": normal_range.for_citation(citation)}
     if "source_bars" not in entry or "site_readiness" not in entry:
         # Results saved before these blocks existed: they are made from what was stored.
         entry = {

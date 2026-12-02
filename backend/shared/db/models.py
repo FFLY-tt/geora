@@ -449,6 +449,9 @@ class CategoryCompetitors(Base):
     category_id: Mapped[str] = mapped_column(Text, primary_key=True)
     candidates: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     selected: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    # Other ways to write the name of one competitor: {main name: [alias, ...]}. Questions use the main name. A mention of any
+    # alias counts as a mention of the competitor.
+    aliases: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     status: Mapped[str] = mapped_column(Text, server_default="candidates")
     method_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     reviewed_by: Mapped[str | None] = mapped_column(Text, nullable=True)

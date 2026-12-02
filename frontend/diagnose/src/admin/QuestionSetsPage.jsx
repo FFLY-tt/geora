@@ -74,6 +74,7 @@ export default function QuestionSetsPage({ api, lostToken }) {
     edit: (index, text) => act(async () => { await api.current.editQuestion(categoryId, index, text, revision, who) }),
     remove: (index) => act(async () => { await api.current.removeQuestion(categoryId, index, revision, who) }),
     regenerate: (index) => act(async () => { await api.current.regenerateQuestion(categoryId, index, revision, who) }),
+    replace: () => act(async () => { await api.current.replaceDraft(categoryId, revision, who) }),
     approve: () => act(async () => { await api.current.approveDraft(categoryId, revision, who) }),
     discard: () => act(async () => { await api.current.discardDraft(categoryId, who) }),
   }

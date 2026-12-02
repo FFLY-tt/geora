@@ -40,3 +40,42 @@ class AnswerEngineSettingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProductionEngineTests(unittest.TestCase):
+    """The development engine is refused in production, in the settings, so the service does not start."""
+
+    def test_gemini_is_refused_when_the_environment_is_production(self):
+        from unittest.mock import patch
+
+        from shared import config
+
+        with patch.dict("os.environ", {"GEORA_ENV": "production", "ANSWER_ENGINE": "vertex_gemini"}):
+            with self.assertRaises(ValueError) as caught:
+                config._load_settings()
+        self.assertIn("development engine", str(caught.exception))
+
+    def test_perplexity_is_allowed_in_production(self):
+        from unittest.mock import patch
+
+        from shared import config
+
+        with patch.dict("os.environ", {"GEORA_ENV": "production", "ANSWER_ENGINE": "perplexity"}):
+            self.assertEqual(config._load_settings().answer_engine, "perplexity")
+
+    def test_gemini_is_still_allowed_on_the_owners_mac_and_in_tests(self):
+        from unittest.mock import patch
+
+        from shared import config
+
+        for env in ("", "development", "test"):
+            with patch.dict("os.environ", {"GEORA_ENV": env, "ANSWER_ENGINE": "vertex_gemini"}):
+                self.assertEqual(config._load_settings().answer_engine, "vertex_gemini")
+
+    def test_production_is_read_in_any_letter_case(self):
+        from unittest.mock import patch
+
+        from shared import config
+
+        with patch.dict("os.environ", {"GEORA_ENV": " Production ", "ANSWER_ENGINE": "vertex_gemini"}), self.assertRaises(ValueError):
+            config._load_settings()

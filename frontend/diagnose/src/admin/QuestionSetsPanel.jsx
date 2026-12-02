@@ -15,6 +15,7 @@ const ACTION_TEXT = {
   question_regenerated: 'Asked for a new question',
   approved: 'Approved and locked the set',
   discarded: 'Threw the draft away',
+  draft_replaced: 'Threw the draft away to make a new one',
   diagnoses_released: 'Started the diagnoses that were waiting',
 }
 
@@ -22,7 +23,23 @@ function Competitors({ list, busy, onFind, onSave }) {
   const [kept, setKept] = useState(() => new Set(list?.selected ?? []))
   const [removed, setRemoved] = useState([])
   const [added, setAdded] = useState('')
+  // sameAs: a name that is another way of writing a main name, {alias: main name}. It starts from what was saved.
+  const [sameAs, setSameAs] = useState(() => {
+    const start = {}
+    for (const [main, aliases] of Object.entries(list?.aliases ?? {})) for (const alias of aliases) start[alias] = main
+    return start
+  })
   const names = (list?.candidates ?? []).filter((item) => !removed.includes(item.name))
+  const mainsWithAliases = new Set(Object.values(sameAs))
+  const groups = Object.entries(sameAs).reduce((found, [alias, main]) => ({ ...found, [main]: [...(found[main] ?? []), alias] }), {})
+  const merged = Object.entries(groups).map(([name, aliases]) => ({ name, aliases }))
+  const aliasesOf = (name) => groups[name] ?? []
+  const pickSame = (name, main) => {
+    const next = { ...sameAs }
+    if (main) next[name] = main
+    else delete next[name]
+    setSameAs(next)
+  }
   const toggle = (name) => {
     const next = new Set(kept)
     if (next.has(name)) next.delete(name)
@@ -37,7 +54,7 @@ function Competitors({ list, busy, onFind, onSave }) {
     <section className="panel" aria-label="Competitors">
       <h3>Competitors that questions may name</h3>
       <p className="hint">
-        The names come from the answers we saved for this kind of product. Keep the ones that are real competitors. Only kept names are used in group 3 questions.
+        The names come from the answers we saved for this kind of product. Keep the ones that are real competitors. Only kept names are used in group 3 questions. When two names are the same product, say so on the second name. Questions use the first name, and an answer that names either one counts once.
       </p>
       <div className="actions">
         <button type="button" className="button" disabled={busy} onClick={onFind}>
@@ -53,20 +70,54 @@ function Competitors({ list, busy, onFind, onSave }) {
         <>
           {names.length === 0 ? <p className="hint">No names were found yet.</p> : null}
           <ul className="plain-list">
-            {names.map((item) => (
-              <li key={item.name}>
-                <label className="check">
-                  <input type="checkbox" checked={kept.has(item.name)} onChange={() => toggle(item.name)} />
-                  <External>{item.name}</External>
-                </label>
-                <span className="hint">
-                  Named in {item.mentions} answers. Found by {item.source === 'manual' ? 'a person' : item.source === 'answers' ? 'reading the answers' : item.source === 'known list' ? 'our own list' : 'the answers and our own list'}.
-                </span>{' '}
-                <button type="button" className="link-button" onClick={() => setRemoved([...removed, item.name])}>
-                  Take it out
-                </button>
-              </li>
-            ))}
+            {names.map((item) => {
+              const isAlias = Boolean(sameAs[item.name])
+              const savedTogether = JSON.stringify(list?.aliases?.[item.name] ?? []) === JSON.stringify(aliasesOf(item.name))
+              const count = savedTogether && item.mentions_total !== undefined ? item.mentions_total : item.mentions
+              return (
+                <li key={item.name}>
+                  {isAlias ? (
+                    <span>
+                      <External>{item.name}</External>
+                    </span>
+                  ) : (
+                    <label className="check">
+                      <input type="checkbox" checked={kept.has(item.name)} onChange={() => toggle(item.name)} />
+                      <External>{item.name}</External>
+                    </label>
+                  )}{' '}
+                  <span className="hint">
+                    {isAlias ? (
+                      <>
+                        Counted with <External>{sameAs[item.name]}</External>.
+                      </>
+                    ) : (
+                      <>
+                        Named in {count} answers{aliasesOf(item.name).length > 0 ? ' with the other ways of writing it' : ''}. Found by {item.source === 'manual' ? 'a person' : item.source === 'answers' ? 'reading the answers' : item.source === 'known list' ? 'our own list' : 'the answers and our own list'}.
+                      </>
+                    )}
+                  </span>{' '}
+                  {mainsWithAliases.has(item.name) ? null : (
+                    <label className="inline-field">
+                      Same product as
+                      <select value={sameAs[item.name] ?? ''} onChange={(event) => pickSame(item.name, event.target.value)}>
+                        <option value="">Not the same as another name</option>
+                        {names
+                          .filter((other) => other.name !== item.name && !sameAs[other.name])
+                          .map((other) => (
+                            <option key={other.name} value={other.name}>
+                              {other.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  )}{' '}
+                  <button type="button" className="link-button" onClick={() => setRemoved([...removed, item.name])}>
+                    Take it out
+                  </button>
+                </li>
+              )
+            })}
           </ul>
           <label>
             Add names of your own. Separate them with commas.
@@ -77,7 +128,7 @@ function Competitors({ list, busy, onFind, onSave }) {
               type="button"
               className="button button-main"
               disabled={busy}
-              onClick={() => onSave({ selected: [...kept, ...extra].filter((name) => !removed.includes(name)), added: extra, removed })}
+              onClick={() => onSave({ selected: [...kept, ...extra].filter((name) => !removed.includes(name) && !sameAs[name]), added: extra, removed, merged })}
             >
               Save the kept names
             </button>
@@ -117,8 +168,9 @@ function QuestionRow({ item, busy, onEdit, onRemove, onNew }) {
   )
 }
 
-function Draft({ draft, reviews, competitors, busy, onMake, onEdit, onRemove, onNew, onApprove, onDiscard }) {
+function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, onRemove, onNew, onApprove, onDiscard }) {
   const [sure, setSure] = useState(false)
+  const [sureNew, setSureNew] = useState(false)
   if (!draft) {
     return (
       <section className="panel" aria-label="Draft">
@@ -170,6 +222,20 @@ function Draft({ draft, reviews, competitors, busy, onMake, onEdit, onRemove, on
         <button type="button" className="button button-main" disabled={busy || !draft.ready} onClick={onApprove}>
           Approve and lock this set
         </button>
+        {sureNew ? (
+          <>
+            <button type="button" className="button button-bad" disabled={busy || competitors?.status !== 'approved'} onClick={() => { setSureNew(false); onReplace() }}>
+              Yes, make a new draft
+            </button>
+            <button type="button" className="button" onClick={() => setSureNew(false)}>
+              Keep this draft
+            </button>
+          </>
+        ) : (
+          <button type="button" className="button" disabled={busy || competitors?.status !== 'approved'} onClick={() => setSureNew(true)}>
+            Make a new draft
+          </button>
+        )}
         {sure ? (
           <>
             <button type="button" className="button button-bad" disabled={busy} onClick={() => { setSure(false); onDiscard() }}>
@@ -244,6 +310,7 @@ export default function QuestionSetsPanel({ categories, categoryId, onPick, comp
             competitors={competitors}
             busy={busy}
             onMake={handlers.make}
+            onReplace={handlers.replace}
             onEdit={handlers.edit}
             onRemove={handlers.remove}
             onNew={handlers.regenerate}

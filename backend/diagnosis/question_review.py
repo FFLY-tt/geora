@@ -65,7 +65,10 @@ def check_set(questions: list[str], tiers: list[int], brand_terms: list[dict], a
 
 def _view(category_id: str, draft: dict) -> dict:
     competitors = competitor_lists.get(category_id) or {}
-    allowed = competitors.get("selected", []) if competitors.get("status") == "approved" else []
+    allowed = (
+        [*competitors.get("selected", []), *[a for main in competitors.get("selected", []) for a in competitors.get("aliases", {}).get(main, [])]]
+        if competitors.get("status") == "approved" else []
+    )
     others = [c["name"] for c in competitors.get("candidates", [])]
     questions, tiers = draft["questions"], draft.get("tiers") or []
     checks = check_set(questions, tiers, _companies(category_id), allowed, others)
@@ -103,6 +106,30 @@ def create_draft(category_id: str, actor: str, ask=None, review=None) -> dict:
     version_record["status"] = "draft"
     repo.add_draft(category_id, version_record, actor)
     logger.info("Category %s: draft question set made with %d competitor names", category_id, len(allowed))
+    return view(category_id)
+
+
+def remake_draft(category_id: str, revision: int, actor: str, ask=None, review=None) -> dict:
+    """
+    One step: write a new draft from the latest approved list of competitors and put it in place of the current draft. The new
+    draft is made first, so when it cannot be made the old draft stays. `revision` is the one the page loaded.
+    """
+    record = repo.get_category(category_id)
+    if record is None:
+        raise KeyError(category_id)
+    allowed = competitor_lists.approved_names(category_id)
+    draft = repo.get_draft(category_id)
+    if draft is None:
+        raise repo.NoDraft(category_id)
+    if draft["revision"] != revision:
+        raise repo.StaleDraft(category_id)
+    version_record, attempts = tq.generate_tiered_question_set(record["category_description"], _companies(category_id), allowed, ask=ask, review=review)
+    if version_record is None:
+        problems = [f"Tier {t['tier']}: {q['issues'][0]}" for a in attempts[-1:] for t in a["tiers"] for q in t["questions"] if q["issues"]][:5]
+        raise ChecksFailed(problems or ["No usable set came out after several tries."])
+    version_record["status"] = "draft"
+    repo.replace_draft(category_id, revision, version_record, actor)
+    logger.info("Category %s: draft replaced by a new one with %d competitor names", category_id, len(allowed))
     return view(category_id)
 
 
