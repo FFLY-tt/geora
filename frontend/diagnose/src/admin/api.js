@@ -79,6 +79,22 @@ export const adminApi = (token) => ({
   connectWordpress: (workspaceId, parts) => call(token, 'PUT', `/workspaces/${workspaceId}/wordpress`, parts),
   disconnectWordpress: (workspaceId) => call(token, 'DELETE', `/workspaces/${workspaceId}/wordpress`),
   publish: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/publish`),
+  questionSets: () => call(token, 'GET', '/question-sets/categories'),
+  competitors: (categoryId) => call(token, 'GET', `/question-sets/categories/${encodeURIComponent(categoryId)}/competitors`),
+  findCompetitors: (categoryId) => call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/competitors/find`),
+  saveCompetitors: (categoryId, parts) => call(token, 'PUT', `/question-sets/categories/${encodeURIComponent(categoryId)}/competitors`, parts),
+  draft: (categoryId) => call(token, 'GET', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft`),
+  makeDraft: (categoryId, actor) => call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft`, { actor }),
+  discardDraft: (categoryId, actor) =>
+    call(token, 'DELETE', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft?actor=${encodeURIComponent(actor)}`),
+  editQuestion: (categoryId, index, text, revision, actor) =>
+    call(token, 'PUT', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft/questions/${index}`, { text, revision, actor }),
+  removeQuestion: (categoryId, index, revision, actor) =>
+    call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft/questions/${index}/remove`, { revision, actor }),
+  regenerateQuestion: (categoryId, index, revision, actor) =>
+    call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft/questions/${index}/regenerate`, { revision, actor }),
+  approveDraft: (categoryId, revision, actor) =>
+    call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft/approve`, { revision, actor }),
   reject: (taskId, version, approver, reason) =>
     call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/reject`, { version, approver, reason }),
 })

@@ -97,10 +97,11 @@ class QuestionSetStoreTests(DatabaseTestCase):
         _run("UPDATE question_sets SET questions = '[\"x\"]'::jsonb")
         _run("DELETE FROM question_sets")
 
-    def test_the_repository_has_no_function_that_edits_a_version(self):
+    def test_the_repository_has_no_function_that_edits_a_published_version(self):
         public = {name for name in dir(repo) if not name.startswith("_") and getattr(getattr(repo, name), "__module__", None) == repo.__name__}
         editing = {name for name in public if name.startswith(("update", "set_", "edit", "delete", "remove"))}
-        self.assertEqual(editing, set())
+        # Only a draft can be edited, and update_draft finds its row by status draft. A published version has no such function.
+        self.assertEqual(editing, {"update_draft"})
 
     def test_importing_a_version_that_differs_leaves_the_stored_one_alone(self):
         self.assertEqual(repo.import_version("c", NAME, DESCRIPTION, {**RECORD, "version": 1}, active=True), "added")

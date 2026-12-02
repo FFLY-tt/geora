@@ -73,3 +73,35 @@ describe('the decision', () => {
     assert.equal(calls[1].body.confirmed_unsupported_claims, false)
   })
 })
+
+describe('the question sets', () => {
+  const api = adminApi('secret')
+
+  test('the competitors are found, kept and the set is made, changed and approved with the revision that was seen', async () => {
+    await api.findCompetitors('crm')
+    await api.saveCompetitors('crm', { selected: ['A'], added: ['B'], removed: ['C'], reviewer: 'admin' })
+    await api.makeDraft('crm', 'admin')
+    await api.editQuestion('crm', 3, 'A better question?', 2, 'admin')
+    await api.removeQuestion('crm', 4, 3, 'admin')
+    await api.regenerateQuestion('crm', 4, 4, 'admin')
+    await api.approveDraft('crm', 5, 'admin')
+    await api.discardDraft('crm', 'ann a')
+    assert.deepEqual(calls.map((call) => [call.method, call.url]), [
+      ['POST', '/api/admin/question-sets/categories/crm/competitors/find'],
+      ['PUT', '/api/admin/question-sets/categories/crm/competitors'],
+      ['POST', '/api/admin/question-sets/categories/crm/draft'],
+      ['PUT', '/api/admin/question-sets/categories/crm/draft/questions/3'],
+      ['POST', '/api/admin/question-sets/categories/crm/draft/questions/4/remove'],
+      ['POST', '/api/admin/question-sets/categories/crm/draft/questions/4/regenerate'],
+      ['POST', '/api/admin/question-sets/categories/crm/draft/approve'],
+      ['DELETE', '/api/admin/question-sets/categories/crm/draft?actor=ann%20a'],
+    ])
+    assert.deepEqual(calls[3].body, { text: 'A better question?', revision: 2, actor: 'admin' })
+    assert.deepEqual(calls[6].body, { revision: 5, actor: 'admin' })
+  })
+
+  test('a draft that someone else changed gives the words of the server and is not hidden', async () => {
+    reply = () => ({ ok: false, status: 409, json: async () => ({ detail: 'Someone changed this draft. Please reload the page and look again.' }) })
+    await assert.rejects(adminApi('secret').approveDraft('crm', 1, 'admin'), (error) => error.status === 409 && /Someone changed this draft/.test(error.message))
+  })
+})

@@ -905,65 +905,6 @@ def generate_checked_question_set(
     return _build_version_record(kept + new_questions, status, best["attempt"], attempts, len(existing_questions)), attempts
 
 
-def review_existing_questions(category_description: str, brand_terms: list[dict], questions: list[str]) -> list[dict]:
-    """
-    Check every question of an existing set the way a new batch is checked: brand-free,
-    a buying question (rule and LLM review), and not a repeat of an earlier one in the
-    list. Returns one {question, keep, reasons} per question, in order.
-    """
-    reviews = _call_deepseek_for_question_review(category_description, questions) if questions else []
-    results = []
-    kept: list[str] = []
-    for question, review in zip(questions, reviews):
-        blocking, _format_issues = _deterministic_question_issues(question, brand_terms)
-        reasons = list(blocking)
-        not_buying = buying_question_issue(question)
-        if not_buying:
-            reasons.append(not_buying)
-        if not review["passes"]:
-            reasons.append(review["reason"])
-        duplicate_of = near_duplicate_of(question, kept)
-        if duplicate_of:
-            reasons.append(f"repeats {duplicate_of!r}")
-        keep = not reasons
-        if keep:
-            kept.append(question)
-        results.append({"question": question, "keep": keep, "reasons": reasons})
-    return results
-
-
-REFRESH_MAX_ATTEMPTS = 8
-
-
-def refresh_question_set(
-    category_description: str, brand_terms: list[dict], current_questions: list[str]
-) -> tuple[dict | None, list[dict], list[dict]]:
-    """
-    Rebuild a category's set so that all REQUIRED_QUERY_COUNT questions are buying
-    questions: every current question is reviewed, the ones that pass are kept
-    exactly as they are, and only the others are replaced (replacements that pass
-    in one attempt are kept for the next attempts, which only ask for the rest).
-    Returns (version_record or None, attempts, per-question review of the current set).
-    """
-    review = review_existing_questions(category_description, brand_terms, current_questions)
-    kept = [entry["question"] for entry in review if entry["keep"]]
-    if len(kept) >= REQUIRED_QUERY_COUNT:
-        record = {
-            "kept_questions_from_earlier_version": len(kept),
-            "questions": kept[:REQUIRED_QUERY_COUNT],
-            "status": "frozen",
-            "generated_on": datetime.now(timezone.utc).date().isoformat(),
-            "generation_method_version": LEGACY_QUESTION_SET_METHOD_VERSION,
-            "model": settings.deepseek_model,
-            "auto_check": {"chosen_attempt": 0, "passed_count": len(kept), "substantive_passed_count": len(kept), "attempts": []},
-        }
-        return record, [], review
-    record, attempts = generate_checked_question_set(
-        category_description, brand_terms, existing_questions=kept, carry_passing=True, max_attempts=REFRESH_MAX_ATTEMPTS
-    )
-    return record, attempts, review
-
-
 def _build_version_record(
     questions: list[str], status: str, chosen_attempt: int, attempts: list[dict], kept_questions: int = 0
 ) -> dict:

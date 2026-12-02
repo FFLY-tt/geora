@@ -433,48 +433,6 @@ class QueryGenerationTests(unittest.TestCase):
         self.assertEqual(attempt["questions"][1]["duplicate_of"], QUERIES[0])
         self.assertEqual(attempt["passed_count"], 14)
 
-    def test_extension_keeps_old_questions_and_adds_only_the_missing_ones(self):
-        kept = QUERIES[:5]
-        added = QUERIES[5:]
-        seen = {}
-
-        def fake_call_for_queries(received_category, count=None, existing=(), avoid_names=()):
-            seen["count"], seen["existing"] = count, list(existing)
-            return list(added)
-
-        with patch.object(citation_engine, "_call_deepseek_for_queries", side_effect=fake_call_for_queries),              patch.object(citation_engine, "_call_deepseek_for_question_review", return_value=_all_pass(10)):
-            record, _ = citation_engine.generate_checked_question_set(CATEGORY, self.BRANDS, existing_questions=kept)
-
-        self.assertEqual(seen, {"count": 10, "existing": kept})
-        self.assertEqual(record["questions"], QUERIES)
-        self.assertEqual(record["questions"][:5], kept)
-        self.assertEqual(record["kept_questions_from_earlier_version"], 5)
-        self.assertEqual(len(set(record["questions"])), 15)
-
-    def test_extension_retry_keeps_passing_questions_and_only_replaces_failed_ones(self):
-        kept = QUERIES[:5]
-        first_batch = QUERIES[5:]
-        calls = []
-
-        def fake_call_for_queries(received_category, count=None, existing=(), avoid_names=()):
-            calls.append((count, list(existing)))
-            return list(first_batch) if len(calls) == 1 else distinct_questions(0, count)
-
-        def fake_review(description, questions, existing=()):
-            if len(calls) == 1:  # first batch: the last two are called paraphrases
-                return [{"passes": i < 8, "reason": "ok" if i < 8 else "Paraphrase."} for i in range(len(questions))]
-            return _all_pass(len(questions))
-
-        with patch.object(citation_engine, "_call_deepseek_for_queries", side_effect=fake_call_for_queries),              patch.object(citation_engine, "_call_deepseek_for_question_review", side_effect=fake_review):
-            record, attempts = citation_engine.generate_checked_question_set(CATEGORY, self.BRANDS, existing_questions=kept)
-
-        self.assertEqual([count for count, _ in calls], [10, 2])
-        self.assertEqual(calls[1][1], kept + first_batch[:8])  # the 8 that passed were kept
-        self.assertEqual(record["questions"], kept + first_batch[:8] + distinct_questions(0, 2))
-        self.assertEqual(record["status"], "frozen")
-        self.assertEqual(record["kept_questions_from_earlier_version"], 5)
-        self.assertEqual(len(set(record["questions"])), 15)
-
     def test_how_to_and_definition_questions_are_not_buying_questions(self):
         for question in (
             "How to follow up with sales leads?",
@@ -566,44 +524,6 @@ class QueryGenerationTests(unittest.TestCase):
         for prompt in (citation_engine._QUESTION_REVIEW_SYSTEM_PROMPT, citation_engine._query_system_prompt(15)):
             self.assertIn("alternatives to", prompt.lower())
             self.assertIn("how-to", prompt.lower())
-
-    def test_refresh_keeps_buying_questions_and_replaces_the_rest(self):
-        current = ["How can I keep track of all my leads in one place?", QUERIES[0], "What is client-side security?"] + QUERIES[1:13]
-        seen = {}
-
-        def fake_call_for_queries(received_category, count=None, existing=(), avoid_names=()):
-            seen["count"], seen["existing"] = count, list(existing)
-            return QUERIES[13:15]
-
-        def fake_review(description, questions, existing=()):
-            return _all_pass(len(questions))
-
-        with patch.object(citation_engine, "_call_deepseek_for_queries", side_effect=fake_call_for_queries),              patch.object(citation_engine, "_call_deepseek_for_question_review", side_effect=fake_review):
-            record, attempts, review = citation_engine.refresh_question_set(CATEGORY, self.BRANDS, current)
-
-        self.assertEqual([entry["keep"] for entry in review[:3]], [False, True, False])
-        self.assertEqual(seen["count"], 2)
-        self.assertEqual(seen["existing"], [QUERIES[0]] + QUERIES[1:13])
-        self.assertEqual(record["status"], "frozen")
-        self.assertEqual(record["questions"], QUERIES[:13] + QUERIES[13:15])
-        self.assertEqual(record["kept_questions_from_earlier_version"], 13)
-        self.assertTrue(all(citation_engine.buying_question_issue(q) is None for q in record["questions"]))
-
-    def test_refresh_with_nothing_to_replace_asks_for_no_new_questions(self):
-        with patch.object(citation_engine, "_call_deepseek_for_queries") as generate,              patch.object(citation_engine, "_call_deepseek_for_question_review", return_value=_all_pass(15)):
-            record, attempts, review = citation_engine.refresh_question_set(CATEGORY, self.BRANDS, list(QUERIES))
-        generate.assert_not_called()
-        self.assertEqual(record["questions"], QUERIES)
-        self.assertEqual(record["status"], "frozen")
-
-    def test_extension_rejects_a_new_question_that_repeats_a_kept_one(self):
-        kept = QUERIES[:5]
-        batch = distinct_questions(0, 9) + ["Best tool to monitor third party scripts on my checkout page?"]
-        with patch.object(citation_engine, "_call_deepseek_for_question_review", return_value=_all_pass(10)):
-            attempt = citation_engine._check_question_batch(batch, CATEGORY, self.BRANDS, kept)
-
-        self.assertFalse(attempt["all_passed"])
-        self.assertEqual(attempt["questions"][9]["duplicate_of"], QUERIES[0])
 
 
 if __name__ == "__main__":

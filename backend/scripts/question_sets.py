@@ -16,31 +16,15 @@ Usage:
     python backend/scripts/question_sets.py list
     python backend/scripts/question_sets.py show <category_id>
     python backend/scripts/question_sets.py regenerate <category_id>
-    python backend/scripts/question_sets.py extend <category_id>
-    python backend/scripts/question_sets.py extend-all
-    python backend/scripts/question_sets.py refresh <category_id>
-    python backend/scripts/question_sets.py refresh-all
+    python backend/scripts/question_sets.py candidates <category_id>
     python backend/scripts/question_sets.py tier <category_id>
-    python backend/scripts/question_sets.py tier-all
 
-`extend` grows a category's current set to the required number of questions
-(15) by keeping its questions as they are and generating only the missing
-ones, which are checked like any new question and must not repeat or reword
-the kept ones. It adds a new version; the older, smaller version is kept.
-`extend-all` does that for every category whose current set is too small.
+`candidates` reads the stored AI answers of a category and lists the products they name. A person keeps the right ones on the
+/admin page. `tier` then makes a draft set in three tiers of 5 questions (see diagnosis/engines/tiered_questions.py) and stops there:
+the draft is not used by the diagnosis until a person reviews and approves it on the /admin page, which locks it. Tier 3 names only
+the competitors that the person kept.
 
-`refresh` re-checks every question of a category's current set against the
-buying-question rule (each question must ask which product to choose: "best X
-for Y", "X tools for Z", "alternatives to", "A vs B"; how-to and definition
-questions fail), keeps the ones that pass exactly as they are, and replaces only
-the others, with the same checks as a new set. It adds a new version, and writes
-nothing unless the whole new set passes. `refresh-all` does it for every category.
-
-`tier` makes a new version in three tiers of 5 questions (see diagnosis/engines/tiered_questions.py) and locks it. Tier 3 may
-name the competitors that AI answers of the category mention most; they are counted from the stored diagnoses of the companies in
-the category. A category whose current version is already in tiers is left alone. `tier-all` does it for every category.
-
-After `regenerate`, `extend`, `refresh` or `tier`, the new version is stored in the database (question_sets table).
+After `regenerate`, the new version is stored in the database (question_sets table).
 Nothing is written to state/ any more.
 """
 
@@ -57,7 +41,9 @@ sys.path.insert(0, str(_BACKEND_DIR))
 
 from diagnosis.engines import _question_sets  # noqa: E402
 from diagnosis.engines import citation_engine  # noqa: E402
-from diagnosis.engines import tiered_questions  # noqa: E402
+from diagnosis import competitor_candidates, question_review  # noqa: E402
+from shared.db.repositories import competitor_lists  # noqa: E402
+from shared.db.repositories import question_sets as question_set_repo  # noqa: E402
 from shared.config import settings  # noqa: E402
 
 
@@ -109,125 +95,45 @@ def _regenerate(category_id: str) -> int:
     return 0
 
 
-def _extend(category_id: str) -> int:
-    record = _question_sets.get_category(category_id)
-    if record is None:
-        print(f"Unknown category: {category_id}", file=sys.stderr)
-        return 1
+def _candidates(category_id: str) -> int:
     if not settings.has_deepseek_key():
         print("DEEPSEEK_API_KEY is not configured.", file=sys.stderr)
         return 1
-    current = _question_sets.get_current_question_set(category_id)
-    kept = list(current["questions"])
-    required = citation_engine.REQUIRED_QUERY_COUNT
-    if len(kept) >= required:
-        print(f"{category_id}: already has {len(kept)} questions, nothing to do")
-        return 0
-
-    brand_terms = _question_sets.get_companies_in_category(category_id)
-    version_record, attempts = citation_engine.generate_checked_question_set(
-        record["category_description"], brand_terms, existing_questions=kept
-    )
-    if version_record is None:
-        print(
-            f"{category_id}: no usable batch after {len(attempts)} attempts; nothing was written.\n"
-            + json.dumps(attempts, indent=2, ensure_ascii=False),
-            file=sys.stderr,
-        )
-        return 1
-
-    version_record["extends_version"] = current["version"]
-    new_version = _question_sets.add_question_set_version(category_id, version_record)
-    print(f"{category_id}: version {current['version']} ({len(kept)} questions) -> version {new_version} "
-          f"({len(version_record['questions'])} questions, {version_record['status']})")
-    for question in version_record["questions"][len(kept):]:
-        print(f"  + {question}")
-    return 0
-
-
-def _extend_all() -> int:
-    status = 0
-    for category in _question_sets.list_categories():
-        status |= _extend(category["category_id"])
-    print("Stored in the database. Every process sees it now.")
-    return status
-
-
-def _refresh(category_id: str) -> int:
-    record = _question_sets.get_category(category_id)
-    if record is None:
+    try:
+        found = competitor_candidates.extract(category_id)
+    except KeyError:
         print(f"Unknown category: {category_id}", file=sys.stderr)
         return 1
-    if not settings.has_deepseek_key():
-        print("DEEPSEEK_API_KEY is not configured.", file=sys.stderr)
-        return 1
-    current = _question_sets.get_current_question_set(category_id)
-    brand_terms = _question_sets.get_companies_in_category(category_id)
-    version_record, attempts, review = citation_engine.refresh_question_set(
-        record["category_description"], brand_terms, list(current["questions"])
-    )
-
-    print(f"{category_id}: version {current['version']} review")
-    for entry in review:
-        print(f"  {'keep   ' if entry['keep'] else 'replace'} {entry['question']}")
-        for reason in entry["reasons"]:
-            print(f"            - {reason}")
-
-    if version_record is None or version_record["status"] != "frozen":
-        print(
-            f"{category_id}: the new set did not pass every check after {len(attempts)} attempts; nothing was written.",
-            file=sys.stderr,
-        )
-        return 1
-
-    version_record["extends_version"] = current["version"]
-    new_version = _question_sets.add_question_set_version(category_id, version_record)
-    kept = version_record["kept_questions_from_earlier_version"]
-    print(f"{category_id}: version {current['version']} -> version {new_version} ({kept} kept, "
-          f"{len(version_record['questions']) - kept} new, {version_record['status']})")
-    for index, question in enumerate(version_record["questions"], start=1):
-        print(f"  {index:2d} {'[kept]' if index <= kept else '[new] '} {question}")
+    print(f"{category_id}: {len(found['candidates'])} candidate competitors from {found['answers_read']} stored answers (status: {found['status']})")
+    for candidate in found["candidates"]:
+        print(f"  - {candidate['name']} ({candidate['mentions']} answers, {candidate['source']})")
+    print("A person keeps the right ones on the /admin page before a set can be made.")
     return 0
-
-
-def _refresh_all() -> int:
-    status = 0
-    for category in _question_sets.list_categories():
-        status |= _refresh(category["category_id"])
-    print("Stored in the database. Every process sees it now.")
-    return status
 
 
 def _tier(category_id: str) -> int:
-    record = _question_sets.get_category(category_id)
-    if record is None:
-        print(f"Unknown category: {category_id}", file=sys.stderr)
-        return 1
+    """Make a draft in three tiers. It is not used by the diagnosis until a person approves it on the /admin page."""
     if not settings.has_deepseek_key():
         print("DEEPSEEK_API_KEY is not configured.", file=sys.stderr)
         return 1
-    current = _question_sets.get_current_question_set(category_id) or {}
-    if current.get("tiers"):
-        print(f"{category_id}: version {current['version']} is already in tiers; nothing to do")
-        return 0
-    companies = _question_sets.get_companies_in_category(category_id)
-    names = tiered_questions.competitor_names(category_id, companies, tiered_questions.category_answers([c["domain"] for c in companies]))
-    version_record, attempts = tiered_questions.generate_tiered_question_set(record["category_description"], companies, names)
-    if version_record is None:
-        print(f"{category_id}: no usable set after {len(attempts)} attempts; nothing was written.\n" + json.dumps(attempts, indent=2, ensure_ascii=False), file=sys.stderr)
+    try:
+        draft = question_review.create_draft(category_id, "script")
+    except KeyError:
+        print(f"Unknown category: {category_id}", file=sys.stderr)
         return 1
-    new_version = _question_sets.add_question_set_version(category_id, version_record)
-    print(f"{category_id}: created version {new_version} ({version_record['status']}), competitor names: {', '.join(names) or 'none'}")
-    for tier, question in zip(version_record["tiers"], version_record["questions"]):
-        print(f"  tier {tier}: {question}")
+    except competitor_lists.NotApproved:
+        print(f"{category_id}: the list of competitors was not reviewed yet; nothing was made", file=sys.stderr)
+        return 1
+    except question_set_repo.DraftExists:
+        print(f"{category_id}: there is a draft already; nothing to do")
+        return 0
+    except question_review.ChecksFailed as error:
+        print(f"{category_id}: no usable set; nothing was written. {error}", file=sys.stderr)
+        return 1
+    print(f"{category_id}: draft version {draft['version']} waits for review. Competitor names: {', '.join(draft['competitors']) or 'none'}")
+    for item in draft["questions"]:
+        print(f"  tier {item['tier']}: {item['question']}")
     return 0
-
-
-def _tier_all() -> int:
-    status = 0
-    for category in _question_sets.list_categories():
-        status |= _tier(category["category_id"])
-    return status
 
 
 def main() -> int:
@@ -240,37 +146,20 @@ def main() -> int:
         "regenerate", help="Generate a new version of a category's question set; old versions are kept."
     )
     regenerate_parser.add_argument("category_id")
-    extend_parser = subparsers.add_parser(
-        "extend", help="Grow a category's set to the required size, keeping its existing questions."
-    )
-    extend_parser.add_argument("category_id")
-    subparsers.add_parser("extend-all", help="Extend every category whose current set is too small.")
-    refresh_parser = subparsers.add_parser(
-        "refresh", help="Re-check a category's set against the buying-question rule and replace the questions that fail."
-    )
-    refresh_parser.add_argument("category_id")
-    subparsers.add_parser("refresh-all", help="Refresh every category.")
-    tier_parser = subparsers.add_parser("tier", help="Make a new version of a category's set in three tiers and lock it.")
+    candidates_parser = subparsers.add_parser("candidates", help="List the competitors that the stored answers of a category name.")
+    candidates_parser.add_argument("category_id")
+    tier_parser = subparsers.add_parser("tier", help="Make a draft set in three tiers for a person to review.")
     tier_parser.add_argument("category_id")
-    subparsers.add_parser("tier-all", help="Make the tiered version for every category that has none.")
     args = parser.parse_args()
 
     if args.command == "list":
         return _list()
     if args.command == "show":
         return _show(args.category_id)
-    if args.command == "extend":
-        return _extend(args.category_id)
-    if args.command == "extend-all":
-        return _extend_all()
-    if args.command == "refresh":
-        return _refresh(args.category_id)
-    if args.command == "refresh-all":
-        return _refresh_all()
+    if args.command == "candidates":
+        return _candidates(args.category_id)
     if args.command == "tier":
         return _tier(args.category_id)
-    if args.command == "tier-all":
-        return _tier_all()
     return _regenerate(args.category_id)
 
 
