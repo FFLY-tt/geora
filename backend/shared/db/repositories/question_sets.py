@@ -270,6 +270,34 @@ def approve_draft(category_id: str, revision: int, actor: str) -> int:
         return row.version
 
 
+def replace_draft(category_id: str, revision: int, version_record: dict, actor: str) -> int:
+    """
+    Throw the current draft away and store `version_record` as the new draft, in one transaction: there is never a moment with no
+    draft, and a draft that someone changed since the page was loaded is not thrown away (StaleDraft). The log keeps both steps.
+    Returns the version of the new draft.
+    """
+    with session_scope() as session:
+        _lock_categories(session)
+        old = _draft_row(session, category_id, lock=True)
+        if old is None:
+            raise NoDraft(category_id)
+        if old.details.get("revision", 0) != revision:
+            raise StaleDraft(category_id)
+        _log(session, category_id, old.version, actor, "draft_replaced", {"questions": list(old.questions)})
+        name, description, version = old.category_name, old.category_description, old.version
+        session.delete(old)
+        session.flush()
+        columns = _columns(version_record)
+        # The revision goes on counting, so a page that still shows the old draft is refused, never silently served the new one.
+        columns["details"] = {**columns["details"], "revision": revision + 1}
+        session.add(QuestionSet(
+            category_id=category_id, version=version, category_name=name, category_description=description,
+            status="draft", source="generated", **columns,
+        ))
+        _log(session, category_id, version, actor, "draft_created", {"questions": len(version_record["questions"]), "replaces_a_draft": True})
+        return version
+
+
 def discard_draft(category_id: str, actor: str) -> int:
     """Throw the draft away. Only a draft can be deleted. Returns its version."""
     with session_scope() as session:

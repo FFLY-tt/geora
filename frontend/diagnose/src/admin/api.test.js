@@ -85,6 +85,7 @@ describe('the question sets', () => {
     await api.removeQuestion('crm', 4, 3, 'admin')
     await api.regenerateQuestion('crm', 4, 4, 'admin')
     await api.approveDraft('crm', 5, 'admin')
+    await api.replaceDraft('crm', 6, 'admin')
     await api.discardDraft('crm', 'ann a')
     assert.deepEqual(calls.map((call) => [call.method, call.url]), [
       ['POST', '/api/admin/question-sets/categories/crm/competitors/find'],
@@ -94,10 +95,12 @@ describe('the question sets', () => {
       ['POST', '/api/admin/question-sets/categories/crm/draft/questions/4/remove'],
       ['POST', '/api/admin/question-sets/categories/crm/draft/questions/4/regenerate'],
       ['POST', '/api/admin/question-sets/categories/crm/draft/approve'],
+      ['POST', '/api/admin/question-sets/categories/crm/draft/replace'],
       ['DELETE', '/api/admin/question-sets/categories/crm/draft?actor=ann%20a'],
     ])
     assert.deepEqual(calls[3].body, { text: 'A better question?', revision: 2, actor: 'admin' })
     assert.deepEqual(calls[6].body, { revision: 5, actor: 'admin' })
+    assert.deepEqual(calls[7].body, { revision: 6, actor: 'admin' })
   })
 
   test('a draft that someone else changed gives the words of the server and is not hidden', async () => {

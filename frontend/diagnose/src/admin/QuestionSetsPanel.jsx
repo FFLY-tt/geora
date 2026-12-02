@@ -15,6 +15,7 @@ const ACTION_TEXT = {
   question_regenerated: 'Asked for a new question',
   approved: 'Approved and locked the set',
   discarded: 'Threw the draft away',
+  draft_replaced: 'Threw the draft away to make a new one',
   diagnoses_released: 'Started the diagnoses that were waiting',
 }
 
@@ -117,8 +118,9 @@ function QuestionRow({ item, busy, onEdit, onRemove, onNew }) {
   )
 }
 
-function Draft({ draft, reviews, competitors, busy, onMake, onEdit, onRemove, onNew, onApprove, onDiscard }) {
+function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, onRemove, onNew, onApprove, onDiscard }) {
   const [sure, setSure] = useState(false)
+  const [sureNew, setSureNew] = useState(false)
   if (!draft) {
     return (
       <section className="panel" aria-label="Draft">
@@ -170,6 +172,20 @@ function Draft({ draft, reviews, competitors, busy, onMake, onEdit, onRemove, on
         <button type="button" className="button button-main" disabled={busy || !draft.ready} onClick={onApprove}>
           Approve and lock this set
         </button>
+        {sureNew ? (
+          <>
+            <button type="button" className="button button-bad" disabled={busy || competitors?.status !== 'approved'} onClick={() => { setSureNew(false); onReplace() }}>
+              Yes, make a new draft
+            </button>
+            <button type="button" className="button" onClick={() => setSureNew(false)}>
+              Keep this draft
+            </button>
+          </>
+        ) : (
+          <button type="button" className="button" disabled={busy || competitors?.status !== 'approved'} onClick={() => setSureNew(true)}>
+            Make a new draft
+          </button>
+        )}
         {sure ? (
           <>
             <button type="button" className="button button-bad" disabled={busy} onClick={() => { setSure(false); onDiscard() }}>
@@ -244,6 +260,7 @@ export default function QuestionSetsPanel({ categories, categoryId, onPick, comp
             competitors={competitors}
             busy={busy}
             onMake={handlers.make}
+            onReplace={handlers.replace}
             onEdit={handlers.edit}
             onRemove={handlers.remove}
             onNew={handlers.regenerate}

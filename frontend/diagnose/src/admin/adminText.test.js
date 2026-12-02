@@ -364,6 +364,14 @@ describe('the other pages', () => {
     assert.match(waiting, /Review the competitors first/)
   })
 
+  test('a new draft can replace the current one, only after a list of competitors was reviewed, and the log says so', () => {
+    assert.match(sets(), /<button type="button" class="button">Make a new draft</)
+    const waiting = sets({ competitors: { ...LIST, status: 'candidates', selected: [], reviewed_by: null, reviewed_at: null } })
+    assert.match(waiting, /<button type="button" class="button" disabled="">Make a new draft</)
+    assert.doesNotMatch(sets({ draft: null }), /Make a new draft/)
+    assertClean(visibleText(sets()).all, 'new draft button')
+  })
+
   test('the questions are in three groups of five, with the kept competitors ticked, and the names of products are marked as not ours', () => {
     const markup = sets()
     for (const title of ['Group 1: general questions', 'Group 2: specific situations', 'Group 3: comparisons']) assert.match(markup, new RegExp(title))

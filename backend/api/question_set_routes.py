@@ -137,6 +137,12 @@ async def make_draft(category_id: str, body: WhoBody) -> dict:
     return {"draft": await _run(question_review.create_draft, category_id, body.actor.strip() or "admin")}
 
 
+@router.post("/categories/{category_id}/draft/replace")
+async def make_new_draft(category_id: str, body: ChangeBody) -> dict:
+    """Throw the draft away and make a new one from the latest approved competitors, in one step."""
+    return {"draft": await _run(question_review.remake_draft, category_id, body.revision, body.actor.strip() or "admin")}
+
+
 @router.delete("/categories/{category_id}/draft")
 async def throw_draft_away(category_id: str, actor: str = "admin") -> dict:
     return {"discarded": await _run(question_review.discard, category_id, actor.strip() or "admin")}
