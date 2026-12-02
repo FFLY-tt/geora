@@ -49,6 +49,9 @@ logger = logging.getLogger(__name__)
 REASON_NOT_ENOUGH_ANSWERS = "AI search tools did not answer enough of our questions this time. Please try again in a few minutes."
 REASON_NO_QUESTIONS = "We could not get the questions ready for this website. Please try again in a few minutes."
 REASON_SERVICE_REFUSED = "One of the services we rely on is not available right now. Please try again later."
+REASON_WAITING_FOR_REVIEW = (
+    "We are preparing questions for your kind of product. Leave your email and we will send your result within 2 working days."
+)
 REASON_TOO_MANY_TRIES = "The check did not finish. Please try again in a few minutes."
 
 OWN_SITE_CHECKS = {

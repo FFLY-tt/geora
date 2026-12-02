@@ -37,6 +37,8 @@ export default function AdminApp() {
   const [message, setMessage] = useState('')
   const [page, setPage] = useState('tasks')
   const [busy, setBusy] = useState(false)
+  // How many new kinds of product have a diagnosis that waits for approved questions.
+  const [waitingKinds, setWaitingKinds] = useState(0)
   const api = useRef(adminApi(token))
   api.current = adminApi(token)
 
@@ -83,6 +85,15 @@ export default function AdminApp() {
       stale = true
     }
   }, [token, lostToken])
+
+  // The number is read again each time the page is opened, so it is right after a set was approved.
+  useEffect(() => {
+    if (!token) return
+    api.current
+      .questionSets()
+      .then((found) => setWaitingKinds(found.waiting_new_categories ?? 0))
+      .catch(() => setWaitingKinds(0))
+  }, [token, page])
 
   const loadList = useCallback(async () => {
     if (!workspaceId) return
@@ -195,6 +206,14 @@ export default function AdminApp() {
           Question sets
         </button>
       </nav>
+      {page === 'tasks' && waitingKinds > 0 ? (
+        <p className="notice" role="status">
+          New kinds of product waiting for review: {waitingKinds}.{' '}
+          <button type="button" className="link-button" onClick={() => setPage('questions')}>
+            Open question sets
+          </button>
+        </p>
+      ) : null}
       {page === 'questions' ? <QuestionSetsPage api={api} lostToken={lostToken} /> : null}
       {page === 'questions' ? null : message && !openId ? (
         <p className="notice notice-bad" role="alert">

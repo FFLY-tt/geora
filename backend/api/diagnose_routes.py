@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from diagnosis import normal_range, pipeline
 from diagnosis.competitors import CompetitorInputError, parse_competitors, signature
 from diagnosis.leads_store import save_lead
-from diagnosis.models import DiagnosisRequest, DiagnosisResponse, LeadCaptureRequest
+from diagnosis.models import DiagnosisRequest, DiagnosisResponse, LeadCaptureRequest, NotifyRequest
 from diagnosis.result_cache import get_cached_result_with_id, get_result_by_diagnosis_id
 from diagnosis.site_readiness import build_site_readiness
 from diagnosis.source_bars import build_source_bars
@@ -140,6 +140,23 @@ async def read_diagnosis(diagnosis_id: str, competitors: str | None = None) -> d
         # Done, but the result is not readable: say so, never show an empty page.
         return _status_body(job.id, "failed", job.progress_percent, job.progress_text, error=pipeline.REASON_TOO_MANY_TRIES)
     return _status_body(job.id, job.status, job.progress_percent, job.progress_text, error=job.error_reason)
+
+
+@router.post("/api/diagnoses/{diagnosis_id}/notify")
+async def notify_when_ready(diagnosis_id: str, request: NotifyRequest) -> dict:
+    """
+    A visitor whose check waits for the questions of a new kind of product leaves an email. The address is kept on the
+    job, and also as a lead. Saying it again with the same address changes nothing.
+    """
+    if len(diagnosis_id) > 64:
+        raise HTTPException(status_code=404, detail=NOT_FOUND_MESSAGE)
+    job = await asyncio.to_thread(jobs.get, diagnosis_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND_MESSAGE)
+    await asyncio.to_thread(jobs.set_notify_email, job.id, request.email)
+    await asyncio.to_thread(save_lead, request.email, job.company_name, job.domain, [])
+    logger.info("Diagnosis %s: an email was left to send the result to", job.id)
+    return {"status": "ok"}
 
 
 @router.get("/api/health/queue")

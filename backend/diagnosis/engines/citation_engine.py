@@ -78,11 +78,11 @@ import requests
 
 from shared import outbound_http, providers
 from shared.config import ANSWER_ENGINE_METHODS, settings
+from shared.db.repositories import question_sets
 from shared._fetch_utils import fetch_page_text
 from diagnosis.engines._plain_finding_generator import make_plain_finding
 from diagnosis.engines._provenance import page_fingerprint
 from diagnosis.engines._question_sets import (
-    create_category,
     get_companies_in_category,
     get_company_assignment,
     get_current_question_set,
@@ -837,8 +837,6 @@ def _check_question_batch(
 def generate_checked_question_set(
     category_description: str,
     brand_terms: list[dict],
-    existing_questions=(),
-    carry_passing: bool = False,
     max_attempts: int = MAX_GENERATION_ATTEMPTS,
 ) -> tuple[dict | None, list[dict]]:
     """
@@ -856,53 +854,34 @@ def generate_checked_question_set(
     sanitizing, matching the old formatting rule.
 
     `brand_terms` is [{company_name, domain}] for every company that will
-    use this set. `existing_questions` are frozen questions to KEEP as the
-    first questions of the new set (extending an older, smaller set): only
-    the missing ones are generated, and they must not repeat or reword the
-    kept ones. Returns (version_record or None, attempts); the record's
-    `questions` is the kept questions followed by the new ones. None means
+    use this set. Returns (version_record or None, attempts). None means
     no usable batch at all; nothing should be stored. Network/API errors
     propagate immediately (they are not retried as a quality problem).
     """
-    existing_questions = list(existing_questions)
-    extending = bool(existing_questions) or carry_passing
-    # When extending, the new questions that pass the review in one attempt are kept for the
-    # next attempts, which then only ask for replacements of the ones that failed.
-    carried: list[str] = []
     attempts = []
-    context = {}  # attempt number -> (questions kept before that batch, how many new ones it had to bring)
     for attempt_number in range(1, max_attempts + 1):
-        kept = existing_questions + carried
-        needed = REQUIRED_QUERY_COUNT - len(kept)
-        context[attempt_number] = (kept, needed)
         raw_queries = [
             q.strip()
-            for q in _call_deepseek_for_queries(category_description, needed, kept, avoid_names=_avoid_names(brand_terms))
+            for q in _call_deepseek_for_queries(category_description, REQUIRED_QUERY_COUNT, (), avoid_names=_avoid_names(brand_terms))
             if isinstance(q, str) and q.strip()
         ]
         attempt = {
             "attempt": attempt_number,
-            **_check_question_batch(raw_queries, category_description, brand_terms, kept),
+            **_check_question_batch(raw_queries, category_description, brand_terms),
         }
         attempts.append(attempt)
         if attempt["usable"] and attempt["all_passed"]:
             new_questions = [q["question"] for q in attempt["questions"]]
-            return _build_version_record(kept + new_questions, "frozen", attempt_number, attempts, len(existing_questions)), attempts
-        if extending and attempt["right_count"]:
-            carried += [sanitize_banned_formatting(q["question"]) for q in attempt["questions"] if q["substantive_pass"]]
+            return _build_version_record(new_questions, "frozen", attempt_number, attempts), attempts
 
     usable = [a for a in attempts if a["usable"]]
     if not usable:
         return None, attempts
 
-    def missing(a):
-        return context[a["attempt"]][1] - a["substantive_passed_count"]
-
-    best = min(usable, key=lambda a: (missing(a), a["attempt"]))
-    kept, needed = context[best["attempt"]]
+    best = min(usable, key=lambda a: (REQUIRED_QUERY_COUNT - a["substantive_passed_count"], a["attempt"]))
     new_questions = [sanitize_banned_formatting(q["question"]) for q in best["questions"]]
-    status = "frozen" if best["substantive_passed_count"] == needed else "needs_attention"
-    return _build_version_record(kept + new_questions, status, best["attempt"], attempts, len(existing_questions)), attempts
+    status = "frozen" if best["substantive_passed_count"] == REQUIRED_QUERY_COUNT else "needs_attention"
+    return _build_version_record(new_questions, status, best["attempt"], attempts), attempts
 
 
 def _build_version_record(
@@ -940,6 +919,39 @@ def _brand_terms_for_category(category_id: str | None, company_name: str, domain
     return terms
 
 
+class NewCategoryWaiting(Exception):
+    """
+    The kind of product is new and its questions are a draft that a person has not approved. The diagnosis must not run on
+    them, and must not fail either: the job waits (see worker/runner.py) until the draft is approved.
+    """
+
+    def __init__(self, category_id: str):
+        super().__init__(f"the questions of category {category_id} wait for approval")
+        self.category_id = category_id
+
+
+def _hold_for_review(category_id: str, company_name: str, domain: str) -> None:
+    """
+    Make sure the category has a draft to review, then raise NewCategoryWaiting. A draft is made only when the category has
+    neither an active version nor a draft, so two companies of the same new kind share one draft.
+    """
+    from diagnosis.engines import tiered_questions  # here and not at the top: that module imports this one
+
+    has_active, has_draft = question_sets.has_active_or_draft(category_id)
+    if not has_active and not has_draft:
+        record = question_sets.get_category(category_id)
+        version_record, _attempts = tiered_questions.generate_tiered_question_set(
+            record["category_description"], _brand_terms_for_category(category_id, company_name, domain)
+        )
+        if version_record is not None:
+            version_record["status"] = "draft"
+            try:
+                question_sets.add_draft(category_id, version_record, "system")
+            except question_sets.DraftExists:
+                pass  # another worker made it first
+    raise NewCategoryWaiting(category_id)
+
+
 def _resolve_question_set(company_name: str, domain: str) -> tuple[dict | None, dict]:
     """
     Find (or, for a brand-new category, create) the frozen question set
@@ -956,13 +968,16 @@ def _resolve_question_set(company_name: str, domain: str) -> tuple[dict | None, 
        give a reason. Same kind of product -> reuse that category's set.
     3. Otherwise a new category's set is generated and auto-checked (see
        generate_checked_question_set) from the description alone, then
-       stored and frozen.
+       stored as a draft. Nothing is measured with a draft: NewCategoryWaiting is raised
+       and the diagnosis waits until a person approves the questions.
     """
     assignment = get_company_assignment(domain)
     if assignment:
         question_set = get_current_question_set(assignment["category_id"])
         if question_set:
             return _checked_size({**question_set, "source": "existing_company_assignment"}, {"assignment": assignment})
+        if question_sets.get_category(assignment["category_id"]) is not None:
+            _hold_for_review(assignment["category_id"], company_name, domain)
 
     if not settings.has_deepseek_key():
         return None, {"failure": "no_deepseek_key"}
@@ -997,7 +1012,8 @@ def _resolve_question_set(company_name: str, domain: str) -> tuple[dict | None, 
             log["generation_attempts"] = attempts
             if version_record is None:
                 return None, {**log, "failure": "no_usable_questions", "classified_as": classified}
-            category_id = create_category(classified["name"], classified["description"], version_record)
+            version_record["status"] = "draft"
+            category_id = question_sets.create_category_draft(classified["name"], classified["description"], version_record)
             source = "new_category"
     except (requests.RequestException, ValueError, KeyError, IndexError, json.JSONDecodeError) as exc:
         return None, {**log, "failure": "llm_failed", "error": str(exc)}
@@ -1020,6 +1036,8 @@ def _resolve_question_set(company_name: str, domain: str) -> tuple[dict | None, 
     # assignment first, that one wins and this run uses it too.
     stored = get_company_assignment(domain)
     question_set = get_current_question_set(stored["category_id"])
+    if question_set is None:
+        _hold_for_review(stored["category_id"], company_name, domain)
     return _checked_size({**question_set, "source": source}, log)
 
 

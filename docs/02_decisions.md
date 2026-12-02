@@ -440,6 +440,18 @@ company, which keeps the shared answers of D6 valid for them.
 **Effect on D6.** Only tier 1 and 2 answers can be shared between companies. Tier 3 answers with a competitor name
 depend on that name.
 
+## D29. A new kind of product waits for approved questions
+
+**Decision.** The free diagnosis uses only question sets that a person approved and locked. When the first company of
+a new kind of product asks, the worker makes a draft of the question set and the diagnosis waits (status
+`waiting_review`). The visitor sees one sentence and can leave an email. When the founder approves the draft, every
+diagnosis that waited goes back in the queue by itself, in the same database transaction as the approval. Until an email
+can be sent (T4.15), the addresses are kept on the jobs and listed for the founder. Decided 2026-12-02.
+
+**Reason.** Generating a set on the spot and using it at once broke the rule that the free diagnosis is measured with a
+reviewed set. The cost for the visitor is a wait of up to 2 working days for a kind of product that is new to us. The
+cost for us is one review per new kind. A waiting job makes no paid answer call.
+
 ## D30. The free diagnosis is a fixed yardstick, saved for 7 days
 
 **Decision.** The free result of a domain is saved for 7 days and not 24 hours. The result shows a normal range of the

@@ -13,6 +13,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
 from shared.db.models import QuestionSet, QuestionSetReview
+from shared.db.repositories import jobs
 from shared.db.session import session_scope
 
 # Keys of a version record that are kept in the `review` column. Everything else except the questions
@@ -140,6 +141,9 @@ def import_version(category_id: str, category_name: str, category_description: s
 # -- drafts: a version that people review before it is locked --------------------------------------------------------------
 
 
+NO_QUESTIONS_REASON = "We could not get the questions ready for this website. Please try again in a few minutes."
+
+
 class DraftExists(Exception):
     """The category already has a draft. Approve it or throw it away first."""
 
@@ -188,6 +192,39 @@ def add_draft(category_id: str, version_record: dict, actor: str) -> int:
         return version
 
 
+def create_category_draft(category_name: str, category_description: str, version_record: dict, actor: str = "system") -> str:
+    """
+    Store a new category whose first version is a draft: nothing is active, so no diagnosis uses it until a person approves it.
+    A category with exactly the same description is reused and nothing is written. Returns the category id.
+    """
+    with session_scope() as session:
+        _lock_categories(session)
+        existing = session.scalars(select(QuestionSet.category_id).where(QuestionSet.category_description == category_description)).first()
+        if existing:
+            return existing
+        taken = set(session.scalars(select(QuestionSet.category_id).distinct()))
+        base = _slug(category_name)
+        category_id, suffix = base, 2
+        while category_id in taken:
+            category_id = f"{base}-{suffix}"
+            suffix += 1
+        columns = _columns(version_record)
+        columns["details"] = {**columns["details"], "revision": 0}
+        session.add(QuestionSet(
+            category_id=category_id, version=1, category_name=category_name, category_description=category_description,
+            status="draft", source="generated", **columns,
+        ))
+        _log(session, category_id, 1, actor, "draft_created", {"questions": len(version_record["questions"]), "new_category": True})
+        return category_id
+
+
+def has_active_or_draft(category_id: str) -> tuple[bool, bool]:
+    """(the category has an active version, the category has a draft)."""
+    with session_scope() as session:
+        statuses = set(session.scalars(select(QuestionSet.status).where(QuestionSet.category_id == category_id)))
+        return "active" in statuses, "draft" in statuses
+
+
 def get_draft(category_id: str) -> dict | None:
     with session_scope() as session:
         row = _draft_row(session, category_id)
@@ -226,6 +263,10 @@ def approve_draft(category_id: str, revision: int, actor: str) -> int:
         row.review = {**row.review, "status": "frozen"}
         row.status = "active"
         _log(session, category_id, row.version, actor, "approved", {"questions": list(row.questions)})
+        # Diagnoses that waited for these questions go back in the queue in the same transaction.
+        released = jobs.release_for_category(session, category_id)
+        if released:
+            _log(session, category_id, row.version, actor, "diagnoses_released", {"count": len(released)})
         return row.version
 
 
@@ -238,6 +279,10 @@ def discard_draft(category_id: str, actor: str) -> int:
         version = row.version
         _log(session, category_id, version, actor, "discarded", {})
         session.delete(row)
+        session.flush()
+        if not _rows_of(session, category_id):
+            # A new kind of product that was never approved: the diagnoses that waited for it cannot go on.
+            jobs.fail_waiting(session, category_id, NO_QUESTIONS_REASON)
         return version
 
 

@@ -36,6 +36,7 @@ from diagnosis import provenance  # noqa: E402
 from diagnosis import result_cache  # noqa: E402
 from tests._db import DatabaseTestCase  # noqa: E402
 from shared.db import session as db_session  # noqa: E402
+from shared.db.repositories import question_sets as question_set_repo  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from shared.config import Settings  # noqa: E402
 from tests._question_fixtures import QUESTIONS_15, distinct_questions  # noqa: E402
@@ -92,12 +93,31 @@ def _citation_patches(stack: ExitStack, *, queries_side_effect=None, match=None,
     return mocks
 
 
+def _wait_and_approve(company, domain, **patch_kwargs):
+    """
+    The first diagnosis of a new kind of product makes a draft and waits (NewCategoryWaiting). Approve the draft, as the founder
+    does. Returns (the mocks of the first run, the category id). The caller then runs the diagnosis again on the approved set.
+    """
+    with ExitStack() as stack:
+        mocks = _citation_patches(stack, **patch_kwargs)
+        try:
+            citation_engine.check_citation_visibility(company, domain)
+        except citation_engine.NewCategoryWaiting as waiting:
+            category_id = waiting.category_id
+        else:
+            raise AssertionError("a new kind of product must wait for approval")
+    draft = question_set_repo.get_draft(category_id)
+    question_set_repo.approve_draft(category_id, draft["revision"], "tester")
+    return mocks, category_id
+
+
 class QuestionSetPerCategoryTests(_StateDirTestCase):
     def test_second_diagnosis_of_same_company_never_calls_llm_for_questions(self):
-        with ExitStack() as stack:
-            first = _citation_patches(stack)
-            result1 = citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
+        first, _category_id = _wait_and_approve("Feroot Security", "feroot.com")
         self.assertEqual(first.queries.call_count, 3)  # one for each tier
+        with ExitStack() as stack:
+            _citation_patches(stack)
+            result1 = citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
 
         with ExitStack() as stack:
             second = _citation_patches(stack)
@@ -114,10 +134,7 @@ class QuestionSetPerCategoryTests(_StateDirTestCase):
         self.assertEqual([e["query"] for e in result2.details["per_query_results"]], QUESTIONS)
 
     def test_second_company_in_same_category_reuses_the_question_set(self):
-        with ExitStack() as stack:
-            _citation_patches(stack)
-            result1 = citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
-        category_id = result1.details["question_set"]["category_id"]
+        _first, category_id = _wait_and_approve("Feroot Security", "feroot.com")
 
         with ExitStack() as stack:
             second = _citation_patches(
@@ -138,9 +155,7 @@ class QuestionSetPerCategoryTests(_StateDirTestCase):
         self.assertEqual(len(question_sets.list_categories()), 1)
 
     def test_new_category_record_has_every_required_field(self):
-        with ExitStack() as stack:
-            _citation_patches(stack)
-            citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
+        _wait_and_approve("Feroot Security", "feroot.com")
 
         [category] = question_sets.list_categories()
         record = question_sets.get_category(category["category_id"])
@@ -158,9 +173,7 @@ class QuestionSetPerCategoryTests(_StateDirTestCase):
         self.assertTrue(all(q["review"]["passes"] and q["review"]["reason"] for q in reviewed))
 
     def test_question_set_never_expires(self):
-        with ExitStack() as stack:
-            _citation_patches(stack)
-            citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
+        _wait_and_approve("Feroot Security", "feroot.com")
 
         # Pretend the set was generated years ago: nothing may regenerate it.
         # The guard trigger refuses to change a stored version, so it is switched off for this one edit.
@@ -175,9 +188,7 @@ class QuestionSetPerCategoryTests(_StateDirTestCase):
         later.queries.assert_not_called()
 
     def test_explicit_new_version_keeps_old_version(self):
-        with ExitStack() as stack:
-            _citation_patches(stack)
-            citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
+        _wait_and_approve("Feroot Security", "feroot.com")
         [category] = question_sets.list_categories()
         category_id = category["category_id"]
 
@@ -194,8 +205,11 @@ class QuestionSetAutoCheckTests(_StateDirTestCase):
     def test_failed_auto_check_is_retried_then_frozen(self):
         pass5 = [{"passes": True, "reason": "A real buyer would ask this."}] * 5
         reviews = iter([[{"passes": False, "reason": "Sounds like a vendor wrote it."}] + pass5[1:], list(pass5), list(pass5), list(pass5)])
+        mocks, _category_id = _wait_and_approve(
+            "Feroot Security", "feroot.com", review=lambda description, questions, existing=(), system_prompt=None: next(reviews)
+        )
         with ExitStack() as stack:
-            mocks = _citation_patches(stack, review=lambda description, questions, existing=(), system_prompt=None: next(reviews))
+            _citation_patches(stack)
             result = citation_engine.check_citation_visibility("Feroot Security", "feroot.com")
 
         self.assertEqual(mocks.queries.call_count, 4)  # the three tiers, and tier 1 again
@@ -274,6 +288,8 @@ class _Judges:
 
 def _run_four_reasons(judges: _Judges) -> dict:
     """Run citation (for its questions) plus the other reason engines of the free diagnosis with every outside call mocked."""
+    if question_sets.get_company_assignment(DOMAIN) is None:
+        _wait_and_approve("Acme", DOMAIN, homepage=PAGE_TEXT)
     with ExitStack() as stack:
         _citation_patches(stack, homepage=PAGE_TEXT)
         for engine in (relevance_engine, recency_engine, technical_engine):
