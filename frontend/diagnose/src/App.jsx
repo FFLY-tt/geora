@@ -3,8 +3,9 @@ import Hero from './components/Hero'
 import SearchForm from './components/SearchForm'
 import ResultPage from './components/ResultPage'
 import DiagnosisProgress from './components/DiagnosisProgress'
+import ReviewWait from './components/ReviewWait'
 import { readAddress, withAddress } from './utils/address'
-import { startDiagnosis, fetchDiagnosis, captureLead, DiagnosisNotFound } from './api'
+import { startDiagnosis, fetchDiagnosis, captureLead, notifyWhenReady, DiagnosisNotFound } from './api'
 import { advance, displayed, receive, startTracker } from './utils/progress'
 import { LOST_TOUCH, RETRY_LABEL, WAITING_TEXT } from './utils/progressText'
 
@@ -50,6 +51,8 @@ export default function App() {
   // { text, canResume }: canResume means the check itself is fine and only the connection was lost.
   const [failure, setFailure] = useState(null)
   const [pollRound, setPollRound] = useState(0)
+  // True when the check is for a new kind of product and waits until its questions are ready.
+  const [waitingForQuestions, setWaitingForQuestions] = useState(false)
   const lastInputs = useRef(null)
   const [runError, setRunError] = useState('')
   const [unlocked, setUnlocked] = useState(false)
@@ -79,6 +82,11 @@ export default function App() {
           setCompanyName(body.result.company_name)
           setDomain(body.result.domain)
           setResult(body.result)
+          setWorking(false)
+          return
+        }
+        if (body.status === 'waiting_review') {
+          setWaitingForQuestions(true)
           setWorking(false)
           return
         }
@@ -127,6 +135,7 @@ export default function App() {
     setDomain(submittedDomain)
     setRunError('')
     setFailure(null)
+    setWaitingForQuestions(false)
     setResult(null)
     setUnlocked(false)
     setUnlockError('')
@@ -189,6 +198,7 @@ export default function App() {
         {(working || failure) && (
           <DiagnosisProgress text={failure ? failure.text : progressText} percent={displayed(tracker)} failed={Boolean(failure)} />
         )}
+        {waitingForQuestions && <ReviewWait onLeaveEmail={(email) => notifyWhenReady(diagnosisId, email)} />}
         {failure && (
           <button type="button" className="btn-mechanical" onClick={handleRetry}>
             {RETRY_LABEL}

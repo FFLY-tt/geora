@@ -15,6 +15,7 @@ const ACTION_TEXT = {
   question_regenerated: 'Asked for a new question',
   approved: 'Approved and locked the set',
   discarded: 'Threw the draft away',
+  diagnoses_released: 'Started the diagnoses that were waiting',
 }
 
 function Competitors({ list, busy, onFind, onSave }) {

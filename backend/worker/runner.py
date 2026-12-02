@@ -9,6 +9,7 @@ import uuid
 from datetime import timedelta
 
 from diagnosis import pipeline
+from diagnosis.engines.citation_engine import NewCategoryWaiting
 from shared import providers
 from shared.db import DatabaseUnavailable
 from shared.db.repositories import jobs
@@ -57,7 +58,7 @@ class _Heartbeat:
 
 def process(job: jobs.Job, worker_id: str, stop: threading.Event, heartbeat_seconds: float = HEARTBEAT_SECONDS) -> str:
     """
-    Run one claimed job to its end. Returns what happened: done, released, retry, failed or lost.
+    Run one claimed job to its end. Returns what happened: done, released, waiting, retry, failed or lost.
     A job that cannot succeed (a refused key, too few answers) is failed at once and never tried again.
     """
     try:
@@ -71,6 +72,11 @@ def process(job: jobs.Job, worker_id: str, stop: threading.Event, heartbeat_seco
         jobs.release(job.id, worker_id)
         logger.info("Diagnosis %s: put back in the queue, the worker is stopping", job.id)
         return "released"
+    except NewCategoryWaiting as waiting:
+        # A new kind of product: its questions are a draft for a person to approve. The job waits and costs nothing.
+        jobs.hold_for_review(job.id, worker_id, waiting.category_id, pipeline.REASON_WAITING_FOR_REVIEW)
+        logger.info("Diagnosis %s: waiting for the questions of category %s to be approved", job.id, waiting.category_id)
+        return "waiting"
     except pipeline.JobFailed as error:
         jobs.fail(job.id, worker_id, error.reason)
         logger.error("Diagnosis %s: failed, %s", job.id, error.reason)

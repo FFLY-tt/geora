@@ -102,6 +102,17 @@ class DiagnosisResponse(BaseModel):
     )
 
 
+class NotifyRequest(BaseModel):
+    """Incoming request body for POST /api/diagnoses/{id}/notify: where to send the result of a diagnosis that waits."""
+
+    email: str = Field(..., description="Email address to send the result to.")
+
+    @field_validator("email")
+    @classmethod
+    def _email_looks_right(cls, value: str) -> str:
+        return check_email(value)
+
+
 class LeadCaptureRequest(BaseModel):
     """Incoming request body for POST /api/capture-lead."""
 
