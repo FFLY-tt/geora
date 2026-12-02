@@ -15,8 +15,8 @@ def _utcnow() -> datetime:
 
 
 def _as_entry(row: DiagnosisResult) -> dict:
-    """The stored result with `cached_at` added, the shape the API has always used."""
-    return {**row.result, "cached_at": row.created_at.isoformat()}
+    """The stored result with `cached_at` added, the shape the API has always used, and `fresh_until`: from that moment a new check runs."""
+    return {**row.result, "cached_at": row.created_at.isoformat(), "fresh_until": row.expires_at.isoformat()}
 
 
 def add_result(domain: str, result: dict, ttl: timedelta, diagnosis_id: str | None = None, created_at: datetime | None = None) -> dict:

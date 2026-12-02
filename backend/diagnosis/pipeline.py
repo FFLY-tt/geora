@@ -19,7 +19,7 @@ import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from diagnosis import progress, source_layers
+from diagnosis import normal_range, progress, source_layers
 from diagnosis.competitors import compare_competitors
 from diagnosis.engines import citation_engine
 from diagnosis.engines._question_sets import normalize_domain
@@ -221,6 +221,7 @@ def run(job: jobs.Job, worker_id: str, stop: threading.Event) -> None:
             "site_readiness": build_site_readiness(dimensions, job.domain),
             "competitors": competitors or None,
             "competitor_comparison": comparison(job.company_name, job.domain, competitors, {"dimensions": dimensions}),
+            "normal_range": normal_range.for_citation(citation),
             "provenance": build_provenance(dimensions),
             # What this domain scored last time, taken before the new result is stored.
             "previous_scores": get_previous_scores(job.domain),

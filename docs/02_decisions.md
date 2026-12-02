@@ -452,6 +452,24 @@ can be sent (T4.15), the addresses are kept on the jobs and listed for the found
 reviewed set. The cost for the visitor is a wait of up to 2 working days for a kind of product that is new to us. The
 cost for us is one review per new kind. A waiting job makes no paid answer call.
 
+## D30. The free diagnosis is a fixed yardstick, saved for 7 days
+
+**Decision.** The free result of a domain is saved for 7 days and not 24 hours. The result shows a normal range of the
+mention count, taken from a bootstrap by question, and not the Wilson interval. The cache key keeps the engine, the
+method version and the question set version. Decided 2026-12-01.
+
+**Reason.** Customers use the free page again and again to check the work. A result that changes every day because of
+the wobble of the answers would look like progress or damage that is not real. Seven days is about the weekly rhythm of
+paid tracking, and it stops the free page from being used as a daily meter, which would also raise the bill. The
+Wilson interval treated the 15 answers as independent, which D26 rejects for tracking, so the free page uses the same
+idea as tracking.
+
+**Considered and not chosen.** Keeping 24 hours (the page would show a different number each day). A longer time (a
+customer who fixed something would wait too long).
+
+**Known weakness.** With 15 questions the bootstrap range is very narrow near 0 and near 15: a result of 0 of 15 gives a
+range of 0 to 0. This is the first version. It is calibrated later with the real wobble of the two baseline rounds.
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.

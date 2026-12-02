@@ -169,6 +169,9 @@ class Settings:
     free_diagnosis_daily_budget_usd: float = 5.0
     free_diagnosis_per_ip_per_day: int = 3
 
+    # How many days the free result of one domain is kept and returned again for the same domain (docs/08, 3.6).
+    free_result_ttl_days: int = 7
+
     # The fewest answers (out of 15) that must come back for a diagnosis to go on. Under it the diagnosis fails and
     # no more paid calls are made.
     min_successful_answers: int = 10
@@ -333,6 +336,7 @@ def _load_settings() -> Settings:
         draft_thinking_level=(os.getenv("DRAFT_THINKING_LEVEL") or "low").strip().lower(),
         draft_max_output_tokens=_load_number("DRAFT_MAX_OUTPUT_TOKENS", int, 12000),
         min_successful_answers=_load_number("MIN_SUCCESSFUL_ANSWERS", int, 10),
+        free_result_ttl_days=_load_number("FREE_RESULT_TTL_DAYS", int, 7),
         database_url=_secret("DATABASE_URL"),
         admin_token=_secret("ADMIN_TOKEN"),
         secrets_key=_secret("SECRETS_KEY"),

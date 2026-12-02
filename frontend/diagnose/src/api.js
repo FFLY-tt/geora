@@ -17,7 +17,7 @@ function plainDetail(errorBody) {
 
 /**
  * Start a diagnosis for a company and domain. The backend answers at once with an id, and with the result when one
- * from the last 24 hours exists. Returns { id, status, progress_percent, progress_text, error, result }.
+ * from the last 7 days exists. Returns { id, status, progress_percent, progress_text, error, result }.
  * Throws an Error with a plain message on network failure or a failed request.
  */
 export async function startDiagnosis(companyName, domain, competitors = '') {

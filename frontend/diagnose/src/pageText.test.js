@@ -245,15 +245,19 @@ describe('error and empty messages follow the rules too', () => {
 // Everything above the "Show details" button, written out from the saved numbers and nothing else.
 // The page may show exactly this text and no more.
 function expectedAboveTheButton(result) {
-  const parts = ['This result will stay the same for the next 24 hours.']
+  const parts = []
   if (result.answer_engine === 'vertex_gemini') parts.push('Answers from Google Gemini')
+  const fresh = `You can run a fresh check on ${new Date(result.fresh_until).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.`
   const citation = result.dimensions.find((dim) => dim.dimension === 'citation_visibility')
   if (citation.score === -1) {
-    parts.push('Not enough data', citation.details.plain_finding.what_we_found)
+    parts.push('Not enough data', citation.details.plain_finding.what_we_found, fresh)
   } else {
     const details = citation.details
     parts.push(`AI mentioned you in ${details.mentions} of ${details.total} answers.`)
-    parts.push(`The true rate is likely between ${Math.round(details.ci_low * 100)}% and ${Math.round(details.ci_high * 100)}%.`)
+    const range = result.normal_range
+    parts.push(`Normal range: ${range.low} to ${range.high} of ${range.total}.`)
+    parts.push('This is one snapshot. Weekly tracking measures 90 answers to show the real trend.')
+    parts.push(fresh)
   }
   for (const entry of result.competitor_comparison?.entries ?? []) parts.push(entry.name, `${entry.mentions} of ${entry.total}`)
 
@@ -282,6 +286,34 @@ describe('what the page says above the Show details button', () => {
       assert.equal(all, expectedAboveTheButton(result))
     })
   }
+
+  test('the old sentence about the true rate and any count per tier are gone', () => {
+    for (const [name, result] of Object.entries(RESULTS)) {
+      const { all } = visibleText(page(result, { detailsOpen: true, startOpen: true }))
+      assert.doesNotMatch(all, /true rate/i, name)
+      assert.doesNotMatch(all, /likely between/i, name)
+      assert.doesNotMatch(all, /24 hours/i, name)
+      assert.doesNotMatch(all, /\btiers?\b/i, name)
+      assert.doesNotMatch(all, /group \d|tier \d/i, name)
+    }
+  })
+
+  test('the new lines are there, in order, under the headline', () => {
+    const { all } = visibleText(page(RESULTS['Close, with competitors'], { unlocked: false }))
+    const headline = all.indexOf('AI mentioned you in 5 of 15 answers.')
+    const range = all.indexOf('Normal range: 2 to 8 of 15.')
+    const snapshot = all.indexOf('This is one snapshot. Weekly tracking measures 90 answers to show the real trend.')
+    const fresh = all.indexOf(`You can run a fresh check on ${new Date('2026-10-26T03:03:47.665225+00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.`)
+    assert.ok(headline >= 0 && headline < range && range < snapshot && snapshot < fresh, all.slice(0, 300))
+  })
+
+  test('a result that says no date shows no date line and a result with no range shows no range line', () => {
+    const noDate = visibleText(page({ ...RESULTS['Close, with competitors'], fresh_until: null }, { unlocked: false })).all
+    assert.doesNotMatch(noDate, /fresh check/)
+    const noRange = visibleText(page({ ...RESULTS['Close, with competitors'], normal_range: null }, { unlocked: false })).all
+    assert.doesNotMatch(noRange, /Normal range/)
+    assert.match(noRange, /This is one snapshot/)
+  })
 
   test('the page says which AI answered, and says nothing when it is not known', () => {
     const gemini = { ...RESULTS['Feroot, never mentioned'], answer_engine: 'vertex_gemini' }

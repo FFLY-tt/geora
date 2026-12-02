@@ -131,5 +131,7 @@
   ],
   "sentence": "We could not read your website.",
   "fix_first": []
- }
+ },
+ "fresh_until": "2026-10-26T03:00:16.064613+00:00",
+ "normal_range": null
 }
