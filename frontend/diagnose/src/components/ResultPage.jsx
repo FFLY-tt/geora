@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import AnswerSource from './AnswerSource'
-import CacheNotice from './CacheNotice'
 import CitationResultCard from './CitationResultCard'
 import CompetitorList from './CompetitorList'
 import SourceBars from './SourceBars'
 import SiteReadiness from './SiteReadiness'
 import BreakdownAccordion from './BreakdownAccordion'
 
-// The whole result page for one diagnosis, top to bottom, and nothing else: the 24 hour notice, the
-// headline and its likely range, the competitor list (only when competitors were entered), the bars
+// The whole result page for one diagnosis, top to bottom, and nothing else: the
+// headline, its normal range, the snapshot line and the day of the next fresh check, the competitor list (only when competitors were entered), the bars
 // of where AI looked, the bars of how ready the website is, and a "Show details" button. The
 // details behind the button stay locked until an email is entered.
 //
@@ -30,10 +29,9 @@ export default function ResultPage({
   return (
     <>
       <section className="section">
-        <CacheNotice />
         <AnswerSource engine={result.answer_engine} />
         <div className={justUnlocked ? 'scan-sweep-once' : ''}>
-          <CitationResultCard citation={citation} />
+          <CitationResultCard citation={citation} normalRange={result.normal_range} freshUntil={result.fresh_until} />
           <CompetitorList comparison={result.competitor_comparison} />
           <SourceBars sourceBars={result.source_bars} />
           <SiteReadiness readiness={result.site_readiness} />

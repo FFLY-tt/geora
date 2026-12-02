@@ -1,4 +1,4 @@
-// The words at the top of the result page: the headline and the likely range. Everything is
+// The words at the top of the result page: the headline, the normal range, the snapshot line and the date of the next check. Everything is
 // built from numbers the backend already sent.
 
 function percent(value) {
@@ -29,11 +29,27 @@ export function headlineText(details) {
   return `AI mentioned you in ${mentions} of ${total} answers.`
 }
 
-/** "The true rate is likely between 15% and 58%." or null when there is no range to give. */
-export function rangeText(details) {
-  const { total } = mentionCounts(details)
-  const low = details?.ci_low
-  const high = details?.ci_high
-  if (!total || low === null || low === undefined || high === null || high === undefined) return null
-  return `The true rate is likely between ${percent(low)} and ${percent(high)}.`
+/** "Normal range: 2 to 8 of 15." or null when the result has no range to give. */
+export function normalRangeText(normalRange) {
+  if (!normalRange || !Number.isFinite(normalRange.low) || !Number.isFinite(normalRange.high) || !(normalRange.total > 0)) return null
+  return `Normal range: ${normalRange.low} to ${normalRange.high} of ${normalRange.total}.`
+}
+
+/** What one check is: a single snapshot, next to the weekly tracking. */
+export const SNAPSHOT_TEXT = 'This is one snapshot. Weekly tracking measures 90 answers to show the real trend.'
+
+/**
+ * "December 8": the day in the reader's own place, in plain English. `timeZone` is only for tests.
+ * Returns null when there is no date to give.
+ */
+export function dayText(isoTime, timeZone) {
+  const time = isoTime ? new Date(isoTime) : null
+  if (!time || Number.isNaN(time.getTime())) return null
+  return time.toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...(timeZone ? { timeZone } : {}) })
+}
+
+/** "You can run a fresh check on December 8." or null when the result does not say. */
+export function freshCheckText(freshUntil, timeZone) {
+  const day = dayText(freshUntil, timeZone)
+  return day ? `You can run a fresh check on ${day}.` : null
 }

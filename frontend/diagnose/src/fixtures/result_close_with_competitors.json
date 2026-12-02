@@ -4202,5 +4202,11 @@
   ],
   "sentence": "Your website is in good shape. AI used it in 2 of 15 answers.",
   "fix_first": []
+ },
+ "fresh_until": "2026-10-26T03:03:47.665225+00:00",
+ "normal_range": {
+  "low": 2,
+  "high": 8,
+  "total": 15
  }
 }
