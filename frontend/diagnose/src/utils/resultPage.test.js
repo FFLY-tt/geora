@@ -15,8 +15,8 @@ test('an older result without counts is added up from the answers', () => {
 
 test('the normal range is written in plain words with no dash', () => {
   assert.equal(normalRangeText({ low: 2, high: 8, total: 15 }), 'Normal range: 2 to 8 of 15.')
-  assert.equal(normalRangeText({ low: 0, high: 0, total: 15 }), 'Normal range: 0 to 0 of 15.')
-  assert.equal(normalRangeText({ low: 15, high: 15, total: 15 }), 'Normal range: 15 to 15 of 15.')
+  assert.equal(normalRangeText({ low: 0, high: 2, total: 15 }), 'Normal range: 0 to 2 of 15.')
+  assert.equal(normalRangeText({ low: 13, high: 15, total: 15 }), 'Normal range: 13 to 15 of 15.')
   assert.equal(normalRangeText({ low: 2, high: 8 }), null)
   assert.equal(normalRangeText({ low: 2, high: 8, total: 0 }), null)
   assert.equal(normalRangeText(undefined), null)

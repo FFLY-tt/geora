@@ -36,42 +36,41 @@ class NormalRangeTests(unittest.TestCase):
         first = normal_range.compute(_questions(5))
         for _ in range(3):
             self.assertEqual(normal_range.compute(_questions(5)), first)
-        self.assertEqual(first, {"low": 2, "high": 8, "total": 15})
+        self.assertEqual(first, {"low": 3, "high": 8, "total": 15})
 
-    def test_nothing_mentioned_and_everything_mentioned(self):
-        self.assertEqual(normal_range.compute(_questions(0)), {"low": 0, "high": 0, "total": 15})
-        self.assertEqual(normal_range.compute(_questions(15)), {"low": 15, "high": 15, "total": 15})
+    def test_nothing_mentioned_and_everything_mentioned_still_have_a_range(self):
+        # The old method gave "0 to 0" here, which says "sure". The Wilson interval does not.
+        self.assertEqual(normal_range.compute(_questions(0)), {"low": 0, "high": 2, "total": 15})
+        self.assertEqual(normal_range.compute(_questions(15)), {"low": 13, "high": 15, "total": 15})
 
-    def test_the_range_is_whole_counts_inside_zero_and_the_number_of_answers(self):
+    def test_the_range_is_whole_counts_around_the_count(self):
         for hits in range(16):
             found = normal_range.compute(_questions(hits))
             self.assertIsInstance(found["low"], int)
             self.assertIsInstance(found["high"], int)
-            self.assertTrue(0 <= found["low"] <= found["high"] <= found["total"], (hits, found))
-            self.assertTrue(found["low"] <= hits <= found["high"], (hits, found))
+            self.assertTrue(0 <= found["low"] <= hits <= found["high"] <= found["total"], (hits, found))
 
-    def test_the_range_widens_when_more_is_unsure(self):
-        low_hits, middle = normal_range.compute(_questions(1)), normal_range.compute(_questions(8))
-        self.assertLess(low_hits["high"] - low_hits["low"], middle["high"] - middle["low"] + 1)
+    def test_it_is_the_wilson_interval_at_90_percent(self):
+        from diagnosis.engines._stats import wilson_interval
 
-    def test_answers_of_one_question_stay_together(self):
-        # 3 answers for each of 15 questions: 5 questions always mentioned, 10 never. Drawn by question, the range is wider
-        # than for 45 answers that were independent, which would stay close to 15 of 45.
-        found = normal_range.compute(_questions(5, runs=3))
-        self.assertEqual(found["total"], 45)
-        self.assertGreaterEqual(found["high"] - found["low"], 15)
+        low, high = wilson_interval(5, 15, 1.645)
+        self.assertEqual(normal_range.compute(_questions(5)), {"low": round(low * 15), "high": round(high * 15), "total": 15})
+
+    def test_every_answer_counts_the_same(self):
+        # 3 answers for each of 15 questions: only the number of answers and the mentions matter.
+        self.assertEqual(normal_range.compute(_questions(5, runs=3))["total"], 45)
+        self.assertEqual(normal_range.compute(_questions(5, runs=3)), normal_range.compute(_questions(5, runs=3)))
 
     def test_a_failed_answer_is_not_counted(self):
         questions = _questions(5)
         questions[0]["runs"][0]["status"] = "error"
         questions[1]["runs"] = []
-        found = normal_range.compute(questions)
-        self.assertEqual(found["total"], 13)
+        self.assertEqual(normal_range.compute(questions)["total"], 13)
 
-    def test_too_few_questions_give_no_range(self):
+    def test_no_answers_give_no_range(self):
         self.assertIsNone(normal_range.compute([]))
-        self.assertIsNone(normal_range.compute(_questions(1, count=1)))
         self.assertIsNone(normal_range.compute(None))
+        self.assertIsNone(normal_range.compute([{"runs": [{"status": "error"}]}]))
 
     def test_a_check_without_data_gives_no_range(self):
         self.assertIsNone(normal_range.for_citation({"dimension": "citation_visibility", "score": -1, "details": {"status": "insufficient_data"}}))
@@ -80,8 +79,9 @@ class NormalRangeTests(unittest.TestCase):
     def test_the_method_is_written_into_the_provenance(self):
         provenance = build_provenance([])
         self.assertEqual(provenance["normal_range_method"], normal_range.METHOD)
-        self.assertEqual(normal_range.METHOD["resamples"], 2000)
+        self.assertEqual(normal_range.METHOD["name"], "wilson_interval")
         self.assertEqual(normal_range.METHOD["interval_percent"], 90)
+        self.assertEqual(normal_range.METHOD["z"], 1.645)
         self.assertIn("calibrat", normal_range.METHOD["calibration"].lower())
 
 
@@ -154,12 +154,12 @@ class SevenDayTests(DatabaseTestCase):
     def test_the_result_has_a_normal_range_and_the_method(self):
         self.store(timedelta(hours=1))
         _, body = _jobs.read("old-run")
-        self.assertEqual(body["result"]["normal_range"], {"low": 2, "high": 8, "total": 15})
+        self.assertEqual(body["result"]["normal_range"], {"low": 3, "high": 8, "total": 15})
 
-    def test_a_stored_range_is_not_worked_out_again(self):
-        self.store(timedelta(hours=1), entry={**_entry(), "normal_range": {"low": 1, "high": 2, "total": 15}})
+    def test_a_range_stored_by_an_older_method_is_made_again_on_reading(self):
+        self.store(timedelta(hours=1), entry={**_entry(0), "normal_range": {"low": 0, "high": 0, "total": 15}})
         _, body = _jobs.read("old-run")
-        self.assertEqual(body["result"]["normal_range"], {"low": 1, "high": 2, "total": 15})
+        self.assertEqual(body["result"]["normal_range"], {"low": 0, "high": 2, "total": 15})
 
     def test_a_result_with_no_answers_has_no_range(self):
         dimension = {"dimension": "citation_visibility", "score": -1, "details": {"status": "insufficient_data"}}

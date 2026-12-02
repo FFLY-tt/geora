@@ -455,20 +455,22 @@ cost for us is one review per new kind. A waiting job makes no paid answer call.
 ## D30. The free diagnosis is a fixed yardstick, saved for 7 days
 
 **Decision.** The free result of a domain is saved for 7 days and not 24 hours. The result shows a normal range of the
-mention count, taken from a bootstrap by question, and not the Wilson interval. The cache key keeps the engine, the
-method version and the question set version. Decided 2026-12-01.
+mention count. The cache key keeps the engine, the method version and the question set version. Decided 2026-12-01.
+Changed 2026-12-02: the range is the Wilson interval at 90 percent (see Range method below).
 
 **Reason.** Customers use the free page again and again to check the work. A result that changes every day because of
 the wobble of the answers would look like progress or damage that is not real. Seven days is about the weekly rhythm of
-paid tracking, and it stops the free page from being used as a daily meter, which would also raise the bill. The
-Wilson interval treated the 15 answers as independent, which D26 rejects for tracking, so the free page uses the same
-idea as tracking.
+paid tracking, and it stops the free page from being used as a daily meter, which would also raise the bill.
 
 **Considered and not chosen.** Keeping 24 hours (the page would show a different number each day). A longer time (a
 customer who fixed something would wait too long).
 
-**Known weakness.** With 15 questions the bootstrap range is very narrow near 0 and near 15: a result of 0 of 15 gives a
-range of 0 to 0. This is the first version. It is calibrated later with the real wobble of the two baseline rounds.
+**Range method.** First written as a bootstrap by question. Changed on 2026-12-02 to the Wilson interval at 90 percent
+(z = 1.645), rounded to whole counts, for every result. The free diagnosis asks each question once, so a bootstrap by
+question equals a plain bootstrap, and it gave "0 to 0" for 0 of 15, which is misleading. Wilson gives 0 to 2. The
+cluster bootstrap by question stays for paid tracking (D26), where each question is asked three times. A result saved
+with the older method gets the new range when it is read. The method is still a first version, to be calibrated with the
+real wobble of the two baseline rounds.
 
 ## Open decisions
 
