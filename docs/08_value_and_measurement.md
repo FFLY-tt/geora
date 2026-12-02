@@ -1,0 +1,95 @@
+# Value delivery and measurement
+
+Status: decided 2026-12-01 by the owner. Source: an outside review of the product, then three rounds of changes with the planner. This file is the rule for every feature, report and customer text that talks about results.
+
+## 1. Two layers of value
+
+geora sells two different things and never mixes them up.
+
+1. **Certain delivery.** Work that is true once it is done, and that the customer can check item by item: technical fixes, published pages, placements won, facts made consistent. Each item keeps its evidence: before and after, a link, a screenshot.
+2. **Probable results.** Whether AI mentions the customer more often. geora shows the trend against a locked baseline, with its normal range. geora never promises a rank, a number of citations or "AI will recommend you".
+
+Every report, dashboard and sales text follows this split.
+
+## 2. Certain delivery
+
+### 2.1 Technical fixes, each with evidence
+- AI crawler access: robots.txt, firewall rules, pages that need JavaScript to show content.
+- llms.txt: generated and placed.
+- Structured data (Schema.org): Organization, Product or SoftwareApplication, FAQPage.
+- Pages that AI crawlers ask for and that do not exist (404 from crawler requests): a list and a fix plan. These are measured content gaps. Needs crawler data (section 2.3).
+- Consistent company facts across the web. For B2B SaaS this means the website, G2, Capterra, LinkedIn and Crunchbase: name, short description, category, pricing model, integrations. (Maps and local listings do not apply to our customers.)
+
+### 2.2 Content delivered
+- A monthly list of what was published: where, title, link.
+- Content uses only the customer's real material (fact library, cases, FAQ). No bulk generation from nothing. (Already enforced: fact library, at least 5 facts before writing, fact check, approval.)
+
+### 2.3 Process signals
+Fast, controllable signals. Shown as early signs, never sold as the result: a crawler visit does not mean AI will recommend the customer.
+- AI crawler visits by bot (GPTBot, ClaudeBot, PerplexityBot and others).
+- Pages crawled and how often.
+- Time from publishing to being picked up.
+- Number of trusted sources that mention the customer.
+Before building our own log reader, check what Cloudflare already offers for AI crawler data (many North American SaaS sites sit behind Cloudflare). Then a small WordPress plugin. Phase 3.
+
+## 3. Probable results: how we measure
+
+### 3.1 Question sets
+- **Free diagnosis:** 15 questions in three tiers of 5, asked once each. It is one snapshot.
+- **Paid tracking:** 30 questions per customer: the 15 tiered category questions plus 15 questions written for the customer's own use cases, confirmed by the customer, then locked.
+- **Tiers:**
+  1. Category head terms (for example "best CRM software"). Small brands are expected to be absent. Shows the gap.
+  2. Specific use cases (for example "CRM for dental clinics"). Main target.
+  3. Long tail and comparison ("alternative to X", "X vs Y"). Easiest to win.
+- **Names in questions:** the customer's own name never appears in any question. Competitor names may appear only in tier 3. Tiers 1 and 2 contain no product or company names. (This changes the earlier rule that no question names any product.)
+- **Versions:** a question set is never edited after it is locked. When it must change (the product or the market changed), the new set runs next to the old one for 4 weeks so the trend can be joined.
+
+### 3.2 Samples
+- Paid tracking asks each of the 30 questions 3 times per weekly round: 90 answers a week per engine.
+- More different questions help more than more repeats of the same question; that is why 30 x 3 and not 50 x 5.
+
+### 3.3 Baseline
+- Measured before any work starts, with exactly the same spec as tracking: the same 30 questions, 3 samples each, the same engine and model.
+- Two rounds in the first week (for example Monday and Thursday), combined. The difference between the two rounds is the measured normal wobble: it is the base for "the change is larger than normal wobble".
+- Locked and stored with its metadata: question set version, engine, the model name and version returned by the provider, dates. The customer can see the raw baseline data at any time.
+- The engine for tracking must be chosen before the first customer is onboarded. A baseline is only comparable with tracking on the same engine and model.
+
+### 3.4 What reports show
+- The trend chart shows only the combined mention rate over all 30 questions (90 answers a week), as a 4 week rolling line, against the baseline, with its normal range.
+- The normal range is computed with a cluster bootstrap: resample the 30 questions, keep the 3 answers of each question together. Never treat the 90 answers as independent.
+- Per question rates (only 0, 33, 67 or 100 percent with 3 samples) are shown only as diagnosis help, marked "changes a lot".
+- Engines are shown separately, never mixed. Planned: Perplexity first, then ChatGPT, then Gemini. Each new engine gets its own cost estimate first with the formula 30 questions x 3 samples x 4 weeks at its current official price; if it is too expensive it runs less often or only in a higher plan.
+- The model version is part of every stored answer, so a sudden jump can be told apart from a provider changing its model.
+
+### 3.5 Two report states
+- **Not yet mentioned** (baseline near 0): certain delivery and process signals lead the report. The first mention is a milestone, shown in two steps: "first seen, watching" the first time, "seen again" when it holds for two weeks in a row.
+- **Mentioned:** the trend against the baseline leads, with certain delivery below it.
+
+## 4. Words we never use
+- Allowed to promise: the list of deliveries, the process signals.
+- Allowed to show: the visibility trend against the baseline.
+- Never: a rank promise, a citation guarantee, "AI will recommend you", or anything that says our numbers are exactly what ChatGPT users see. Our measurements are a stable, repeatable proxy; say "what we measured".
+- The free diagnosis result says it is one snapshot: "This is one snapshot. Weekly tracking measures 90 answers to show the real trend." (final words to be approved by the owner).
+
+## 5. Human approval
+- The agent does on its own: diagnosis, tracking, crawler data reading, report drafting.
+- The customer must approve before anything is published or sent outside. Later: one tap approval on the phone with a preview.
+- Every approval is kept as part of the delivery record. (Already built: approvals keep a copy of what was seen.)
+
+## 6. Customer home page order
+1. Certain delivery this month: count and list.
+2. Process signals.
+3. Visibility trend against the baseline, with its normal range.
+Even in a month where visibility does not move, the customer sees clear delivered value.
+
+## 7. Before launch (added to the plan)
+1. Choose the tracking engine (Perplexity) and fund it.
+2. Tiered question sets and the names rule.
+3. Paid tracking spec: 30 x 3, two round baseline, locked, raw data visible.
+4. Combined rate with cluster bootstrap range; per question data marked as changing a lot.
+5. Two report states and the two step milestone.
+6. Delivery list page.
+7. The words rules in CLAUDE.md UI rules.
+8. The one snapshot line on the free diagnosis result.
+
+Phase 3: ChatGPT engine (after its own cost estimate), crawler data (Cloudflare first), phone approval, customer home page.

@@ -61,6 +61,14 @@
   7. Text that is not ours (page titles, quotes found on a website) is wrapped in an element with
      data-external="true". It still may not contain the characters in rules 2 to 4, but it is not
      checked for the words in rule 5.
+  8. Words we never use, because they promise what we cannot promise: a rank promise, a guarantee of
+     citations or sources, "AI will recommend you", and anything that says our numbers are exactly what
+     users of an AI tool see. Write "what we measured" instead. Allowed to promise: the list of what we
+     delivered and the early signs. Allowed to show: the trend against the baseline. See
+     docs/08_value_and_measurement.md, section 4.
+  9. Exception for /admin only: the approval page at /admin is for the founder and the team, not for
+     customers. Text from a draft, a fact or a website there is wrapped in data-external="true", like
+     other text that is not ours. This exception does not apply to any other page.
 - The rules are checked by an automatic test, frontend/diagnose/src/pageText.test.js. It renders the
   real result page from saved real results, reads all visible text and fails when a rule is broken.
   Text written by the backend for customers is held to the same rules, see backend/shared/_text_format.py.
