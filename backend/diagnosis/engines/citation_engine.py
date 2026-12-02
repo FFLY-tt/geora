@@ -1141,6 +1141,8 @@ def _call_vertex_gemini(query: str) -> dict:
     return {
         "choices": [{"message": {"content": text}}], "citations": citations,
         "links_found": found, "links_unresolved": unresolved,
+        # The model name and version the provider answered with.
+        "model_version": body.get("modelVersion") or settings.vertex_model,
     }
 
 
@@ -1183,6 +1185,8 @@ def _execute_single_run(
     return {
         "status": "ok",
         "answer_text": answer_text,
+        # What the provider sent back as the model of this answer: Perplexity names it in `model`, Gemini in `modelVersion`.
+        "model_version": raw_response.get("model_version") or raw_response.get("model") or "",
         "all_citations": citations,
         **({"links_found": raw_response["links_found"], "links_unresolved": raw_response["links_unresolved"]} if "links_found" in raw_response else {}),
         **classify_mention(company_name, domain, category, answer_text, citations, name_is_common_word),
