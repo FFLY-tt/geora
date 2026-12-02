@@ -2,6 +2,8 @@ import { useState } from 'react'
 import Markdown, { External } from './Markdown'
 import { JOB_TEXT, dollars, kindText, logText, moment, stateText } from './words'
 
+const MARKER = /\[FACT NEEDED:/i
+
 function List({ items }) {
   return (
     <ul className="plain-list">
@@ -26,6 +28,7 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
   const [parts, setParts] = useState({ title: draft?.title ?? '', description: draft?.description ?? '', body: draft?.body ?? '' })
   const claims = draft?.unsupported_claims ?? []
   const needed = draft?.facts_needed ?? []
+  const hasMarker = Boolean(draft) && ['title', 'description', 'body', 'schema'].some((key) => typeof draft[key] === 'string' && MARKER.test(draft[key]))
   const copies = detail.versions.length || 1
   const canEdit = draft && (task.status === 'drafted' || waiting)
 
@@ -271,7 +274,8 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
                       <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />I checked every highlighted claim
                     </label>
                   ) : null}
-                  <button type="button" className="button button-main" disabled={busy || (claims.length > 0 && !checked)} onClick={() => onApprove(name, claims.length > 0 && checked)}>
+                  {hasMarker ? <span className="notice notice-bad">Fill in or remove every missing fact before approving.</span> : null}
+                  <button type="button" className="button button-main" disabled={busy || hasMarker || (claims.length > 0 && !checked)} onClick={() => onApprove(name, claims.length > 0 && checked)}>
                     Approve this draft
                   </button>
                   <button type="button" className="button" disabled={busy} onClick={() => setRejecting(true)}>

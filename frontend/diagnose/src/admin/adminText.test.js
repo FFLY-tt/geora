@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { startRenderer, visibleText } from '../testSupport/pageText.js'
-import { JOB_TEXT, KIND_TEXT, STATE_TEXT, dollars, kindText, logText, moment, stateText } from './words.js'
+import { JOB_TEXT, KIND_TEXT, STATE_TEXT, dollars, factError, kindText, logText, moment, stateText } from './words.js'
 
 const FORBIDDEN_CHARACTERS = /[()[\]{}|—–−]/
 const FORBIDDEN_SEPARATORS = /\s-\s|--|\s\/\s|->/
@@ -115,7 +115,7 @@ const CASES = {
     task: { status: 'rejected' },
     approval: { decision: 'rejected', approver: 'founder', reason: 'Too generic - start again.', decided_at: '2026-11-30T20:05:00Z' },
   }),
-  'a draft with every claim backed': detail({ draft: { ...DRAFT, unsupported_claims: [], facts_needed: [] } }),
+  'a draft with every claim backed': detail({ draft: { ...DRAFT, body: DRAFT.body.replace('[FACT NEEDED: the number of customers]', 'It has 40 customers.'), unsupported_claims: [], facts_needed: [] } }),
   'a task with no draft that can be written': detail({ draft: null, version: 1, versions: [], task: { status: 'proposed', can_write: true, has_draft: false } }),
   'a draft being written': detail({ draft: null, version: 1, versions: [], task: { status: 'proposed', has_draft: false }, job: { status: 'running', error: null } }),
   'a task that cannot be written for lack of facts': detail({
@@ -284,6 +284,27 @@ describe('the other pages', () => {
     const backed = page(CASES['a draft with every claim backed'])
     assert.doesNotMatch(backed, /I checked every highlighted claim/)
     assert.match(backed, /<button type="button" class="button button-main">Approve this draft</)
+  })
+
+  test('a draft with a missing fact marker cannot be approved, whatever else is ticked', () => {
+    const markup = page(CASES['a draft that waits for a decision'])
+    assert.match(markup, /Fill in or remove every missing fact before approving\./)
+    assert.match(markup, /<button type="button" class="button button-main" disabled="">Approve this draft</)
+    const clean = page(CASES['a draft with every claim backed'])
+    assert.doesNotMatch(clean, /Fill in or remove every missing fact/)
+    const markedSchema = page(detail({ draft: { ...DRAFT, body: 'Clean.', unsupported_claims: [], schema: '{"a": "[FACT NEEDED: price]"}' } }))
+    assert.match(markedSchema, /Fill in or remove every missing fact/)
+  })
+
+  test('what the fact library says when it refuses is rewritten in plain words', () => {
+    const REFUSALS = [
+      'field is needed', 'value is needed', 'source is needed', 'added_by is needed', 'The brand voice is empty',
+      'A word cannot be both used and avoided: synergy, team', 'use_words must be a list of words', 'We could not find this fact.',
+      '[{"loc": ["body", "value"]}]', '',
+    ]
+    for (const refusal of REFUSALS) assertClean(factError(refusal), refusal)
+    assert.equal(factError('source is needed'), 'Please fill in the source box.')
+    assert.doesNotMatch(factError('use_words must be a list of words'), /use_words/)
   })
 
   test('the words of states, kinds, jobs and the log are plain', () => {
