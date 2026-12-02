@@ -13,7 +13,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
-from diagnosis import pipeline
+from diagnosis import normal_range, pipeline
 from diagnosis.competitors import CompetitorInputError, parse_competitors, signature
 from diagnosis.leads_store import save_lead
 from diagnosis.models import DiagnosisRequest, DiagnosisResponse, LeadCaptureRequest
@@ -39,6 +39,10 @@ def _status_body(job_id: str, status: str, percent: int, text: str, error: str |
 
 def _shape(entry: dict) -> dict:
     """The stored entry in the shape of the response model, so an old stored result has the same fields as a new one."""
+    if "normal_range" not in entry:
+        # Results saved before the normal range existed: it is made again from the stored answers. The same answers give the same range.
+        citation = next((d for d in entry.get("dimensions") or [] if isinstance(d, dict) and d.get("dimension") == "citation_visibility"), None)
+        entry = {**entry, "normal_range": normal_range.for_citation(citation)}
     if "source_bars" not in entry or "site_readiness" not in entry:
         # Results saved before these blocks existed: they are made from what was stored.
         entry = {
@@ -74,7 +78,7 @@ async def start_diagnosis(request: DiagnosisRequest) -> JSONResponse:
     """
     Start a diagnosis, or join one that already exists.
 
-    1. A result for this domain from the last 24 hours is returned at once (status done, 100 percent).
+    1. A result for this domain from the last FREE_RESULT_TTL_DAYS days (7) is returned at once (status done, 100 percent).
     2. A job with the same key that is queued or running is not started twice: its id is returned.
     3. Otherwise a job is added to the queue and 202 is returned with its id.
 

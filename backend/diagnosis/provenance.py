@@ -13,7 +13,7 @@ must be identical.
 
 from datetime import datetime, timezone
 
-from diagnosis import source_layers
+from diagnosis import normal_range, source_layers
 from shared.config import ANSWER_ENGINE_METHODS, settings
 from diagnosis.engines._source_layers import LAYER_LIST_VERSION, PAGE_TYPE_RULES_VERSION
 
@@ -68,5 +68,7 @@ def build_provenance(dimensions: list[dict]) -> dict:
         "source_layer_list_version": LAYER_LIST_VERSION,
         "page_type_rules_version": PAGE_TYPE_RULES_VERSION,
         "question_set": question_set,
+        # How the normal range of the mention count is computed (diagnosis/normal_range.py).
+        "normal_range_method": normal_range.METHOD,
         "pages": pages,
     }

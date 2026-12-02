@@ -6,7 +6,7 @@ freezing the buyer questions (see engines/_question_sets.py and the
 citation_visibility/topic_relevance investigation) — Perplexity's own
 answer generation is not deterministic even for an identical query.
 Rather than chasing that at the engine level, this cache makes the whole
-/api/diagnose response itself stable for a fixed 24-hour window per
+/api/diagnose response itself stable for a fixed window (FREE_RESULT_TTL_DAYS, 7 days) per
 domain: a repeated check against the same domain within that window
 always returns the exact same result, computed once. There is
 deliberately no way to force a recompute from the request — see
@@ -31,7 +31,11 @@ from datetime import timedelta
 from shared.config import ANSWER_ENGINE_METHODS, settings
 from shared.db.repositories import results
 
-CACHE_TTL = timedelta(hours=24)
+
+def cache_ttl() -> timedelta:
+    """How long a stored result is returned again for the same domain: FREE_RESULT_TTL_DAYS days (docs/08, 3.6)."""
+    return timedelta(days=max(1, settings.free_result_ttl_days))
+
 
 # Dimensions that are no longer part of the free diagnosis (decision D18). Results stored before that still carry
 # them. They are left out when a stored result is read, so the response has the same shape as a new one.
@@ -123,7 +127,7 @@ def update_cached_competitors(domain: str, competitors: list[dict] | None, compa
 def get_previous_scores(domain: str) -> dict | None:
     """
     Return {dimension: score} from whatever entry currently exists for
-    `domain`, regardless of whether it is still within CACHE_TTL — an
+    `domain`, regardless of whether it is still within the cache time — an
     expired entry's scores still count as "the previous result" for a
     before/after comparison. Returns None if no entry exists at all (this
     domain has never been checked before), which the caller should treat
@@ -155,4 +159,4 @@ def save_result(domain: str, result: dict, diagnosis_id: str | None = None) -> d
     Saving the same `diagnosis_id` again returns the row already stored
     and adds nothing, so a retry of one run is safe.
     """
-    return results.add_result(domain, result, CACHE_TTL, diagnosis_id or str(uuid.uuid4()))
+    return results.add_result(domain, result, cache_ttl(), diagnosis_id or str(uuid.uuid4()))
