@@ -78,7 +78,7 @@ def _citation_patches(stack: ExitStack, *, queries_side_effect=None, match=None,
             patch.object(
                 tiered_questions,
                 "_ask",
-                side_effect=queries_side_effect or (lambda tier, description, allowed: QUESTIONS[(tier - 1) * 5 : tier * 5]),
+                side_effect=queries_side_effect or (lambda tier, description, allowed, feedback=(): QUESTIONS[(tier - 1) * 5 : tier * 5]),
             )
         ),
         review=stack.enter_context(
@@ -218,7 +218,7 @@ class QuestionSetAutoCheckTests(_StateDirTestCase):
     def test_brand_or_wrong_count_batches_are_never_stored(self):
         tier_1 = iter([["Is Feroot Security good?"] + QUESTIONS[1:5], QUESTIONS[:4], ["Should I buy from feroot.com?"] + QUESTIONS[1:5]])
 
-        def ask(tier, description, allowed):
+        def ask(tier, description, allowed, feedback=()):
             return next(tier_1) if tier == 1 else QUESTIONS[(tier - 1) * 5 : tier * 5]
 
         with ExitStack() as stack:

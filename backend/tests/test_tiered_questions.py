@@ -51,12 +51,14 @@ def _asker(batches):
     """An `ask` that gives the next prepared batch for each tier, and counts the calls."""
     calls = []
 
-    def ask(tier, category, allowed):
+    def ask(tier, category, allowed, feedback=()):
         calls.append(tier)
+        ask.feedback.append(feedback)
         queue = batches[tier]
         return queue.pop(0) if len(queue) > 1 else queue[0]
 
     ask.calls = calls
+    ask.feedback = []
     return ask
 
 
@@ -73,6 +75,10 @@ class NameRuleTests(unittest.TestCase):
     def test_tier_3_allows_a_competitor_from_the_list(self):
         self.assertEqual(self.issues(3, "What is a good alternative to Jscrambler for a retailer?"), [])
         self.assertEqual(self.issues(3, "Reflectiz vs Source Defense for a small team?"), [])
+
+    def test_a_name_of_several_words_is_one_allowed_name(self):
+        self.assertEqual(self.issues(3, "Is Google Tag Manager enough, or should a bank choose Jscrambler instead?", allowed=["Google Tag Manager", "Jscrambler"]), [])
+        self.assertTrue(self.issues(3, "Is Google Tag Manager enough, or should a bank choose Jscrambler instead?", allowed=["Jscrambler"]))
 
     def test_tier_3_refuses_a_product_that_is_not_in_the_list(self):
         self.assertTrue(self.issues(3, "What is a good alternative to OneTrust for a retailer?"))
@@ -118,6 +124,13 @@ class GenerationTests(unittest.TestCase):
         self.assertEqual(ask.calls, [1, 2, 3, 2])
         self.assertEqual([t["tier"] for t in attempts[1]["tiers"]], [2])
 
+    def test_a_tier_that_failed_is_asked_again_with_the_reasons(self):
+        bad = TIER2[:4] + ["Is OneTrust the best tool for a shop?"]
+        _, _, ask = self.generate({1: [TIER1], 2: [bad, TIER2], 3: [TIER3]})
+        self.assertEqual(ask.feedback[:3], [(), (), ()])
+        self.assertEqual(len(ask.feedback[3]), 1)
+        self.assertIn("OneTrust", ask.feedback[3][0])
+
     def test_a_name_in_tier_1_is_never_stored(self):
         record, attempts, _ = self.generate({1: [TIER1[:4] + ["What is a good alternative to Jscrambler?"]], 2: [TIER2], 3: [TIER3]})
         self.assertIsNone(record)
@@ -136,7 +149,7 @@ class GenerationTests(unittest.TestCase):
         self.assertIsNone(record)
         self.assertIn("It does NOT name any product", prompts[0])
         self.assertIn("long tail and comparison questions", prompts[2])
-        self.assertIn("is allowed to name one", prompts[2])
+        self.assertIn("do NOT judge whether a named product is a close competitor", prompts[2])
         self.assertEqual(attempts[0]["tiers"][0]["questions"][0]["issues"], ["the review failed it: no"])
 
     def test_the_same_inputs_make_the_same_prompts(self):
@@ -156,6 +169,13 @@ class CompetitorNameTests(unittest.TestCase):
         ]
         names = tq.competitor_names("web-script-and-tracker-compliance-monitoring", [{"company_name": "Feroot"}], answers)
         self.assertEqual(names, ["Reflectiz", "Jscrambler", "Source Defense"])
+
+    def test_the_company_itself_is_left_out_by_its_name_or_its_domain(self):
+        answers = ["Feroot and Reflectiz and Jscrambler."] * 2
+        for term in ({"company_name": "Feroot Security", "domain": "feroot.com"}, {"company_name": "", "domain": "feroot.com"}):
+            names = tq.competitor_names("web-script-and-tracker-compliance-monitoring", [term], answers)
+            self.assertNotIn("Feroot", names)
+            self.assertEqual(sorted(names), ["Jscrambler", "Reflectiz"])
 
     def test_no_answers_give_no_names(self):
         self.assertEqual(tq.competitor_names("web-script-and-tracker-compliance-monitoring", [], []), [])

@@ -46,6 +46,8 @@ You are a B2B market research analyst. You will be given a short description of 
 
 Tier 1 is category head terms: short, general questions such as "What is the best [category] software?" or
 "Which [category] tools do companies use?". They are the questions a buyer asks at the very start.
+Each question has at most 12 words and is only about the category itself. It has no job title, no type of company,
+no industry, no size and no requirement. Each of the five asks for the category in a different way.
 NEVER name any product, company or brand in a question, not even a famous one.
 
 {rules}
@@ -98,7 +100,7 @@ list of long tail and comparison questions, such as "What is a good alternative 
 A question passes only if ALL of these are true:
 - It asks which product or tool to choose, or how products compare. A how-to, tutorial or definition question fails.
 - A real buyer in this category would plausibly ask it.
-- Any product name in it is the name of a competitor in this category, used the way a buyer would use it. It is allowed to name one.
+- It may name products. Names were chosen from real AI answers, so do NOT judge whether a named product is a close competitor. Judge only that the name is used the way a buyer would use it, in a comparison or when looking for an alternative.
 - It does not ask essentially the same thing as another question in the list.
 
 Respond with ONLY a JSON object, no other text, in this exact shape:
@@ -136,6 +138,14 @@ def names_company(question: str, company_name: str, domain: str) -> bool:
     return bool(domain and domain in question.lower())
 
 
+def _is_company(name: str, term: dict) -> bool:
+    """Whether a known product name is the company of `term`: its name, a part of its name, or the start of its domain."""
+    name = name.strip().lower()
+    company = (term.get("company_name") or "").strip().lower()
+    stem = (term.get("domain") or "").strip().lower().split(".")[0]
+    return bool(name) and (name == company or name in company.split() or name == stem or (bool(company) and company in name))
+
+
 def competitor_names(category_id: str | None, excluded: list[dict], answers: list[str], limit: int = MAX_COMPETITORS) -> list[str]:
     """
     The product names that AI answers in this category mention most often, most mentioned first. Only names from the
@@ -143,10 +153,9 @@ def competitor_names(category_id: str | None, excluded: list[dict], answers: lis
     the category's own list are used; when the category has none, the names of every industry are used.
     """
     known = engine.KNOWN_PRODUCT_NAMES.get(category_id or "") or engine.known_product_names()
-    skip = {(term.get("company_name") or "").strip().lower() for term in excluded}
     counts: dict[str, int] = {}
     for name in known:
-        if name.lower() in skip or name.lower() in engine._ORDINARY_WORD_PRODUCT_NAMES:
+        if name.lower() in engine._ORDINARY_WORD_PRODUCT_NAMES or any(_is_company(name, term) for term in excluded):
             continue
         total = sum(1 for answer in answers if engine._product_name_in_text(name, answer))
         if total:
@@ -180,6 +189,12 @@ def _tier_issues(tier: int, question: str, brand_terms: list[dict], allowed: lis
     if engine._DOMAIN_PATTERN.search(question):
         issues.append("contains a website domain")
     names = engine.product_names_in_question(question)
+    if tier == 3:
+        # "Google Tag Manager" is one allowed name: its parts are not other products.
+        rest = question
+        for name in sorted(allowed, key=len, reverse=True):
+            rest = re.sub(re.escape(name), " ", rest, flags=re.IGNORECASE)
+        names = engine.product_names_in_question(rest)
     if tier in (1, 2):
         issues += [f"contains the product name {name!r}" for name in names]
         if engine.buying_question_issue(question) is not None:
@@ -213,10 +228,12 @@ def check_tier(tier: int, category_description: str, questions: list[str], brand
     return {"tier": tier, "right_count": right_count, "passed": right_count and all(not e["issues"] for e in entries), "questions": entries}
 
 
-def _ask(tier: int, category_description: str, allowed: list[str]) -> list[str]:
+def _ask(tier: int, category_description: str, allowed: list[str], feedback=()) -> list[str]:
     user = category_description
     if tier == 3:
         user += "\n\nCOMPETITOR NAMES\n" + ("\n".join(f"- {name}" for name in allowed) if allowed else "(none)")
+    if feedback:
+        user += "\n\nEARLIER QUESTIONS THAT WERE REFUSED. Write different questions that avoid these problems.\n" + "\n".join(f"- {item}" for item in feedback)
     parsed = engine._post_deepseek_json(_prompt(tier, PER_TIER), user)
     found = parsed.get("queries")
     if not isinstance(found, list):
@@ -237,17 +254,21 @@ def generate_tiered_question_set(
     ask = ask or _ask
     allowed = list(competitors or [])
     chosen: dict[int, list[str]] = {}
+    refused: dict[int, list[str]] = {tier: [] for tier in TIERS}
     attempts: list[dict] = []
     for number in range(1, max_attempts + 1):
         batch = {"attempt": number, "tiers": []}
         for tier in TIERS:
             if tier in chosen:
                 continue
-            questions = [sanitize_banned_formatting(q) for q in ask(tier, category_description, allowed)]
+            raw = ask(tier, category_description, allowed, feedback=refused[tier]) if refused[tier] else ask(tier, category_description, allowed)
+            questions = [sanitize_banned_formatting(q) for q in raw]
             checked = check_tier(tier, category_description, questions, brand_terms, allowed, review)
             batch["tiers"].append(checked)
             if checked["passed"]:
                 chosen[tier] = questions
+            else:
+                refused[tier] = [f"{e['question']} ({'; '.join(e['issues'])})" for e in checked["questions"] if e["issues"]][:6]
         attempts.append(batch)
         if len(chosen) == len(TIERS):
             break
