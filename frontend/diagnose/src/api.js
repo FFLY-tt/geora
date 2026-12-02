@@ -111,3 +111,28 @@ export async function captureLead(email, companyName, domain, dimensions) {
 
   return response.json()
 }
+
+/**
+ * Leave an email for a check that waits for its questions. The result is sent to it when it is ready.
+ * Throws an Error with a plain message when it could not be saved.
+ */
+export async function notifyWhenReady(id, email) {
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}/api/diagnoses/${encodeURIComponent(id)}/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    })
+  } catch (error) {
+    console.error('Email for a waiting check could not be sent:', error)
+    throw new Error("We couldn't save your email. Check your internet connection and try again.")
+  }
+
+  if (!response.ok) {
+    console.error(`Email for a waiting check failed (${response.status}):`, await response.text())
+    throw new Error("We couldn't save your email. Please try again in a few minutes.")
+  }
+
+  return response.json()
+}

@@ -38,12 +38,13 @@ let Hero
 let SearchForm
 let EmailGate
 let DiagnosisProgress
+let ReviewWait
 
 before(async () => {
   renderer = await startRenderer()
-  ;[ResultPage, Hero, SearchForm, EmailGate, DiagnosisProgress] = (
+  ;[ResultPage, Hero, SearchForm, EmailGate, DiagnosisProgress, ReviewWait] = (
     await Promise.all(
-      ['ResultPage', 'Hero', 'SearchForm', 'EmailGate', 'DiagnosisProgress'].map((name) => renderer.load(`/src/components/${name}.jsx`)),
+      ['ResultPage', 'Hero', 'SearchForm', 'EmailGate', 'DiagnosisProgress', 'ReviewWait'].map((name) => renderer.load(`/src/components/${name}.jsx`)),
     )
   ).map((module) => module.default)
 })
@@ -101,6 +102,56 @@ describe('every piece of text on the result page follows the rules', () => {
     assert.ok(all.includes('e.g. HubSpot, Pipedrive'))
     assert.ok(all.includes('Up to 5 names, separated by commas.'))
     assert.ok(!all.includes('domain.com'))
+  })
+})
+
+describe('a check that waits for the questions of a new kind of product', () => {
+  test('the notice says what happens next and follows the rules', () => {
+    const { all, ours } = visibleText(renderToStaticMarkup(createElement(ReviewWait, { onLeaveEmail: async () => {} })))
+    assert.ok(
+      all.includes('We are preparing questions for your kind of product. Leave your email and we will send your result within 2 working days.'),
+    )
+    assert.ok(all.includes('Send me the result'))
+    assertClean(all, 'review wait')
+    assertNoInternalWords(ours, 'review wait')
+  })
+
+  test('the words around the email box follow the rules', async () => {
+    const text = await renderer.load('/src/utils/progressText.js')
+    for (const line of [text.REVIEW_WAIT_TEXT, text.REVIEW_EMAIL_LABEL, text.REVIEW_EMAIL_BUTTON, text.REVIEW_EMAIL_INVALID, text.REVIEW_EMAIL_THANKS]) {
+      assertClean(line, line)
+      assertNoInternalWords(line, line)
+    }
+  })
+
+  test('the messages of the email request follow the rules', async () => {
+    const { notifyWhenReady } = await renderer.load('/src/api.js')
+    const real = globalThis.fetch
+    const realError = console.error
+    console.error = () => {}
+    const messages = []
+    try {
+      globalThis.fetch = async () => {
+        throw new Error('offline')
+      }
+      messages.push((await notifyWhenReady('abc', 'a@b.co').catch((error) => error)).message)
+      globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => 'server error' })
+      messages.push((await notifyWhenReady('abc', 'a@b.co').catch((error) => error)).message)
+      globalThis.fetch = async (url, options) => {
+        assert.equal(url, '/api/diagnoses/abc/notify')
+        assert.deepEqual(JSON.parse(options.body), { email: 'a@b.co' })
+        return { ok: true, status: 200, json: async () => ({ status: 'ok' }) }
+      }
+      assert.deepEqual(await notifyWhenReady('abc', 'a@b.co'), { status: 'ok' })
+    } finally {
+      globalThis.fetch = real
+      console.error = realError
+    }
+    assert.equal(messages.length, 2)
+    for (const message of messages) {
+      assertClean(message, 'notify message')
+      assertNoInternalWords(message, 'notify message')
+    }
   })
 })
 

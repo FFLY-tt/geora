@@ -348,6 +348,16 @@ and model. If the date is at risk, tasks of Week 3 marked stretch move first. T4
 - **Cost.** Build: S. Run: none.
 - **Depends on.** None. The words need the owner's approval first.
 
+### T4.15 Email the result of a check that waited for review (size S)
+- **Goal.** A visitor who left an email while a check waited for the questions of a new kind of product gets the result
+  by email when it is ready. Today the address is kept on the job (`notify_email`) and `jobs.pending_notifications()` lists
+  who is waiting for a mail; nothing sends it (D29).
+- **Accept when.** A finished job with an email sends one mail with the link to the result and sets `notified_at`;
+  sending twice is impossible; a mail that fails is tried again a limited number of times; the text follows the rules in
+  `CLAUDE.md`.
+- **Cost.** Build: S. Run: the price of the mail service, a few cents per hundred mails [ASSUMPTION].
+- **Depends on.** The mail service chosen in T4.4.
+
 ## Phase 3 and later (not scheduled)
 
 - Send PR emails automatically: Gmail authorization, CASL checks, follow ups, an unsubscribe list.
