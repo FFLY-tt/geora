@@ -52,6 +52,15 @@ class ApprovalCase(DraftCase):
         self.assertEqual(self.work(), "done")
         return self.task.id
 
+    def make_approvable(self):
+        """Write the draft, then take the [FACT NEEDED] marker out of it in the database, as a person who filled it in would. It stays version 1."""
+        self.make_draft()
+        with session_scope() as session:
+            row = session.get(Task, self.task.id)
+            content = dict(row.content)
+            content["draft"] = {**content["draft"], "body": content["draft"]["body"].replace("[FACT NEEDED: the number of customers]", "It has 40 customers.")}
+            row.content = content
+
     def detail(self, task_id=None):
         return self.api("GET", f"/tasks/{task_id or self.task.id}")[2]
 
@@ -266,7 +275,7 @@ class DecisionTests(ApprovalCase):
 
     def test_an_edit_needs_a_draft_a_change_and_an_open_task(self):
         self.assertEqual(self.edit(1, body="x")[0], 409)  # no draft yet
-        self.make_draft()
+        self.make_approvable()
         self.assertEqual(self.api("PUT", f"/tasks/{self.task.id}/draft", {"base_version": 1})[0], 422)
         self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "confirmed_unsupported_claims": True})[0], 200)
         self.assertEqual(self.edit(1, body="too late")[0], 409)
@@ -288,7 +297,7 @@ class DecisionTests(ApprovalCase):
         self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/reject", {"version": 2, "reason": "Changed my mind."})[0], 409)
 
     def test_a_draft_with_claims_that_have_no_fact_needs_the_check_to_be_confirmed(self):
-        self.make_draft()
+        self.make_approvable()
         self.assertTrue(self.detail()["draft"]["unsupported_claims"])
         for body in ({"version": 1}, {"version": 1, "confirmed_unsupported_claims": False}):
             status, _, answer = self.api("POST", f"/tasks/{self.task.id}/approve", body)
@@ -298,13 +307,30 @@ class DecisionTests(ApprovalCase):
         self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "confirmed_unsupported_claims": True})[0], 200)
 
     def test_a_draft_with_every_claim_backed_is_approved_without_the_confirmation(self):
-        self.make_draft()
+        self.make_approvable()
         with session_scope() as session:
             row = session.get(Task, self.task.id)
             content = dict(row.content)
             content["draft"] = {**content["draft"], "unsupported_claims": []}
             row.content = content
         self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1})[0], 200)
+
+    def test_a_draft_with_a_missing_fact_marker_can_never_be_approved(self):
+        self.make_draft()
+        self.assertTrue(draft_writer.open_fact_markers(tasks.get(self.task.id).content["draft"]))
+        for body in ({"version": 1}, {"version": 1, "confirmed_unsupported_claims": True}):
+            status, _, answer = self.api("POST", f"/tasks/{self.task.id}/approve", body)
+            self.assertEqual((status, answer["detail"]), (422, "Fill in or remove every missing fact before approving."))
+        self.assertEqual(self.detail()["task"]["status"], task_states.AWAITING_APPROVAL)
+        self.assertIsNone(tasks.get_approval(self.task.id))
+        self.assertEqual(self.edit(1, body="Now it says 40 customers.")[0], 200)  # removing the marker opens the way
+        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 2, "confirmed_unsupported_claims": True})[0], 200)
+
+    def test_a_marker_in_the_title_the_description_or_the_schema_blocks_too(self):
+        for key in ("title", "description", "schema"):
+            with self.subTest(key):
+                self.assertEqual(draft_writer.open_fact_markers({key: "x [fact needed: price] y"}), ["price"])
+        self.assertEqual(draft_writer.open_fact_markers({"body": "All facts are here."}), [])
 
     def test_rejecting_never_needs_the_confirmation(self):
         self.make_draft()
@@ -328,7 +354,7 @@ class DecisionTests(ApprovalCase):
         self.assertEqual(self.api("POST", "/tasks/missing/approve", {"version": 1})[0], 404)
 
     def test_two_people_deciding_at_the_same_moment_make_one_decision(self):
-        self.make_draft()
+        self.make_approvable()
         outcomes = []
 
         def go(path, body):
@@ -345,7 +371,7 @@ class DecisionTests(ApprovalCase):
         self.assertEqual({"approved": task_states.APPROVED, "rejected": task_states.REJECTED}[detail["approval"]["decision"]], detail["task"]["status"])
 
     def test_nothing_is_sent_outside_geora_when_a_task_is_approved(self):
-        self.make_draft()
+        self.make_approvable()
         before = len(self.sent)
         self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "confirmed_unsupported_claims": True})
         self.assertEqual(len(self.sent), before)

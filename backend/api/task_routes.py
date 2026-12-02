@@ -30,6 +30,7 @@ STATUS_NAMES = task_states.ALL_STATES
 NEED_REASON = "Please say why you reject this draft."
 OLD_VERSION = "Someone saved a newer copy of this draft. Please reload the page and look again."
 NO_DRAFT = "This task has no draft yet."
+NEED_FACTS = "Fill in or remove every missing fact before approving."
 NEED_CHECK = "This draft still has claims with no fact behind them. Please confirm that you checked every one."
 
 
@@ -317,6 +318,8 @@ async def _decide(task_id: str, decision: str, approver: str, version: int, reas
 async def approve(task_id: str, body: ApproveBody) -> dict:
     task = await asyncio.to_thread(_task_or_404, task_id)
     draft = (task.content or {}).get("draft")
+    if isinstance(draft, dict) and draft_writer.open_fact_markers(draft):
+        raise HTTPException(status_code=422, detail=NEED_FACTS)
     if isinstance(draft, dict) and draft.get("unsupported_claims") and not body.confirmed_unsupported_claims:
         raise HTTPException(status_code=422, detail=NEED_CHECK)
     return await _decide(task_id, "approved", body.approver, body.version)
