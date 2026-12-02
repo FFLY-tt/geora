@@ -43,3 +43,4 @@ Return one JSON object with these fields and nothing outside it:
 - Do not attack competitors.
 - Do not invent example questions. Use only the buyer questions given in the task.
 - Do not link to pages that are not in the known pages list.
+- Do not state setup time, number of steps, install method, pricing, plans, limits or any number unless it is in the fact library. Write [FACT NEEDED: ...] instead.

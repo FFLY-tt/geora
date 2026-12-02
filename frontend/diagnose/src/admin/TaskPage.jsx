@@ -22,6 +22,7 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
   const [name, setName] = useState('admin')
+  const [checked, setChecked] = useState(false)
   const [parts, setParts] = useState({ title: draft?.title ?? '', description: draft?.description ?? '', body: draft?.body ?? '' })
   const claims = draft?.unsupported_claims ?? []
   const needed = draft?.facts_needed ?? []
@@ -265,7 +266,12 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
                 </form>
               ) : (
                 <div className="actions">
-                  <button type="button" className="button button-main" disabled={busy} onClick={() => onApprove(name)}>
+                  {claims.length > 0 ? (
+                    <label className="check">
+                      <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />I checked every highlighted claim
+                    </label>
+                  ) : null}
+                  <button type="button" className="button button-main" disabled={busy || (claims.length > 0 && !checked)} onClick={() => onApprove(name, claims.length > 0 && checked)}>
                     Approve this draft
                   </button>
                   <button type="button" className="button" disabled={busy} onClick={() => setRejecting(true)}>

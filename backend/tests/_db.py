@@ -15,6 +15,7 @@ import os  # noqa: E402
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
+from sqlalchemy import exc as sa_exc  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 
@@ -57,6 +58,19 @@ def migrate(url: str) -> None:
         _migrated_url = url
 
 
+def _other_sessions() -> list[str]:
+    """What the other sessions of the test database are doing, so a stuck cleaning names its blocker."""
+    try:
+        with db_session.get_engine().connect() as connection:
+            rows = connection.execute(text(
+                "SELECT pid, state, wait_event_type, left(query, 80) FROM pg_stat_activity "
+                "WHERE datname = current_database() AND pid <> pg_backend_pid()"
+            )).all()
+        return [str(tuple(row)) for row in rows]
+    except sa_exc.SQLAlchemyError:
+        return ["could not be read"]
+
+
 class DatabaseTestCase(unittest.TestCase):
     """Every test starts with empty tables in the test database."""
 
@@ -70,5 +84,10 @@ class DatabaseTestCase(unittest.TestCase):
 
     def setUp(self):
         super().setUp()
-        with db_session.get_engine().begin() as connection:
-            connection.execute(text(f"TRUNCATE {TABLES} RESTART IDENTITY CASCADE"))
+        try:
+            with db_session.get_engine().begin() as connection:
+                # The service limit of 15 seconds per statement is for the service, not for the cleaning of a test database.
+                connection.execute(text("SET LOCAL statement_timeout = '60s'"))
+                connection.execute(text(f"TRUNCATE {TABLES} RESTART IDENTITY CASCADE"))
+        except sa_exc.DBAPIError as error:
+            raise AssertionError(f"Cleaning the test database failed ({type(error.orig).__name__}). Other sessions now: {_other_sessions()}") from error
