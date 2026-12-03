@@ -10,7 +10,7 @@ import threading
 import time
 from datetime import timedelta
 
-from diagnosis import tracking_rounds, tracking_schedule
+from diagnosis import tracking_rounds, tracking_schedule, tracking_trend
 from shared import providers
 from shared.db.repositories import tracking as repo
 
@@ -57,6 +57,11 @@ def process(round_row: dict, worker_id: str, stop: threading.Event, heartbeat_se
             summary = tracking_rounds.run_round(round_row, stop, ask=ask)
         repo.finish(round_id, worker_id, summary)
         logger.info("Round %s: done, %s of %s answers mention the company", round_id, summary["mentions"], summary["answers"])
+        if round_row["kind"] == "weekly":
+            try:
+                tracking_trend.ensure_points(repo.get_set(round_row["set_id"]))
+            except Exception:
+                logger.exception("Round %s: the trend point could not be made", round_id)
         try:
             if tracking_rounds.lock_baseline_if_ready(round_row["workspace_id"]) is not None:
                 # A locked baseline starts the weekly tracking. Asking again changes nothing.

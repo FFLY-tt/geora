@@ -477,6 +477,21 @@ describe('the tracking page', () => {
       ...locked, schedule: { ...ON, parallel_until: '2027-01-04T14:00:00Z' },
       rounds: [...locked.rounds, WEEK], previous: { version: 1, rounds: [{ ...WEEK, id: 'w0' }], baseline: BASELINE },
     }
+    const roll = (rate) => ({ rate, low: rate / 2, high: rate * 1.6, mentions: 5, answers: 90, questions: 29 })
+    const cmp = (verdict, low, high) => ({ rolling_rate: 0.3, baseline_rate: 0.2, difference: 0.1, low, high, verdict })
+    const TREND = {
+      state: 'mentioned', threshold: 0.05, window: 4, set_version: 1, waiting_for_baseline: false, set_changes: [], milestones: [],
+      baseline_difference: { rate_points: 3.4 }, per_question: [{ question: 0, mentions: 2, answers: 12 }],
+      series: [1, 2, 3].map((n) => ({ round_id: `w${n}`, seq: n, set_version: 1, finished_at: `2026-12-0${n}T10:00:00Z`, rolling: roll(0.1 * n), baseline_rate: 0.2, baseline_low: 0.1, baseline_high: 0.3, model_changed: n === 2 })),
+      latest: { rounds_in_window: 3, groups: { all: { rolling: roll(0.3), comparison: cmp('Up, beyond normal wobble', 0.02, 0.18) }, free_check: { rolling: roll(0.2), comparison: cmp('Within normal wobble', -0.05, 0.1) }, customer: { rolling: roll(0.1), comparison: cmp('Down, beyond normal wobble', -0.2, -0.03) } } },
+    }
+    states['a trend that is up'] = { ...locked, trend: TREND }
+    states['a trend with a changed set'] = { ...locked, trend: { ...TREND, set_changes: [{ set_version: 2, at: '2026-12-02T10:00:00Z' }], series: TREND.series.map((p, i) => ({ ...p, set_version: i < 1 ? 1 : 2 })) } }
+    states['not yet mentioned with milestones'] = {
+      ...locked,
+      trend: { ...TREND, state: 'not_yet_mentioned', milestones: [{ question: 4, text: 'Which tool (really)?', status: 'First seen, watching' }, { question: 7, text: 'Another?', status: 'Seen again' }] },
+    }
+    states['a trend with one point and a new baseline to come'] = { ...locked, trend: { ...TREND, waiting_for_baseline: true, series: TREND.series.slice(0, 1), latest: { rounds_in_window: 1, groups: { all: { rolling: roll(0.3) } } } } }
     for (const [name, over] of Object.entries(states)) assertClean(visibleText(panel(over)).ours, name)
     assertClean(visibleText(panel({}, { message: 'The second round can start on December 4.' })).ours, 'a refusal')
   })
@@ -543,5 +558,25 @@ describe('the tracking page', () => {
     const both = visibleText(panel({ ...locked, schedule: { ...on, parallel_until: '2027-01-04T14:00:00Z' }, previous: { version: 1, rounds: [], baseline: BASELINE } })).all
     assert.match(both, /The old questions keep running next to the new ones until/)
     assert.match(both, /costs twice as much/)
+  })
+
+  test('the trend says up, down or within in the words of the plan, and shows first mentions only when nothing was mentioned at the start', () => {
+    const roll = { rate: 0.3, low: 0.2, high: 0.4 }
+    const group = (verdict) => ({ rolling: roll, comparison: { rolling_rate: 0.3, baseline_rate: 0.1, difference: 0.2, low: 0.1, high: 0.3, verdict } })
+    const trend = (state, extra = {}) => ({
+      state, threshold: 0.05, window: 4, set_version: 1, waiting_for_baseline: false, set_changes: [], milestones: [], baseline_difference: { rate_points: 3.4 }, per_question: [],
+      series: [{ round_id: 'a', seq: 1, set_version: 1, finished_at: '2026-12-07T10:00:00Z', rolling: roll, baseline_rate: 0.1, model_changed: true }],
+      latest: { rounds_in_window: 1, groups: { all: group('Up, beyond normal wobble'), free_check: group('Within normal wobble'), customer: group('Down, beyond normal wobble') } }, ...extra,
+    })
+    const text = visibleText(panel({ trend: trend('mentioned') })).all
+    assert.match(text, /All the questions: Up, beyond normal wobble\./)
+    assert.match(text, /The same 15 questions as the free check: Within normal wobble\./)
+    assert.match(text, /The 15 questions written for this customer: Down, beyond normal wobble\./)
+    assert.match(text, /two rounds of the baseline differed by 3\.4 points/)
+    assert.doesNotMatch(text, /First mentions/)
+    const waiting = visibleText(panel({ trend: trend('not_yet_mentioned', { milestones: [{ question: 4, text: 'Which tool?', status: 'First seen, watching' }] }) })).all
+    assert.match(waiting, /Not yet mentioned\./)
+    assert.match(waiting, /Question 5: First seen, watching\./)
+    assert.match(visibleText(panel({ trend: trend('mentioned', { series: [] }) })).all, /The chart starts after the first weekly round\./)
   })
 })
