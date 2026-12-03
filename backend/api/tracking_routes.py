@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from api.fact_routes import require_admin
 from api.question_set_routes import CompetitorsBody
-from diagnosis import question_review, tracking_questions, tracking_rounds, tracking_schedule
+from diagnosis import question_review, tracking_questions, tracking_rounds, tracking_schedule, tracking_trend
 from shared import providers
 from shared.config import settings
 from shared.db.models import Workspace
@@ -116,6 +116,7 @@ def _state(workspace_id: int) -> dict:
     schedule = repo.get_schedule(workspace_id)
     previous = repo.get_previous(workspace_id)
     return {
+        "trend": tracking_trend.view(workspace_id),
         "schedule": _schedule_view(schedule, baseline is not None),
         "previous": None if previous is None else {
             "version": previous["version"], "rounds": repo.list_rounds(previous["id"]), "baseline": repo.get_baseline(previous["id"]),
