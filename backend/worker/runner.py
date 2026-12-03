@@ -117,6 +117,8 @@ def run(stop: threading.Event, poll_seconds: float, worker_id: str | None = None
         rounds += 1
         outcome = None
         try:
+            if tracking_runner.schedule_due():
+                tracking_runner.look_at_schedules()
             outcome = run_once(worker_id, stop)
         except DatabaseUnavailable as error:
             logger.error("Worker %s: the database is not available (%s)", worker_id, error.reason)
