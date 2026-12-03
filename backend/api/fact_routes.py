@@ -31,7 +31,7 @@ def require_admin(x_admin_token: str | None = Header(default=None)) -> None:
         raise HTTPException(status_code=401, detail="The admin token is wrong.")
 
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}", dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api/admin/workspaces/{workspace_id}", dependencies=[Depends(require_admin)])
 
 
 def _workspace_exists(workspace_id: int) -> bool:

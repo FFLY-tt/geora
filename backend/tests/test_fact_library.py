@@ -242,7 +242,7 @@ class FactRoutesTests(FactCase):
         self.addCleanup(patcher.stop)
 
     def test_the_routes_are_closed_without_a_token_and_with_a_wrong_one(self):
-        base = f"/api/workspaces/{self.workspace}/facts"
+        base = f"/api/admin/workspaces/{self.workspace}/facts"
         self.assertEqual(self._call("GET", base, token=None)[0], 401)
         self.assertEqual(self._call("GET", base, token="wrong")[0], 401)
         with patch("api.fact_routes.settings", Settings(perplexity_api_key=None, deepseek_api_key=None)):
@@ -250,7 +250,7 @@ class FactRoutesTests(FactCase):
         self.assertEqual(self._call("GET", base)[0], 200)
 
     def test_a_fact_is_added_read_edited_and_removed_through_the_api(self):
-        base = f"/api/workspaces/{self.workspace}"
+        base = f"/api/admin/workspaces/{self.workspace}"
         status, _, body = self._call("PUT", f"{base}/facts/pricing", {"value": "Free", "source": "founder", "added_by": "me"})
         self.assertEqual((status, body["field"], body["value"]), (200, "pricing", "Free"))
         self._call("PUT", f"{base}/facts/pricing", {"value": "Free for now", "source": "founder", "added_by": "me"})
@@ -260,15 +260,15 @@ class FactRoutesTests(FactCase):
         self.assertEqual(self._call("DELETE", f"{base}/facts/pricing")[0], 404)
 
     def test_a_fact_without_a_source_and_an_unknown_workspace_are_refused_in_plain_words(self):
-        base = f"/api/workspaces/{self.workspace}"
+        base = f"/api/admin/workspaces/{self.workspace}"
         status, _, body = self._call("PUT", f"{base}/facts/pricing", {"value": "Free", "source": "  ", "added_by": "me"})
         self.assertEqual(status, 422)
         self.assertIn("source", str(body))
-        status, _, body = self._call("GET", "/api/workspaces/999999/facts")
+        status, _, body = self._call("GET", "/api/admin/workspaces/999999/facts")
         self.assertEqual((status, body["detail"]), (404, "We could not find this workspace."))
 
     def test_the_brand_voice_and_the_check_work_through_the_api(self):
-        base = f"/api/workspaces/{self.workspace}"
+        base = f"/api/admin/workspaces/{self.workspace}"
         self.assertEqual(self._call("GET", f"{base}/brand-voice")[0], 404)
         status, _, voice = self._call("PUT", f"{base}/brand-voice", {"tone": "Plain", "use_words": ["proof"], "avoid_words": ["guaranteed"]})
         self.assertEqual((status, voice["tone"]), (200, "Plain"))
