@@ -61,6 +61,8 @@ Before building our own log reader, check what Cloudflare already offers for AI 
 - Engines are shown separately, never mixed. Planned: Perplexity first, then ChatGPT, then Gemini. Each new engine gets its own cost estimate first with the formula 30 questions x 3 samples x 4 weeks at its current official price; if it is too expensive it runs less often or only in a higher plan.
 - The model version is part of every stored answer, so a sudden jump can be told apart from a provider changing its model.
 
+**Built in the first version (2026-12-02).** Rounds and the baseline are in `/admin` under Tracking. A tier 3 question of the category that names the customer stays in the set and is not asked. The rate of a round is the mentions divided by the answers that could be judged. The normal range of a round and of the baseline is the cluster bootstrap by question described above (`diagnosis/tracking_stats.py`). The difference between the two rounds of a baseline is stored with it.
+
 ### 3.5 Two report states
 - **Not yet mentioned** (baseline near 0): certain delivery and process signals lead the report. The first mention is a milestone, shown in two steps: "first seen, watching" the first time, "seen again" when it holds for two weeks in a row.
 - **Mentioned:** the trend against the baseline leads, with certain delivery below it.

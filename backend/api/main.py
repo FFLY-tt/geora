@@ -17,7 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from api import agent_routes, diagnose_routes, fact_routes, question_set_routes, task_routes
+from api import agent_routes, diagnose_routes, fact_routes, question_set_routes, task_routes, tracking_routes
 from shared.config import settings
 from shared.db import DatabaseUnavailable
 from shared.input_checks import register_validation_handler
@@ -65,3 +65,4 @@ app.include_router(agent_routes.router)
 app.include_router(fact_routes.router)
 app.include_router(task_routes.router)
 app.include_router(question_set_routes.router)
+app.include_router(tracking_routes.router)

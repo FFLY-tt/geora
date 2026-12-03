@@ -172,6 +172,11 @@ class Settings:
     # How many days the free result of one domain is kept and returned again for the same domain (docs/08, 3.6).
     free_result_ttl_days: int = 7
 
+    # Paid tracking (docs/08, sections 3.2 and 3.3): the days between the two rounds of a baseline, and the smallest share of the
+    # expected answers that must come back for a round to count.
+    tracking_baseline_gap_days: float = 2
+    tracking_min_answer_share: float = 0.9
+
     # The fewest answers (out of 15) that must come back for a diagnosis to go on. Under it the diagnosis fails and
     # no more paid calls are made.
     min_successful_answers: int = 10
@@ -345,6 +350,8 @@ def _load_settings() -> Settings:
         draft_max_output_tokens=_load_number("DRAFT_MAX_OUTPUT_TOKENS", int, 12000),
         min_successful_answers=_load_number("MIN_SUCCESSFUL_ANSWERS", int, 10),
         free_result_ttl_days=_load_number("FREE_RESULT_TTL_DAYS", int, 7),
+        tracking_baseline_gap_days=_load_number("TRACKING_BASELINE_GAP_DAYS", float, 2),
+        tracking_min_answer_share=_load_number("TRACKING_MIN_ANSWER_SHARE", float, 0.9),
         database_url=_secret("DATABASE_URL"),
         admin_token=_secret("ADMIN_TOKEN"),
         secrets_key=_secret("SECRETS_KEY"),

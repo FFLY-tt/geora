@@ -19,7 +19,7 @@ const ACTION_TEXT = {
   diagnoses_released: 'Started the diagnoses that were waiting',
 }
 
-function Competitors({ list, busy, onFind, onSave }) {
+export function Competitors({ list, busy, onFind, onSave }) {
   const [kept, setKept] = useState(() => new Set(list?.selected ?? []))
   const [removed, setRemoved] = useState([])
   const [added, setAdded] = useState('')
@@ -139,7 +139,7 @@ function Competitors({ list, busy, onFind, onSave }) {
   )
 }
 
-function QuestionRow({ item, busy, onEdit, onRemove, onNew }) {
+export function QuestionRow({ item, busy, onEdit, onRemove, onNew }) {
   const [text, setText] = useState(item.question)
   const changed = text.trim() !== item.question
   return (

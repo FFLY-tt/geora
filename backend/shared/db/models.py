@@ -530,3 +530,110 @@ class BrandVoice(Base):
     avoid_words: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     example: Mapped[str] = mapped_column(Text, server_default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TrackingSet(Base):
+    """
+    The 30 questions of paid tracking for one workspace: the 15 approved category questions word for word, and 15 questions
+    about the customer's own use cases. A version that is not a draft cannot be changed or deleted (a trigger enforces it).
+    At most one version is active and at most one is a draft.
+    """
+
+    __tablename__ = "tracking_sets"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    version: Mapped[int] = mapped_column(Integer)
+    # draft, active or retired.
+    status: Mapped[str] = mapped_column(Text)
+    # The category set the first 15 questions came from.
+    category_id: Mapped[str] = mapped_column(Text)
+    category_version: Mapped[int] = mapped_column(Integer)
+    # [{text, tier, origin (category or customer), skipped}] in order: 15 of the category, then 15 of the customer.
+    questions: Mapped[list] = mapped_column(JSONB)
+    details: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "version", name="uq_tracking_sets_workspace_id_version"),
+        Index("uq_tracking_sets_one_active", "workspace_id", unique=True, postgresql_where=text("status = 'active'")),
+        Index("uq_tracking_sets_one_draft", "workspace_id", unique=True, postgresql_where=text("status = 'draft'")),
+        CheckConstraint("status IN ('draft', 'active', 'retired')", name="status_known"),
+        CheckConstraint("jsonb_typeof(questions) = 'array'", name="questions_is_list"),
+    )
+
+
+class TrackingRound(Base):
+    """
+    One measurement of a tracking set: every question asked 3 times. `seq` 1 and 2 are the two rounds of the baseline. A worker
+    takes a round like a diagnosis job; the answers are stored one by one, so a round that starts again asks only what is missing.
+    """
+
+    __tablename__ = "tracking_rounds"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    set_id: Mapped[int] = mapped_column(ForeignKey("tracking_sets.id", ondelete="RESTRICT"))
+    kind: Mapped[str] = mapped_column(Text, server_default="baseline")
+    seq: Mapped[int] = mapped_column(Integer)
+    engine: Mapped[str] = mapped_column(Text)
+    # queued, running, done or failed.
+    status: Mapped[str] = mapped_column(Text, server_default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    locked_by: Mapped[str | None] = mapped_column(Text)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    error_reason: Mapped[str | None] = mapped_column(Text)
+    # What the round found: mentions, answers, rate, normal range, per question counts, cost, time, model versions.
+    summary: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("set_id", "kind", "seq", name="uq_tracking_rounds_set_id_kind_seq"),
+        Index("ix_tracking_rounds_status_run_after", "status", "run_after"),
+        CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
+        CheckConstraint("seq >= 1", name="seq_positive"),
+        CheckConstraint("attempts >= 0", name="attempts_not_negative"),
+    )
+
+
+class TrackingAnswer(Base):
+    """One answer to one question in one round. Added once and never changed: it is the raw data the customer may look at."""
+
+    __tablename__ = "tracking_answers"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    round_id: Mapped[str] = mapped_column(ForeignKey("tracking_rounds.id", ondelete="RESTRICT"))
+    question_index: Mapped[int] = mapped_column(Integer)
+    sample: Mapped[int] = mapped_column(Integer)
+    answer_text: Mapped[str] = mapped_column(Text)
+    citations: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    # True or False. Empty when the answer could not be classified (it counts neither way).
+    is_hit: Mapped[bool | None] = mapped_column()
+    classification: Mapped[str] = mapped_column(Text, server_default="")
+    # The model name and version the provider sent back with this answer.
+    model_version: Mapped[str] = mapped_column(Text, server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("round_id", "question_index", "sample", name="uq_tracking_answers_round_id_question_index_sample"),
+        CheckConstraint("sample >= 1", name="sample_positive"),
+    )
+
+
+class TrackingBaseline(Base):
+    """The locked baseline of a tracking set: its two rounds, their summary and the wobble between them. Never changed, never deleted."""
+
+    __tablename__ = "tracking_baselines"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    set_id: Mapped[int] = mapped_column(ForeignKey("tracking_sets.id", ondelete="RESTRICT"), unique=True)
+    round_ids: Mapped[list] = mapped_column(JSONB)
+    # Question set version, engine, model versions, the dates of both rounds.
+    meta: Mapped[dict] = mapped_column(JSONB)
+    # The combined rate and its normal range, and the difference between the two rounds.
+    summary: Mapped[dict] = mapped_column(JSONB)
+    locked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

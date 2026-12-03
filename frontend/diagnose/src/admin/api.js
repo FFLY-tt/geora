@@ -79,6 +79,22 @@ export const adminApi = (token) => ({
   connectWordpress: (workspaceId, parts) => call(token, 'PUT', `/workspaces/${workspaceId}/wordpress`, parts),
   disconnectWordpress: (workspaceId) => call(token, 'DELETE', `/workspaces/${workspaceId}/wordpress`),
   publish: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/publish`),
+  tracking: (workspaceId) => call(token, 'GET', `/workspaces/${workspaceId}/tracking`),
+  startTrackingCompetitors: (workspaceId) => call(token, 'POST', `/workspaces/${workspaceId}/tracking/competitors/start`),
+  saveTrackingCompetitors: (workspaceId, parts) => call(token, 'PUT', `/workspaces/${workspaceId}/tracking/competitors`, parts),
+  makeTrackingDraft: (workspaceId, actor) => call(token, 'POST', `/workspaces/${workspaceId}/tracking/draft`, { actor }),
+  editTrackingQuestion: (workspaceId, index, text, revision, actor) =>
+    call(token, 'PUT', `/workspaces/${workspaceId}/tracking/draft/questions/${index}`, { text, revision, actor }),
+  removeTrackingQuestion: (workspaceId, index, revision, actor) =>
+    call(token, 'POST', `/workspaces/${workspaceId}/tracking/draft/questions/${index}/remove`, { revision, actor }),
+  regenerateTrackingQuestion: (workspaceId, index, revision, actor) =>
+    call(token, 'POST', `/workspaces/${workspaceId}/tracking/draft/questions/${index}/regenerate`, { revision, actor }),
+  approveTrackingDraft: (workspaceId, revision, actor) => call(token, 'POST', `/workspaces/${workspaceId}/tracking/draft/approve`, { revision, actor }),
+  discardTrackingDraft: (workspaceId, actor) =>
+    call(token, 'DELETE', `/workspaces/${workspaceId}/tracking/draft?actor=${encodeURIComponent(actor)}`),
+  startTrackingRound: (workspaceId) => call(token, 'POST', `/workspaces/${workspaceId}/tracking/baseline/next`),
+  retryTrackingRound: (workspaceId, roundId) => call(token, 'POST', `/workspaces/${workspaceId}/tracking/rounds/${encodeURIComponent(roundId)}/retry`),
+  trackingAnswers: (workspaceId, roundId) => call(token, 'GET', `/workspaces/${workspaceId}/tracking/rounds/${encodeURIComponent(roundId)}/answers`),
   questionSets: () => call(token, 'GET', '/question-sets/categories'),
   competitors: (categoryId) => call(token, 'GET', `/question-sets/categories/${encodeURIComponent(categoryId)}/competitors`),
   findCompetitors: (categoryId) => call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/competitors/find`),
