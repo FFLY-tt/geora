@@ -268,6 +268,146 @@ function Weekly({ state, busy, handlers }) {
   )
 }
 
+const GROUP_NAMES = {
+  all: 'All the questions',
+  free_check: 'The same 15 questions as the free check',
+  customer: 'The 15 questions written for this customer',
+}
+
+const points = (value) => `${Math.round(Math.abs(value) * 1000) / 10}`
+const signed = (value) => `${points(value)} ${value < 0 ? 'lower' : 'higher'}`
+const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '')
+
+/** One line: the rolling rate with its normal range as a band, the baseline as a flat line, and a mark where the questions or the model changed. */
+function TrendChart({ trend }) {
+  const series = trend.series.filter((point) => point.rolling)
+  if (series.length === 0) return <p className="hint">The chart starts after the first weekly round.</p>
+  const width = 640
+  const height = 220
+  const pad = { left: 44, right: 12, top: 12, bottom: 28 }
+  const top = Math.max(0.1, Math.ceil(Math.max(...series.map((p) => Math.max(p.rolling.high ?? 0, p.baseline_high ?? 0))) * 10) / 10)
+  const x = (index) => pad.left + (series.length === 1 ? (width - pad.left - pad.right) / 2 : (index * (width - pad.left - pad.right)) / (series.length - 1))
+  const y = (rate) => pad.top + (1 - rate / top) * (height - pad.top - pad.bottom)
+  const line = series.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(p.rolling.rate)}`).join(' ')
+  const band = [...series.map((p, i) => `${x(i)},${y(p.rolling.high)}`), ...series.map((p, i) => `${x(series.length - 1 - i)},${y(series[series.length - 1 - i].rolling.low)}`)].join(' ')
+  const ticks = [0, top / 2, top]
+  const baselines = []
+  series.forEach((p, i) => {
+    if (p.baseline_rate === null || p.baseline_rate === undefined) return
+    const last = baselines[baselines.length - 1]
+    if (last && last.version === p.set_version) last.to = i
+    else baselines.push({ version: p.set_version, from: i, to: i, rate: p.baseline_rate })
+  })
+  const changes = trend.set_changes
+    .map((change) => ({ ...change, index: series.findIndex((p) => p.set_version === change.set_version) }))
+    .filter((change) => change.index > 0)
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="The rolling mention rate by week, its normal range and the baseline" style={{ width: '100%', maxWidth: width }}>
+      {ticks.map((tick) => (
+        <g key={tick}>
+          <line x1={pad.left} x2={width - pad.right} y1={y(tick)} y2={y(tick)} stroke="currentColor" strokeOpacity="0.12" />
+          <text x={pad.left - 6} y={y(tick) + 4} textAnchor="end" fontSize="11" fill="currentColor">{`${Math.round(tick * 100)}%`}</text>
+        </g>
+      ))}
+      <polygon points={band} fill="var(--chart-line, #2f6fb0)" fillOpacity="0.18" />
+      {baselines.map((b) => (
+        <line key={b.version} x1={x(b.from) - 8} x2={x(b.to) + 8} y1={y(b.rate)} y2={y(b.rate)} stroke="currentColor" strokeOpacity="0.6" strokeDasharray="5 4" strokeWidth="1.5" />
+      ))}
+      {changes.map((change) => (
+        <g key={change.set_version}>
+          <line x1={x(change.index) - 6} x2={x(change.index) - 6} y1={pad.top} y2={height - pad.bottom} stroke="currentColor" strokeOpacity="0.5" strokeWidth="1.5" />
+          <text x={x(change.index) - 10} y={pad.top + 10} textAnchor="end" fontSize="11" fill="currentColor">Questions changed</text>
+        </g>
+      ))}
+      <path d={line} fill="none" stroke="var(--chart-line, #2f6fb0)" strokeWidth="2" strokeLinejoin="round" />
+      {series.map((p, i) => (
+        <g key={p.round_id}>
+          <circle cx={x(i)} cy={y(p.rolling.rate)} r="4" fill="var(--chart-line, #2f6fb0)" stroke="var(--surface, #fff)" strokeWidth="2" />
+          {p.model_changed ? <path d={`M${x(i)},${height - pad.bottom + 3} l5,5 l-5,5 l-5,-5 z`} fill="currentColor" /> : null}
+          {series.length < 9 || i % Math.ceil(series.length / 8) === 0 ? (
+            <text x={x(i)} y={height - 4} textAnchor="middle" fontSize="11" fill="currentColor">{shortDate(p.finished_at)}</text>
+          ) : null}
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+function Verdicts({ trend }) {
+  const latest = trend.latest
+  if (!latest) return null
+  return (
+    <div>
+      <h4>Against the baseline</h4>
+      <p className="hint">The rolling rate looks at the last {latest.rounds_in_window} {latest.rounds_in_window === 1 ? 'round' : 'rounds'}.</p>
+      <ul className="plain-list">
+        {Object.keys(GROUP_NAMES).map((group) => {
+          const entry = latest.groups[group]
+          const comparison = entry?.comparison
+          if (!entry?.rolling) return null
+          return (
+            <li key={group}>
+              <strong>{GROUP_NAMES[group]}:</strong> {comparison ? comparison.verdict : 'No verdict yet'}.
+              {comparison ? (
+                <>
+                  {' '}The rolling rate is {percent(comparison.rolling_rate)} and the baseline is {percent(comparison.baseline_rate)}. The difference is between {signed(comparison.low)} and {signed(comparison.high)} points.
+                </>
+              ) : (
+                <> The rolling rate is {percent(entry.rolling.rate)}.</>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {trend.baseline_difference ? (
+        <p className="hint">For a sense of size: the two rounds of the baseline differed by {Math.abs(trend.baseline_difference.rate_points)} points. That is the wobble we measured before any work started.</p>
+      ) : null}
+    </div>
+  )
+}
+
+function Trend({ trend }) {
+  if (!trend) return null
+  const notYet = trend.state === 'not_yet_mentioned'
+  return (
+    <section className="panel" aria-label="Trend">
+      <h3>The trend</h3>
+      {trend.waiting_for_baseline ? <p className="notice">The new questions are still building their own baseline. The comparison starts when it is locked.</p> : null}
+      <p className={notYet ? 'notice' : 'notice notice-good'}>
+        {notYet
+          ? `Not yet mentioned. At the start AI mentioned the company in less than ${Math.round(trend.threshold * 100)}% of the answers, so the first mentions matter most.`
+          : 'Mentioned. AI already mentioned the company at the start, so the trend against the baseline comes first.'}
+      </p>
+      <TrendChart trend={trend} />
+      <p className="hint">The line is the rolling rate over the last {trend.window} rounds. The band is its normal range. The dashed line is the baseline. A diamond under a week means the AI tool answered with a different model that week.</p>
+      <Verdicts trend={trend} />
+      {notYet ? (
+        <div>
+          <h4>First mentions</h4>
+          {trend.milestones.length === 0 ? <p className="hint">No question has been mentioned yet.</p> : null}
+          <ul className="plain-list">
+            {trend.milestones.map((m) => (
+              <li key={m.question}>
+                Question {m.question + 1}: {m.status}. <External>{m.text}</External>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <details>
+        <summary>The rate of each question over the last {trend.window} rounds. It changes a lot, so use it only as help.</summary>
+        <ul className="plain-list">
+          {trend.per_question.map((row) => (
+            <li key={row.question}>
+              Question {row.question + 1}: mentioned in {row.mentions} of {row.answers} answers.
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
+  )
+}
+
 function Baseline({ baseline }) {
   const { summary, meta } = baseline
   const combined = summary.combined
@@ -449,6 +589,7 @@ export default function TrackingPanel({ state, busy, message, shown, handlers })
       <Questions state={state} busy={busy} handlers={handlers} />
       <Rounds state={state} busy={busy} shown={shown} onNext={handlers.next} onRetry={handlers.retry} onShow={handlers.show} />
       <Weekly state={state} busy={busy} handlers={handlers} />
+      <Trend trend={state.trend} />
     </section>
   )
 }
