@@ -13,11 +13,15 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
-from shared.db.models import QuestionSetReview, TrackingAnswer, TrackingBaseline, TrackingRound, TrackingSet
+from shared.db.models import QuestionSetReview, TrackingAnswer, TrackingBaseline, TrackingRound, TrackingSchedule, TrackingSet
 from shared.db.repositories.question_sets import DraftExists, NoDraft, StaleDraft
 from shared.db.session import session_scope
 
 __all__ = ["DraftExists", "NoDraft", "StaleDraft", "LostRound", "BaselineLocked"]
+
+
+# How long an old question set keeps running next to the new one (docs/08, section 3.1).
+PARALLEL_DAYS = 28
 
 
 class LostRound(Exception):
@@ -65,6 +69,13 @@ def get_set(set_id: int) -> dict | None:
 def get_active(workspace_id: int) -> dict | None:
     with session_scope() as session:
         row = session.scalars(select(TrackingSet).where(TrackingSet.workspace_id == workspace_id, TrackingSet.status == "active")).first()
+        return _set(row) if row else None
+
+
+def get_previous(workspace_id: int) -> dict | None:
+    """The old version that still runs next to the new one, or None."""
+    with session_scope() as session:
+        row = session.scalars(select(TrackingSet).where(TrackingSet.workspace_id == workspace_id, TrackingSet.status == "previous")).first()
         return _set(row) if row else None
 
 
@@ -121,10 +132,20 @@ def approve_draft(workspace_id: int, revision: int, actor: str) -> dict:
             raise NoDraft(workspace_id)
         if row.details.get("revision", 0) != revision:
             raise StaleDraft(workspace_id)
-        session.execute(update(TrackingSet).where(TrackingSet.workspace_id == workspace_id, TrackingSet.status == "active").values(status="retired"))
+        old = session.scalars(select(TrackingSet).where(TrackingSet.workspace_id == workspace_id, TrackingSet.status == "active").with_for_update()).first()
+        if old is not None:
+            # An old set with a locked baseline, in a workspace that is tracked, keeps running for PARALLEL_DAYS next to the new one.
+            schedule = session.get(TrackingSchedule, workspace_id)
+            has_baseline = session.scalars(select(TrackingBaseline.id).where(TrackingBaseline.set_id == old.id)).first() is not None
+            parallel = schedule is not None and has_baseline and schedule.parallel_set_id is None
+            old.status = "previous" if parallel else "retired"
+            session.flush()
+            if parallel:
+                schedule.parallel_set_id, schedule.parallel_until = old.id, _utcnow() + timedelta(days=PARALLEL_DAYS)
+                schedule.updated_at = _utcnow()
         row.details = {**row.details, "approved_by": actor, "approved_at": _utcnow().isoformat()}
         row.status = "active"
-        _log(session, workspace_id, row.version, actor, "approved", {"questions": [q["text"] for q in row.questions]})
+        _log(session, workspace_id, row.version, actor, "approved", {"questions": [q["text"] for q in row.questions], "old_set_runs_on": old is not None and old.status == "previous"})
         session.flush()
         return _set(row)
 
@@ -152,7 +173,7 @@ def list_reviews(workspace_id: int) -> list[dict]:
 def _round(row: TrackingRound) -> dict:
     return {
         "id": row.id, "workspace_id": row.workspace_id, "set_id": row.set_id, "kind": row.kind, "seq": row.seq, "engine": row.engine,
-        "status": row.status, "attempts": row.attempts, "error_reason": row.error_reason, "summary": dict(row.summary or {}),
+        "period_key": row.period_key, "status": row.status, "attempts": row.attempts, "error_reason": row.error_reason, "summary": dict(row.summary or {}),
         "created_at": row.created_at.isoformat(), "started_at": row.started_at.isoformat() if row.started_at else None,
         "finished_at": row.finished_at.isoformat() if row.finished_at else None,
     }
@@ -329,3 +350,87 @@ def lock_baseline(workspace_id: int, set_id: int, round_ids: list[str], meta: di
         if inserted is not None:
             return _baseline(inserted), True
         return _baseline(session.scalars(select(TrackingBaseline).where(TrackingBaseline.set_id == set_id)).one()), False
+
+
+# -- the weekly schedule -------------------------------------------------------------------------------------------------
+
+
+def _schedule(row: TrackingSchedule) -> dict:
+    return {
+        "workspace_id": row.workspace_id, "state": row.state, "weekday": row.weekday, "hour": row.hour, "timezone": row.timezone,
+        "started_at": row.started_at.isoformat(), "paused_at": row.paused_at.isoformat() if row.paused_at else None,
+        "parallel_set_id": row.parallel_set_id, "parallel_until": row.parallel_until.isoformat() if row.parallel_until else None,
+    }
+
+
+def get_schedule(workspace_id: int) -> dict | None:
+    with session_scope() as session:
+        row = session.get(TrackingSchedule, workspace_id)
+        return _schedule(row) if row else None
+
+
+def list_schedules(state: str = "active") -> list[dict]:
+    with session_scope() as session:
+        return [_schedule(r) for r in session.scalars(select(TrackingSchedule).where(TrackingSchedule.state == state).order_by(TrackingSchedule.workspace_id))]
+
+
+def ensure_schedule(workspace_id: int, now: datetime | None = None) -> tuple[dict, bool]:
+    """Start the weekly tracking of a workspace once. Asking again returns the schedule that is there. Returns (schedule, created)."""
+    with session_scope() as session:
+        inserted = session.scalars(
+            insert(TrackingSchedule).values(workspace_id=workspace_id, started_at=now or _utcnow())
+            .on_conflict_do_nothing(index_elements=["workspace_id"]).returning(TrackingSchedule)
+        ).first()
+        if inserted is not None:
+            return _schedule(inserted), True
+        return _schedule(session.get(TrackingSchedule, workspace_id)), False
+
+
+def change_schedule(workspace_id: int, **values) -> dict:
+    """Change weekday, hour, timezone or state. A resumed schedule counts its slots from now, so the weeks of a pause are not made up."""
+    with session_scope() as session:
+        row = session.scalars(select(TrackingSchedule).where(TrackingSchedule.workspace_id == workspace_id).with_for_update()).first()
+        if row is None:
+            raise KeyError(workspace_id)
+        state = values.get("state")
+        if state == "paused" and row.state != "paused":
+            row.paused_at = _utcnow()
+        if state == "active" and row.state != "active":
+            row.paused_at, row.started_at = None, _utcnow()
+        for key, value in values.items():
+            setattr(row, key, value)
+        row.updated_at = _utcnow()
+        session.flush()
+        return _schedule(row)
+
+
+def clear_parallel(workspace_id: int) -> None:
+    with session_scope() as session:
+        row = session.get(TrackingSchedule, workspace_id)
+        if row is not None:
+            row.parallel_set_id, row.parallel_until, row.updated_at = None, None, _utcnow()
+
+
+def retire_set(set_id: int) -> None:
+    """A set that ran next to a new one is retired for good."""
+    with session_scope() as session:
+        session.execute(update(TrackingSet).where(TrackingSet.id == set_id, TrackingSet.status == "previous").values(status="retired"))
+
+
+def start_weekly_round(workspace_id: int, set_id: int, period_key: str, engine: str, *, skipped_reason: str | None = None) -> tuple[dict, bool]:
+    """
+    Add the round of one week for a set, or return the one that is there. One round per set and week: the unique index decides, so
+    two workers that look at the same moment make one round. With `skipped_reason` the week is recorded as skipped and nothing runs.
+    Returns (round, created).
+    """
+    with session_scope() as session:
+        session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"tracking_rounds:{set_id}"})
+        found = session.scalars(select(TrackingRound).where(TrackingRound.set_id == set_id, TrackingRound.period_key == period_key)).first()
+        if found is not None:
+            return _round(found), False
+        seq = (session.scalar(select(func.max(TrackingRound.seq)).where(TrackingRound.set_id == set_id, TrackingRound.kind == "weekly")) or 0) + 1
+        values = {"status": "skipped", "error_reason": skipped_reason, "finished_at": _utcnow()} if skipped_reason else {}
+        row = TrackingRound(id=str(uuid.uuid4()), workspace_id=workspace_id, set_id=set_id, kind="weekly", seq=seq, engine=engine, period_key=period_key, **values)
+        session.add(row)
+        session.flush()
+        return _round(row), True

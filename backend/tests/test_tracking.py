@@ -101,9 +101,26 @@ class StatsTests(unittest.TestCase):
             self.assertTrue(0 <= found["low"] <= found["rate"] <= found["high"] <= 1, (mentions, found))
             self.assertEqual(found["answers"], 90)
 
-    def test_nothing_mentioned_and_everything_mentioned(self):
-        self.assertEqual(tracking_stats.summarize([(0, 3)] * 30)["high"], 0.0)
-        self.assertEqual(tracking_stats.summarize([(3, 3)] * 30)["low"], 1.0)
+    def test_nothing_mentioned_and_everything_mentioned_never_give_a_range_of_a_single_point(self):
+        none, every = tracking_stats.summarize([(0, 3)] * 30), tracking_stats.summarize([(3, 3)] * 30)
+        self.assertEqual((none["low"], none["rate"]), (0.0, 0.0))
+        self.assertGreater(none["high"], 0.02)
+        self.assertEqual((every["high"], every["rate"]), (1.0, 1.0))
+        self.assertLess(every["low"], 0.98)
+        # The same as the plain Wilson interval of 0 of 90, since the draw by question gives 0 to 0 here.
+        self.assertEqual(tracking_stats.cluster_bootstrap([(0, 3)] * 30), (0.0, 0.0))
+
+    def test_the_range_is_the_wider_of_the_draw_by_question_and_the_wilson_interval(self):
+        from diagnosis.engines._stats import wilson_interval
+
+        for data in ([(3, 3)] * 10 + [(0, 3)] * 20, [(1, 3)] * 30, [(0, 3)] * 29 + [(1, 3)], [(2, 3)] * 5 + [(0, 3)] * 25):
+            found = tracking_stats.summarize(data)
+            boot = tracking_stats.cluster_bootstrap(data)
+            wilson = wilson_interval(sum(m for m, _ in data), sum(a for _, a in data), tracking_stats.Z_90)
+            self.assertEqual(found["low"], round(min(boot[0], wilson[0]), 4))
+            self.assertEqual(found["high"], round(max(boot[1], wilson[1]), 4))
+            self.assertLessEqual(found["low"], found["rate"])
+            self.assertGreaterEqual(found["high"], found["rate"])
 
     def test_answers_of_one_question_stay_together(self):
         # 10 questions always mentioned and 20 never: drawn by question the range is wide. 30 independent answers out of 90 would be narrow.
@@ -111,7 +128,9 @@ class StatsTests(unittest.TestCase):
         spread = tracking_stats.summarize([(1, 3)] * 30)
         self.assertEqual(clustered["rate"], spread["rate"])
         self.assertGreater(clustered["high"] - clustered["low"], 0.2)
-        self.assertEqual(spread["high"] - spread["low"], 0.0)
+        # Drawn by question the spread data has no wobble at all. Only the Wilson interval gives it a range, and it is narrower.
+        self.assertEqual(tracking_stats.cluster_bootstrap([(1, 3)] * 30), (1 / 3, 1 / 3))
+        self.assertLess(spread["high"] - spread["low"], clustered["high"] - clustered["low"])
 
     def test_nothing_to_count_gives_no_range(self):
         self.assertIsNone(tracking_stats.summarize([]))
@@ -308,6 +327,16 @@ class RoundTests(TrackingCase):
         self.assertEqual(summary["rate"], round(6 / 87, 4))
         self.assertTrue(all(row["changes_a_lot"] for row in summary["per_question"]))
 
+    def test_the_free_check_questions_and_the_customer_questions_are_counted_apart(self):
+        # The hits are the first two customer questions. The 14 asked category questions are the ones of the free check.
+        summary = self.run_round(FakeAnswers(hit=lambda q: q in C1[:2] or q in TIER1[:1]))
+        free, customer = summary["groups"]["free_check"], summary["groups"]["customer"]
+        self.assertEqual((free["mentions"], free["answers"], free["questions"]), (3, 42, 14))
+        self.assertEqual((customer["mentions"], customer["answers"], customer["questions"]), (6, 45, 15))
+        self.assertEqual(free["mentions"] + customer["mentions"], summary["mentions"])
+        self.assertEqual(free["answers"] + customer["answers"], summary["answers"])
+        self.assertTrue(0 <= free["low"] <= free["rate"] <= free["high"] <= 1)
+
     def test_the_model_version_of_every_answer_is_stored(self):
         summary = self.run_round(FakeAnswers(model="gemini-3.5-flash-001"))
         self.assertEqual(summary["model_versions"], ["gemini-3.5-flash-001"])
@@ -480,6 +509,12 @@ class BaselineTests(TrackingCase):
         self.assertEqual((summary["round_1"]["mentions"], summary["round_2"]["mentions"]), (9, 6))
         self.assertEqual(summary["difference"], {"rate_points": round((9 / 87 - 6 / 87) * 100, 1), "mentions": 3, "larger_round": 1})
         self.assertTrue(summary["combined"]["low"] <= summary["combined"]["rate"] <= summary["combined"]["high"])
+
+    def test_the_baseline_keeps_the_two_groups_apart_too(self):
+        self.run_both_rounds(FakeAnswers(hit=lambda q: q in C1[:3]), FakeAnswers(hit=lambda q: q in C1[:2]))
+        groups = repo.get_baseline(self.set["id"])["summary"]["groups"]
+        self.assertEqual((groups["free_check"]["mentions"], groups["free_check"]["answers"]), (0, 84))
+        self.assertEqual((groups["customer"]["mentions"], groups["customer"]["answers"]), (15, 90))
 
     def test_a_locked_baseline_cannot_change_and_a_new_round_cannot_start(self):
         self.run_both_rounds(FakeAnswers(), FakeAnswers())

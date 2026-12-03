@@ -35,7 +35,7 @@ export default function TrackingPage({ api, lostToken, workspaceId }) {
   }, [load])
 
   // While a round runs the page asks again by itself.
-  const running = state?.rounds?.some((round) => round.status === 'queued' || round.status === 'running')
+  const running = [...(state?.rounds ?? []), ...(state?.previous?.rounds ?? [])].some((round) => round.status === 'queued' || round.status === 'running')
   useEffect(() => {
     if (!running) return undefined
     const timer = window.setInterval(load, POLL_MS)
@@ -68,6 +68,11 @@ export default function TrackingPage({ api, lostToken, workspaceId }) {
     discard: () => act(async () => { await api.current.discardTrackingDraft(workspaceId, who) }),
     next: () => act(async () => { await api.current.startTrackingRound(workspaceId) }),
     retry: (roundId) => act(async () => { await api.current.retryTrackingRound(workspaceId, roundId) }),
+    startWeekly: (parts) => act(async () => { await api.current.startWeekly(workspaceId, parts) }),
+    saveSchedule: (parts) => act(async () => { await api.current.saveWeeklySchedule(workspaceId, parts) }),
+    pauseWeekly: () => act(async () => { await api.current.pauseWeekly(workspaceId) }),
+    resumeWeekly: () => act(async () => { await api.current.resumeWeekly(workspaceId) }),
+    runWeekly: () => act(async () => { await api.current.runWeekly(workspaceId) }),
     show: (roundId) =>
       act(async () => {
         setShown(shown?.round.id === roundId ? null : await api.current.trackingAnswers(workspaceId, roundId))

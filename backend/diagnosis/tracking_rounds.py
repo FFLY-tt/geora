@@ -123,17 +123,43 @@ def _per_question(answers: list[dict]) -> dict[int, tuple[int, int]]:
     return found
 
 
+def _model_check(tracking_set: dict, models: list[str]) -> dict:
+    """
+    {"model_changed": True} when the provider returned a model version that the baseline did not have. The round still counts: it is
+    only marked. A set without a baseline (the rounds of the baseline itself, a new set that waits for its own) is not checked.
+    """
+    baseline = repo.get_baseline(tracking_set["id"])
+    if baseline is None or not models:
+        return {}
+    known = {m for versions in baseline["meta"].get("model_versions", {}).values() for m in versions}
+    if not known or set(models) <= known:
+        return {}
+    return {"model_changed": True, "baseline_model_versions": sorted(known)}
+
+
+# The two groups that are shown next to the whole round. The first 15 questions of a set are the questions of the free check, word
+# for word, so the rate of this group is measured with the same yardstick as the free page.
+GROUPS = {"free_check": "category", "customer": "customer"}
+
+
+def _groups(per_question: dict[int, tuple[int, int]], tracking_set: dict) -> dict:
+    origin = {index: question.get("origin") for index, question in enumerate(tracking_set["questions"])}
+    return {name: tracking_stats.summarize([v for i, v in per_question.items() if origin.get(i) == kind]) for name, kind in GROUPS.items()}
+
+
 def summarize_round(round_row: dict, tracking_set: dict, answers: list[dict], expected: int) -> dict:
     """What one round found, to be stored with it. The cost is read from the call records of the round."""
     per_question = _per_question(answers)
     stats = tracking_stats.summarize(list(per_question.values()))
     cost, calls = api_calls.run_cost(round_row["id"])
     started = datetime.fromisoformat(round_row["started_at"]) if round_row.get("started_at") else None
+    models = sorted({a["model_version"] for a in answers if a["model_version"]})
     return {
+        **_model_check(tracking_set, models),
         **(stats or {"mentions": 0, "answers": 0, "questions": 0, "rate": None, "low": None, "high": None}),
         "expected_answers": expected, "stored_answers": len(answers), "unclassified": sum(1 for a in answers if a["is_hit"] is None),
-        "per_question": tracking_stats.per_question_rates(per_question),
-        "model_versions": sorted({a["model_version"] for a in answers if a["model_version"]}), "engine": round_row["engine"],
+        "per_question": tracking_stats.per_question_rates(per_question), "groups": _groups(per_question, tracking_set),
+        "model_versions": models, "engine": round_row["engine"],
         "set_version": tracking_set["version"], "method": tracking_stats.METHOD, "cost_usd": str(cost), "calls": calls,
         "seconds": None if started is None else int((datetime.now(timezone.utc) - started).total_seconds()),
     }
@@ -186,7 +212,27 @@ def lock_baseline_if_ready(workspace_id: int) -> dict | None:
     rounds = {r["seq"]: r for r in repo.list_rounds(tracking_set["id"]) if r["kind"] == "baseline" and r["status"] == "done"}
     if 1 not in rounds or 2 not in rounds:
         return None
-    first, second = rounds[1], rounds[2]
+    return _lock(workspace_id, tracking_set, rounds[1], rounds[2])
+
+
+def lock_baseline_from_earliest(workspace_id: int) -> dict | None:
+    """
+    The baseline of a new question set that ran next to the old one: its two earliest done rounds, the same rule as before. Returns
+    the baseline, or None when the set has fewer than two done rounds. Asking again returns the same baseline.
+    """
+    tracking_set = repo.get_active(workspace_id)
+    if tracking_set is None:
+        return None
+    existing = repo.get_baseline(tracking_set["id"])
+    if existing is not None:
+        return existing
+    done = sorted((r for r in repo.list_rounds(tracking_set["id"]) if r["status"] == "done"), key=lambda r: (r["finished_at"], r["seq"]))
+    if len(done) < 2:
+        return None
+    return _lock(workspace_id, tracking_set, done[0], done[1])
+
+
+def _lock(workspace_id: int, tracking_set: dict, first: dict, second: dict) -> dict:
     if first["engine"] != second["engine"]:
         raise NotYet("The two rounds used different AI tools, so they cannot make a baseline.")
     answers = repo.answers_of(first["id"]) + repo.answers_of(second["id"])
@@ -198,7 +244,7 @@ def lock_baseline_if_ready(workspace_id: int) -> dict | None:
         "round_2": {k: second["summary"].get(k) for k in ("mentions", "answers", "rate", "low", "high")},
         # The wobble that was measured between the two rounds.
         "difference": tracking_stats.difference(first["summary"], second["summary"]),
-        "per_question": tracking_stats.per_question_rates(_per_question(answers)),
+        "per_question": tracking_stats.per_question_rates(_per_question(answers)), "groups": _groups(_per_question(answers), tracking_set),
         "method": tracking_stats.METHOD,
     }
     meta = {

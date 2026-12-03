@@ -426,7 +426,7 @@ describe('the tracking page', () => {
   const handlers = new Proxy({}, { get: () => noop })
   const ROUND = {
     id: 'r1', seq: 1, kind: 'baseline', status: 'done', error_reason: null,
-    summary: { mentions: 9, answers: 87, rate: 0.1034, low: 0.05, high: 0.17, seconds: 410, cost_usd: '0.19', model_versions: ['gemini-3.5-flash-001'] },
+    summary: { mentions: 9, answers: 87, rate: 0.1034, low: 0.05, high: 0.17, seconds: 410, cost_usd: '0.19', model_versions: ['gemini-3.5-flash-001'], groups: { free_check: { mentions: 2, answers: 42, rate: 0.0476, low: 0.01, high: 0.14 }, customer: { mentions: 7, answers: 45, rate: 0.1556, low: 0.07, high: 0.27 } } },
   }
   const questions = (draftState) =>
     Array.from({ length: 30 }, (_, index) => ({
@@ -445,7 +445,8 @@ describe('the tracking page', () => {
     locked_at: '2026-12-04T10:00:00Z', round_ids: ['r1', 'r2'],
     meta: { set_version: 1, engine: 'vertex_gemini', model_versions: { round_1: ['m-1'], round_2: ['m-1'] }, same_model_versions: true, round_dates: { round_1: '2026-12-02T10:00:00Z', round_2: '2026-12-04T10:00:00Z' } },
     summary: {
-      combined: { mentions: 15, answers: 174, rate: 0.0862, low: 0.04, high: 0.14 }, round_1: { rate: 0.1034 }, round_2: { rate: 0.069 },
+      combined: { mentions: 15, answers: 174, rate: 0.0862, low: 0.04, high: 0.14 },
+      groups: { free_check: { mentions: 4, answers: 84, rate: 0.0476, low: 0.02, high: 0.11 }, customer: { mentions: 11, answers: 90, rate: 0.1222, low: 0.06, high: 0.21 } }, round_1: { rate: 0.1034 }, round_2: { rate: 0.069 },
       difference: { rate_points: 3.4, mentions: 3, larger_round: 1 }, per_question: [{ question: 0, mentions: 1, answers: 6 }],
     },
   }
@@ -460,6 +461,21 @@ describe('the tracking page', () => {
       'locked questions and a running round': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [{ ...ROUND, status: 'running', summary: {} }], next_round: { can_start: false, reason: 'The first round has not finished yet.' } },
       'a failed round': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [{ ...ROUND, status: 'failed', error_reason: 'The round did not finish after several tries. Please try again later.', summary: {} }] },
       'two rounds and a locked baseline': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [ROUND, { ...ROUND, id: 'r2', seq: 2 }], baseline: BASELINE },
+    }
+    const locked = { active: { version: 2 }, baseline: BASELINE, rounds: [ROUND, { ...ROUND, id: 'r2', seq: 2 }] }
+    const ON = { started: true, state: 'active', weekday: 0, hour: 9, timezone: 'America/Toronto', next_run: '2026-12-07T14:00:00Z', parallel_until: null }
+    const WEEK = { ...ROUND, id: 'w1', seq: 1, kind: 'weekly' }
+    states['weekly tracking not started'] = { ...locked, schedule: { started: false, can_start: true, default: { weekday: 0, hour: 9, timezone: 'America/Toronto' } } }
+    states['weekly tracking on with a round'] = { ...locked, schedule: ON, rounds: [...locked.rounds, WEEK] }
+    states['weekly tracking paused'] = { ...locked, schedule: { ...ON, state: 'paused', next_run: null } }
+    states['a week that was not run'] = {
+      ...locked, schedule: ON,
+      rounds: [...locked.rounds, { ...WEEK, status: 'skipped', summary: {}, error_reason: 'This customer is at the monthly limit for calls, so this week was not run.' }],
+    }
+    states['a round with a changed model'] = { ...locked, schedule: ON, rounds: [...locked.rounds, { ...WEEK, summary: { ...WEEK.summary, model_changed: true } }] }
+    states['the old questions run next to the new ones'] = {
+      ...locked, schedule: { ...ON, parallel_until: '2027-01-04T14:00:00Z' },
+      rounds: [...locked.rounds, WEEK], previous: { version: 1, rounds: [{ ...WEEK, id: 'w0' }], baseline: BASELINE },
     }
     for (const [name, over] of Object.entries(states)) assertClean(visibleText(panel(over)).ours, name)
     assertClean(visibleText(panel({}, { message: 'The second round can start on December 4.' })).ours, 'a refusal')
@@ -489,6 +505,9 @@ describe('the tracking page', () => {
     const locked = visibleText(panel({ active: { version: 1 }, rounds: [ROUND, { ...ROUND, id: 'r2', seq: 2 }], baseline: BASELINE })).all
     assert.match(locked, /The baseline is locked/)
     assert.match(locked, /in 15 of 174 answers, which is 8\.6%\. Normal range: 4% to 14%\./)
+    assert.match(locked, /The same 15 questions as the free check: mentioned in 4 of 84 answers, which is 4\.8%\. Normal range: 2% to 11%\./)
+    assert.match(locked, /The 15 questions written for this customer: mentioned in 11 of 90 answers/)
+    assert.match(waiting, /The same 15 questions as the free check: mentioned in 2 of 42 answers/)
     assert.match(locked, /The difference of 3\.4 points between the two rounds is the wobble we measured\./)
     assert.doesNotMatch(locked, /Start the (first|second) round/)
   })
@@ -505,5 +524,24 @@ describe('the tracking page', () => {
     const markup = panel({ active: { version: 1 }, rounds: [{ ...ROUND, status: 'failed', error_reason: 'x', summary: {} }] })
     assert.match(markup, /Try this round again/)
     assert.doesNotMatch(panel({ active: { version: 1 }, rounds: [ROUND] }), /Try this round again/)
+  })
+
+  test('the weekly panel starts, pauses and resumes the tracking and says when two sets run', () => {
+    const locked = { active: { version: 2 }, baseline: BASELINE, rounds: [ROUND, { ...ROUND, id: 'r2', seq: 2 }] }
+    const on = { started: true, state: 'active', weekday: 0, hour: 9, timezone: 'America/Toronto', next_run: '2026-12-07T14:00:00Z', parallel_until: null }
+    assert.doesNotMatch(panel({ ...locked, schedule: undefined }), /The weekly tracking/)
+    assert.doesNotMatch(panel({ active: { version: 1 }, rounds: [], schedule: { started: false, can_start: false, default: on } }), /Start the weekly tracking/)
+    assert.match(panel({ ...locked, schedule: { started: false, can_start: true, default: on } }), /<button type="button" class="button button-main">Start the weekly tracking</)
+    const running = visibleText(panel({ ...locked, schedule: on })).all
+    assert.match(running, /The weekly tracking is on\. The next round starts on/)
+    assert.match(running, /Pause the weekly tracking/)
+    assert.match(running, /Run this week now/)
+    const paused = visibleText(panel({ ...locked, schedule: { ...on, state: 'paused', next_run: null } })).all
+    assert.match(paused, /The weekly tracking is paused/)
+    assert.match(paused, /Start it again/)
+    assert.doesNotMatch(paused, /Pause the weekly tracking/)
+    const both = visibleText(panel({ ...locked, schedule: { ...on, parallel_until: '2027-01-04T14:00:00Z' }, previous: { version: 1, rounds: [], baseline: BASELINE } })).all
+    assert.match(both, /The old questions keep running next to the new ones until/)
+    assert.match(both, /costs twice as much/)
   })
 })

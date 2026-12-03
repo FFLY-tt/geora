@@ -489,6 +489,27 @@ a retry cheap and safe.
 **Not chosen.** A shared answer cache between the 3 answers of a question (they must be independent). Pointing to the
 category set instead of copying it (a later change would move the baseline).
 
+## D32. Weekly tracking: one round per set and week, and the old set runs on for four weeks
+
+**Decision.** When a baseline is locked the workspace is tracked. The worker looks at the schedules once a minute and makes one
+round per question set and week (the week is the ISO year and week of the slot, in the time zone of the workspace; the default
+slot is Monday 09:00 America/Toronto). A unique index on set and week is what keeps it to one round, so two workers, a restart or a
+double click make one. After a stop the newest missed slot is made up and no older one; a slot before the start or the resume of the
+tracking is never made up. Before a round is made the monthly limit of the workspace is looked at, with the cost of the last round as
+the guess for the next: a week over the limit is recorded as skipped with the reason and is not tried again. A round runs on the engine
+of its baseline; with another engine the week is skipped. A round whose provider model is not one of the baseline models still runs and
+is marked "model changed". When a new question set is approved in a tracked workspace, the old set keeps running for 28 days next to
+it (the schedule row holds the old set and the end time; the cost is doubled and the page says so). After that the old set is retired
+and the new set gets its baseline from its two earliest finished rounds, the same rule as before. If the new set has fewer than two
+finished rounds at that time, the old set keeps running until it has. The normal range of tracking is the wider of the draw by
+question and the Wilson interval (90 percent), so it is never "0 to 0". Decided 2026-12-03.
+
+**Reason.** A weekly job must not double the cost when something repeats, and a trend must not be cut by a stop of the worker or by
+a change of questions. The wider range keeps the edges honest.
+
+**Not chosen.** Making up every missed week after a long stop (cost, and the old weeks cannot be asked again as they were). Retiring the
+old set after four weeks even without a baseline of the new set (the trend would lose its yardstick).
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.

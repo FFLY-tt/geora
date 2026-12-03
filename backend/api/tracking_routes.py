@@ -6,6 +6,7 @@ Nothing here is shown to customers yet.
 
 import asyncio
 import logging
+from functools import partial
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from api.fact_routes import require_admin
 from api.question_set_routes import CompetitorsBody
-from diagnosis import question_review, tracking_questions, tracking_rounds
+from diagnosis import question_review, tracking_questions, tracking_rounds, tracking_schedule
 from shared import providers
 from shared.config import settings
 from shared.db.models import Workspace
@@ -38,6 +39,12 @@ class ChangeBody(WhoBody):
     revision: int = Field(..., ge=0)
 
 
+class ScheduleBody(BaseModel):
+    weekday: int = Field(..., ge=0, le=6)
+    hour: int = Field(..., ge=0, le=23)
+    timezone: str = Field(tracking_schedule.DEFAULT_TIMEZONE, max_length=64)
+
+
 class EditBody(ChangeBody):
     text: str = Field(..., max_length=2000)
 
@@ -53,6 +60,8 @@ def _problems(error: Exception) -> HTTPException:
         return HTTPException(status_code=404, detail=NO_DRAFT)
     if isinstance(error, repo.StaleDraft):
         return HTTPException(status_code=409, detail=OLD_DRAFT)
+    if isinstance(error, tracking_schedule.BadSchedule):
+        return HTTPException(status_code=422, detail=str(error))
     if isinstance(error, repo.BaselineLocked):
         return HTTPException(status_code=409, detail="The baseline is locked and cannot change.")
     if isinstance(error, question_review.ChecksFailed):
@@ -104,7 +113,13 @@ def _state(workspace_id: int) -> dict:
         next_round["reason"] = "The baseline is locked."
     elif not active:
         next_round["reason"] = "Approve the tracking questions first."
+    schedule = repo.get_schedule(workspace_id)
+    previous = repo.get_previous(workspace_id)
     return {
+        "schedule": _schedule_view(schedule, baseline is not None),
+        "previous": None if previous is None else {
+            "version": previous["version"], "rounds": repo.list_rounds(previous["id"]), "baseline": repo.get_baseline(previous["id"]),
+        },
         "company": company, "category": category_info, "facts": len(facts.list_facts(workspace_id)),
         "competitors": competitor_lists.get(tracking_questions.competitor_key(workspace_id)),
         "draft": tracking_questions.view(workspace_id), "reviews": repo.list_reviews(workspace_id),
@@ -114,6 +129,20 @@ def _state(workspace_id: int) -> dict:
         },
         "rounds": rounds, "baseline": baseline, "next_round": next_round, "gap_days": settings.tracking_baseline_gap_days,
         "engine": settings.answer_engine,
+    }
+
+
+def _schedule_view(schedule: dict | None, has_baseline: bool) -> dict:
+    """What the page shows about the weekly tracking. `can_start` is true when the baseline is locked and the tracking has not started."""
+    from datetime import datetime, timezone
+
+    if schedule is None:
+        return {"started": False, "can_start": has_baseline, "default": {"weekday": 0, "hour": 9, "timezone": tracking_schedule.DEFAULT_TIMEZONE}}
+    now = datetime.now(timezone.utc)
+    return {
+        "started": True, "state": schedule["state"], "weekday": schedule["weekday"], "hour": schedule["hour"], "timezone": schedule["timezone"],
+        "next_run": tracking_schedule.next_slot(schedule, now).isoformat() if schedule["state"] == "active" else None,
+        "parallel_until": schedule["parallel_until"],
     }
 
 
@@ -218,3 +247,67 @@ async def read_answers(workspace_id: int, round_id: str) -> dict:
     questions = [q["text"] for q in tracking_set["questions"]]
     answers = await _run(repo.answers_of, round_id)
     return {"round": found, "answers": [{**a, "question": questions[a["question_index"]]} for a in answers]}
+
+
+def _need_schedule(workspace_id: int) -> dict:
+    schedule = repo.get_schedule(workspace_id)
+    if schedule is None:
+        raise tracking_rounds.NotYet("Start the weekly tracking first.")
+    return schedule
+
+
+def _start_weekly(workspace_id: int, body: ScheduleBody | None) -> dict:
+    """Start the weekly tracking of a workspace whose baseline is locked. Starting again changes nothing."""
+    _need_workspace(workspace_id)
+    active = repo.get_active(workspace_id)
+    if active is None or repo.get_baseline(active["id"]) is None:
+        raise tracking_rounds.NotYet("The weekly tracking starts when the baseline is locked.")
+    if body is not None:
+        tracking_schedule.check(body.weekday, body.hour, body.timezone)
+    schedule, created = repo.ensure_schedule(workspace_id)
+    if body is not None:
+        schedule = repo.change_schedule(workspace_id, weekday=body.weekday, hour=body.hour, timezone=body.timezone)
+    logger.info("Workspace %s: weekly tracking %s", workspace_id, "started" if created else "was started already")
+    return schedule
+
+
+def _change(workspace_id: int, **values) -> dict:
+    _need_schedule(workspace_id)
+    return repo.change_schedule(workspace_id, **values)
+
+
+@router.post("/weekly/start")
+async def start_weekly(workspace_id: int, body: ScheduleBody | None = None) -> dict:
+    schedule = await _run(_start_weekly, workspace_id, body)
+    return {"schedule": _schedule_view(schedule, True)}
+
+
+@router.put("/weekly/schedule")
+async def change_weekly_schedule(workspace_id: int, body: ScheduleBody) -> dict:
+    await _run(tracking_schedule.check, body.weekday, body.hour, body.timezone)
+    schedule = await _run(partial(_change, workspace_id, weekday=body.weekday, hour=body.hour, timezone=body.timezone))
+    logger.info("Workspace %s: weekly tracking day %s hour %s %s", workspace_id, body.weekday, body.hour, body.timezone)
+    return {"schedule": _schedule_view(schedule, True)}
+
+
+@router.post("/weekly/pause")
+async def pause_weekly(workspace_id: int) -> dict:
+    schedule = await _run(partial(_change, workspace_id, state="paused"))
+    logger.info("Workspace %s: weekly tracking paused", workspace_id)
+    return {"schedule": _schedule_view(schedule, True)}
+
+
+@router.post("/weekly/resume")
+async def resume_weekly(workspace_id: int) -> dict:
+    schedule = await _run(partial(_change, workspace_id, state="active"))
+    logger.info("Workspace %s: weekly tracking resumed", workspace_id)
+    return {"schedule": _schedule_view(schedule, True)}
+
+
+@router.post("/weekly/run", status_code=202)
+async def run_weekly_now(workspace_id: int) -> dict:
+    """Make the round of this week at once. The scheduler then makes no second one for the week."""
+    made = await _run(tracking_schedule.run_now, workspace_id)
+    for round_row, created in made:
+        logger.info("Workspace %s: weekly round %s %s", workspace_id, round_row["id"], "made by a person" if created else "was there already")
+    return {"rounds": [{"round": r, "created": c} for r, c in made]}

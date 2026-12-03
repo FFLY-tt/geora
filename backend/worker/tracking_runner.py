@@ -7,9 +7,10 @@ paid for twice. When the second round of a baseline is done, the baseline is loc
 
 import logging
 import threading
+import time
 from datetime import timedelta
 
-from diagnosis import tracking_rounds
+from diagnosis import tracking_rounds, tracking_schedule
 from shared import providers
 from shared.db.repositories import tracking as repo
 
@@ -57,7 +58,9 @@ def process(round_row: dict, worker_id: str, stop: threading.Event, heartbeat_se
         repo.finish(round_id, worker_id, summary)
         logger.info("Round %s: done, %s of %s answers mention the company", round_id, summary["mentions"], summary["answers"])
         try:
-            tracking_rounds.lock_baseline_if_ready(round_row["workspace_id"])
+            if tracking_rounds.lock_baseline_if_ready(round_row["workspace_id"]) is not None:
+                # A locked baseline starts the weekly tracking. Asking again changes nothing.
+                repo.ensure_schedule(round_row["workspace_id"])
         except Exception:
             logger.exception("Round %s: the baseline could not be locked", round_id)
         return "done"
@@ -85,6 +88,29 @@ def process(round_row: dict, worker_id: str, stop: threading.Event, heartbeat_se
         except repo.LostRound:
             return "lost"
         return "failed" if status == "failed" else "retry"
+
+
+SCHEDULE_EVERY_SECONDS = 60.0
+_last_schedule_look = float("-inf")
+
+
+def schedule_due(now_monotonic: float | None = None) -> bool:
+    """True when it is time to look at the weekly schedules again. Looking is cheap, but once a minute is enough."""
+    global _last_schedule_look
+    moment = time.monotonic() if now_monotonic is None else now_monotonic
+    if moment - _last_schedule_look < SCHEDULE_EVERY_SECONDS:
+        return False
+    _last_schedule_look = moment
+    return True
+
+
+def look_at_schedules(now=None) -> int:
+    """Make the weekly rounds that are due. Returns how many were made. A problem is logged and never stops the worker."""
+    try:
+        return len(tracking_schedule.tick(now))
+    except Exception:
+        logger.exception("The weekly schedules could not be read")
+        return 0
 
 
 def run_once(worker_id: str, stop: threading.Event, heartbeat_seconds: float = HEARTBEAT_SECONDS) -> str | None:

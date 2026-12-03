@@ -536,7 +536,8 @@ class TrackingSet(Base):
     """
     The 30 questions of paid tracking for one workspace: the 15 approved category questions word for word, and 15 questions
     about the customer's own use cases. A version that is not a draft cannot be changed or deleted (a trigger enforces it).
-    At most one version is active and at most one is a draft.
+    At most one version is active, at most one is a draft and at most one is `previous`: the old version that still runs
+    next to a new one for a while, so the trend can be joined.
     """
 
     __tablename__ = "tracking_sets"
@@ -558,7 +559,8 @@ class TrackingSet(Base):
         UniqueConstraint("workspace_id", "version", name="uq_tracking_sets_workspace_id_version"),
         Index("uq_tracking_sets_one_active", "workspace_id", unique=True, postgresql_where=text("status = 'active'")),
         Index("uq_tracking_sets_one_draft", "workspace_id", unique=True, postgresql_where=text("status = 'draft'")),
-        CheckConstraint("status IN ('draft', 'active', 'retired')", name="status_known"),
+        Index("uq_tracking_sets_one_previous", "workspace_id", unique=True, postgresql_where=text("status = 'previous'")),
+        CheckConstraint("status IN ('draft', 'active', 'previous', 'retired')", name="status_known"),
         CheckConstraint("jsonb_typeof(questions) = 'array'", name="questions_is_list"),
     )
 
@@ -577,8 +579,10 @@ class TrackingRound(Base):
     kind: Mapped[str] = mapped_column(Text, server_default="baseline")
     seq: Mapped[int] = mapped_column(Integer)
     engine: Mapped[str] = mapped_column(Text)
-    # queued, running, done or failed.
+    # queued, running, done, failed, or skipped (a weekly round that was not run, with the reason in error_reason).
     status: Mapped[str] = mapped_column(Text, server_default="queued")
+    # The week of a weekly round, like 2026-W49. One round per set and week: the unique index makes a second one impossible.
+    period_key: Mapped[str | None] = mapped_column(Text)
     attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     locked_by: Mapped[str | None] = mapped_column(Text)
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -593,7 +597,8 @@ class TrackingRound(Base):
     __table_args__ = (
         UniqueConstraint("set_id", "kind", "seq", name="uq_tracking_rounds_set_id_kind_seq"),
         Index("ix_tracking_rounds_status_run_after", "status", "run_after"),
-        CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
+        Index("uq_tracking_rounds_set_period", "set_id", "period_key", unique=True, postgresql_where=text("period_key IS NOT NULL")),
+        CheckConstraint("status IN ('queued', 'running', 'done', 'failed', 'skipped')", name="status_known"),
         CheckConstraint("seq >= 1", name="seq_positive"),
         CheckConstraint("attempts >= 0", name="attempts_not_negative"),
     )
@@ -637,3 +642,32 @@ class TrackingBaseline(Base):
     # The combined rate and its normal range, and the difference between the two rounds.
     summary: Mapped[dict] = mapped_column(JSONB)
     locked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TrackingSchedule(Base):
+    """
+    The weekly tracking of one workspace. A row exists once the baseline is locked. `weekday` is 0 for Monday to 6 for Sunday,
+    in `timezone`. While a new question set runs next to the old one, `parallel_set_id` is the old set and `parallel_until` is
+    the time the old set is retired.
+    """
+
+    __tablename__ = "tracking_schedules"
+
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
+    # active or paused.
+    state: Mapped[str] = mapped_column(Text, server_default="active")
+    weekday: Mapped[int] = mapped_column(Integer, server_default="0")
+    hour: Mapped[int] = mapped_column(Integer, server_default="9")
+    timezone: Mapped[str] = mapped_column(Text, server_default="America/Toronto")
+    # No round is made for a slot before this time.
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    parallel_set_id: Mapped[int | None] = mapped_column(ForeignKey("tracking_sets.id", ondelete="RESTRICT"))
+    parallel_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("state IN ('active', 'paused')", name="state_known"),
+        CheckConstraint("weekday BETWEEN 0 AND 6", name="weekday_range"),
+        CheckConstraint("hour BETWEEN 0 AND 23", name="hour_range"),
+    )

@@ -14,7 +14,11 @@ const ROUND_TEXT = {
   running: 'Running now',
   done: 'Finished',
   failed: 'Did not finish',
+  skipped: 'Not run',
 }
+
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const hourText = (hour) => `${hour % 12 === 0 ? 12 : hour % 12}:00 ${hour < 12 ? 'in the morning' : 'in the afternoon'}`
 
 const ACTION_TEXT = {
   draft_created: 'Made the draft',
@@ -36,10 +40,29 @@ function Minutes({ seconds }) {
   return <>{seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`}</>
 }
 
+/** The two groups of questions, counted apart. The first is the same set of questions as the free check, so it can be set next to the free page. */
+function GroupLines({ groups }) {
+  const rows = [
+    ['The same 15 questions as the free check', groups?.free_check],
+    ['The 15 questions written for this customer', groups?.customer],
+  ].filter(([, group]) => group)
+  if (rows.length === 0) return null
+  return (
+    <ul className="plain-list">
+      {rows.map(([label, group]) => (
+        <li key={label}>
+          {label}: mentioned in {group.mentions} of {group.answers} answers, which is {percent(group.rate)}. Normal range: {rangeText(group)}.
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function RoundSummary({ round }) {
   const summary = round.summary ?? {}
   if (round.status !== 'done' || summary.rate === null || summary.rate === undefined) return null
   return (
+    <>
     <p className="hint">
       AI mentioned the company in {summary.mentions} of {summary.answers} answers, which is {percent(summary.rate)}. Normal range: {rangeText(summary)}.
       {' '}It took <Minutes seconds={summary.seconds} /> and cost {dollars(summary.cost_usd)}.
@@ -49,6 +72,8 @@ function RoundSummary({ round }) {
         </>
       ) : null}
     </p>
+    <GroupLines groups={summary.groups} />
+    </>
   )
 }
 
@@ -74,7 +99,8 @@ function Answers({ shown }) {
 }
 
 function Rounds({ state, busy, shown, onNext, onRetry, onShow }) {
-  const { rounds, baseline, next_round: next } = state
+  const { baseline, next_round: next } = state
+  const rounds = state.rounds.filter((round) => round.kind === 'baseline')
   return (
     <section className="panel" aria-label="Baseline">
       <h3>The baseline</h3>
@@ -121,6 +147,127 @@ function Rounds({ state, busy, shown, onNext, onRetry, onShow }) {
   )
 }
 
+function WeeklyRound({ round, label, busy, onRetry }) {
+  return (
+    <li>
+      <h5>
+        {label}: {ROUND_TEXT[round.status] ?? 'In progress'}
+      </h5>
+      {round.status === 'skipped' || round.status === 'failed' ? (
+        <p className="notice notice-bad">
+          <External>{round.error_reason ?? ''}</External>
+        </p>
+      ) : null}
+      {round.summary?.model_changed ? (
+        <p className="notice notice-bad">
+          The AI tool answered with a different model than the baseline had, so read this round with care. The round still counts.
+        </p>
+      ) : null}
+      <RoundSummary round={round} />
+      {round.status === 'failed' ? (
+        <button type="button" className="button" disabled={busy} onClick={() => onRetry(round.id)}>
+          Try this round again
+        </button>
+      ) : null}
+    </li>
+  )
+}
+
+function Weekly({ state, busy, handlers }) {
+  const schedule = state.schedule
+  const [day, setDay] = useState(schedule?.weekday ?? schedule?.default?.weekday ?? 0)
+  const [hour, setHour] = useState(schedule?.hour ?? schedule?.default?.hour ?? 9)
+  const [zone, setZone] = useState(schedule?.timezone ?? schedule?.default?.timezone ?? 'America/Toronto')
+  if (!schedule || !state.baseline) return null
+  const weekly = state.rounds.filter((round) => round.kind === 'weekly')
+  const older = state.previous?.rounds?.filter((round) => round.kind === 'weekly') ?? []
+  const parts = { weekday: Number(day), hour: Number(hour), timezone: zone.trim() }
+  const form = (
+    <div className="field-row">
+      <label>
+        Day
+        <select value={day} onChange={(event) => setDay(event.target.value)}>
+          {DAYS.map((name, index) => (
+            <option key={name} value={index}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Hour
+        <select value={hour} onChange={(event) => setHour(event.target.value)}>
+          {Array.from({ length: 24 }, (_, value) => (
+            <option key={value} value={value}>
+              {hourText(value)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Time zone
+        <input value={zone} onChange={(event) => setZone(event.target.value)} />
+      </label>
+    </div>
+  )
+  return (
+    <section className="panel" aria-label="Weekly tracking">
+      <h3>The weekly tracking</h3>
+      <p className="hint">Every week the same questions are asked again, 3 times each, with the same AI tool as the baseline.</p>
+      {!schedule.started ? (
+        <>
+          {form}
+          <div className="actions">
+            <button type="button" className="button button-main" disabled={busy || !schedule.can_start} onClick={() => handlers.startWeekly(parts)}>
+              Start the weekly tracking
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className={schedule.state === 'active' ? 'notice notice-good' : 'notice'}>
+            {schedule.state === 'active'
+              ? `The weekly tracking is on. The next round starts on ${moment(schedule.next_run)}.`
+              : 'The weekly tracking is paused. No round is made until you start it again.'}
+          </p>
+          {form}
+          <div className="actions">
+            <button type="button" className="button" disabled={busy} onClick={() => handlers.saveSchedule(parts)}>
+              Save the day and hour
+            </button>
+            {schedule.state === 'active' ? (
+              <button type="button" className="button" disabled={busy} onClick={handlers.pauseWeekly}>
+                Pause the weekly tracking
+              </button>
+            ) : (
+              <button type="button" className="button button-main" disabled={busy} onClick={handlers.resumeWeekly}>
+                Start it again
+              </button>
+            )}
+            <button type="button" className="button" disabled={busy} onClick={handlers.runWeekly}>
+              Run this week now
+            </button>
+          </div>
+        </>
+      )}
+      {state.previous ? (
+        <p className="notice">
+          The questions were changed. The old questions keep running next to the new ones until {moment(schedule.parallel_until)}. Until then every week makes two rounds, so it costs twice as much. After that the new questions get their own baseline from their first two rounds.
+        </p>
+      ) : null}
+      {weekly.length === 0 && older.length === 0 ? <p className="hint">No weekly round has been made yet.</p> : null}
+      <ul className="plain-list">
+        {weekly.map((round) => (
+          <WeeklyRound key={round.id} round={round} label={`Week ${round.seq}, questions set number ${state.active.version}`} busy={busy} onRetry={handlers.retry} />
+        ))}
+        {older.map((round) => (
+          <WeeklyRound key={round.id} round={round} label={`Week ${round.seq}, old questions set number ${state.previous.version}`} busy={busy} onRetry={handlers.retry} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function Baseline({ baseline }) {
   const { summary, meta } = baseline
   const combined = summary.combined
@@ -139,6 +286,7 @@ function Baseline({ baseline }) {
         {meta.same_model_versions ? '' : ' The two rounds were answered by different models, so they may not be easy to compare.'}
         {' '}Round 1 ended {moment(meta.round_dates.round_1)} and round 2 ended {moment(meta.round_dates.round_2)}.
       </p>
+      <GroupLines groups={summary.groups} />
       <details>
         <summary>The rate of each question. It changes a lot, so use it only as help.</summary>
         <ul className="plain-list">
@@ -300,6 +448,7 @@ export default function TrackingPanel({ state, busy, message, shown, handlers })
       />
       <Questions state={state} busy={busy} handlers={handlers} />
       <Rounds state={state} busy={busy} shown={shown} onNext={handlers.next} onRetry={handlers.retry} onShow={handlers.show} />
+      <Weekly state={state} busy={busy} handlers={handlers} />
     </section>
   )
 }

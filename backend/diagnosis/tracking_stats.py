@@ -6,23 +6,32 @@ questions are the unit that is drawn again, and the answers to one question stay
 question are not independent. The questions are drawn with replacement, as many as there are, RESAMPLES times. The rate of
 each draw is its mentions divided by its answers. The 5th and the 95th percentile of those rates are the 90 percent
 interval. The random generator has a fixed seed and is made again for each call: the same answers give the same range.
+When nothing (or everything) is mentioned every draw is the same, so this interval is 0 to 0 (or all to all). So the Wilson
+interval at 90 percent of the same mentions and answers is computed too, and the range shown is the wider of the two: the lower
+end is the smaller of the two lows, the upper end the larger of the two highs (decided 2026-12-03).
 The rate of one question alone only helps to read the diagnosis and changes a lot (with 3 answers it is 0, 33, 67 or 100).
 """
 
 import math
 import random
 
+from diagnosis.engines._stats import wilson_interval
+
+Z_90 = 1.645
 RESAMPLES = 2000
 INTERVAL_PERCENT = 90
 SEED = 20261202
 
 METHOD = {
-    "name": "cluster_bootstrap_by_question",
-    "version": "v1",
+    "name": "wider_of_cluster_bootstrap_and_wilson",
+    "version": "v2",
     "resamples": RESAMPLES,
     "interval_percent": INTERVAL_PERCENT,
     "seed": SEED,
     "unit": "question",
+    # The two intervals are both computed. The lower end is the smaller of the two lows and the upper end the larger of the two highs.
+    "range": "lower end is the smaller low, upper end is the larger high",
+    "wilson_z": Z_90,
 }
 
 
@@ -32,16 +41,8 @@ def _percentile(sorted_values: list[float], fraction: float) -> float:
     return sorted_values[below] + (sorted_values[above] - sorted_values[below]) * (position - below)
 
 
-def summarize(per_question: list[tuple[int, int]]) -> dict | None:
-    """
-    `per_question` is [(mentions, answers)] for each question that has at least one answer. Returns {mentions, answers, questions,
-    rate, low, high} with the rates as fractions between 0 and 1, or None when there is nothing to count. With one question
-    there is nothing to draw again, so the range is the rate itself.
-    """
-    questions = [(m, a) for m, a in per_question if a > 0]
-    if not questions:
-        return None
-    mentions, answers = sum(m for m, _ in questions), sum(a for _, a in questions)
+def cluster_bootstrap(questions: list[tuple[int, int]]) -> tuple[float, float]:
+    """The 90 percent interval of the rate from drawing the questions again. 0 to 0 when no question ever mentions the company."""
     rng = random.Random(SEED)
     rates = []
     for _ in range(RESAMPLES):
@@ -49,9 +50,26 @@ def summarize(per_question: list[tuple[int, int]]) -> dict | None:
         rates.append(sum(m for m, _ in drawn) / sum(a for _, a in drawn))
     rates.sort()
     tail = (100 - INTERVAL_PERCENT) / 200
+    return _percentile(rates, tail), _percentile(rates, 1 - tail)
+
+
+def summarize(per_question: list[tuple[int, int]]) -> dict | None:
+    """
+    `per_question` is [(mentions, answers)] for each question that has at least one answer. Returns {mentions, answers, questions,
+    rate, low, high} with the rates as fractions between 0 and 1, or None when there is nothing to count. The range is the wider
+    of the draw by question and the Wilson interval, so it is never "0 to 0" and never "all to all".
+    """
+    questions = [(m, a) for m, a in per_question if a > 0]
+    if not questions:
+        return None
+    mentions, answers = sum(m for m, _ in questions), sum(a for _, a in questions)
+    boot_low, boot_high = cluster_bootstrap(questions)
+    # The questions are not independent, so the draw by question is the honest one. At the edges (nothing or everything is
+    # mentioned) it collapses to 0 to 0, so the plain Wilson interval is held next to it and the wider of the two is shown.
+    wilson_low, wilson_high = wilson_interval(mentions, answers, Z_90)
     return {
         "mentions": mentions, "answers": answers, "questions": len(questions), "rate": round(mentions / answers, 4),
-        "low": round(_percentile(rates, tail), 4), "high": round(_percentile(rates, 1 - tail), 4),
+        "low": round(min(boot_low, wilson_low), 4), "high": round(max(boot_high, wilson_high), 4),
     }
 
 
