@@ -129,7 +129,8 @@ export default function App() {
     return () => clearInterval(timer)
   }, [working])
 
-  async function handleRunDiagnosis(submittedCompanyName, submittedDomain, submittedCompetitors) {
+  async function handleRunDiagnosis(submittedCompanyName, submittedDomain, submittedCompetitors, submittedToken = '') {
+    // The token is not kept: it works once.
     lastInputs.current = [submittedCompanyName, submittedDomain, submittedCompetitors]
     setCompanyName(submittedCompanyName)
     setDomain(submittedDomain)
@@ -144,7 +145,7 @@ export default function App() {
     setWorking(true)
 
     try {
-      const started = await startDiagnosis(submittedCompanyName, submittedDomain, submittedCompetitors)
+      const started = await startDiagnosis(submittedCompanyName, submittedDomain, submittedCompetitors, submittedToken)
       putIdInAddress(started.id, submittedCompetitors)
       setDiagnosisId(started.id)
       setPollRound((round) => round + 1)

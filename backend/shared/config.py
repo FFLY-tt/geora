@@ -7,7 +7,7 @@ calling `os.getenv` / `os.environ` directly.
 """
 
 import os
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from dotenv import dotenv_values, load_dotenv
@@ -168,6 +168,19 @@ class Settings:
     # limit logic is built in T4.2.
     free_diagnosis_daily_budget_usd: float = 5.0
     free_diagnosis_per_ip_per_day: int = 3
+    # Emails left and new kinds of product put up for review, per IP per day (the same counters as the free checks).
+    lead_per_ip_per_day: int = 10
+    # The most calls a provider may get in one UTC day, as {provider: number}. The last guard after every other limit. A provider that
+    # is not listed has no limit. PROVIDER_DAILY_CALL_LIMITS="perplexity:3000,deepseek:6000,vertex_gemini:4000".
+    provider_daily_call_limits: dict = field(default_factory=lambda: {"perplexity": 3000, "deepseek": 6000, "vertex_gemini": 4000})
+    # Cloudflare Turnstile. The site key goes to the page, the secret key checks the token. With no secret key the check is skipped,
+    # and that is refused when GEORA_ENV=production (the start stops). Cloudflare publishes test keys that always pass, see .env.example.
+    turnstile_site_key: str = ""
+    turnstile_secret_key: SecretStr | None = None
+    # IPs are kept only as a salted hash. The salt must be set in production.
+    ip_hash_salt: SecretStr | None = None
+    # Behind a proxy the address of the visitor is the last one in X-Forwarded-For. Only turn this on when a proxy we run is in front.
+    trust_forwarded_for: bool = False
 
     # How many days the free result of one domain is kept and returned again for the same domain (docs/08, 3.6).
     free_result_ttl_days: int = 7
@@ -221,6 +234,13 @@ class Settings:
     def secrets_key_value(self) -> str:
         """The key as plain text, only to build the cipher. Empty when not set."""
         return self.secrets_key.get_secret_value() if self.secrets_key else ""
+
+    def turnstile_secret_value(self) -> str:
+        return self.turnstile_secret_key.get_secret_value() if self.turnstile_secret_key else ""
+
+    def ip_salt_value(self) -> str:
+        """The salt of the IP hashes. A fixed development value when none is set (production refuses to start without one)."""
+        return self.ip_hash_salt.get_secret_value() if self.ip_hash_salt else "development-salt"
 
     def admin_token_value(self) -> str:
         """The admin token as plain text, only to compare with the one sent. Empty when not set."""
@@ -331,6 +351,38 @@ def _load_draft_writer() -> str:
     return value
 
 
+def _load_provider_limits() -> dict:
+    """PROVIDER_DAILY_CALL_LIMITS as {provider: number}. A bad value stops the start with a plain message."""
+    raw = (os.getenv("PROVIDER_DAILY_CALL_LIMITS") or "").strip()
+    limits = {"perplexity": 3000, "deepseek": 6000, "vertex_gemini": 4000}
+    for part in [p for p in raw.split(",") if p.strip()]:
+        name, _, number = part.partition(":")
+        try:
+            limits[name.strip()] = int(number)
+        except ValueError:
+            raise ValueError("PROVIDER_DAILY_CALL_LIMITS must look like perplexity:3000,deepseek:6000") from None
+        if limits[name.strip()] < 0:
+            raise ValueError("PROVIDER_DAILY_CALL_LIMITS must not be negative")
+    return limits
+
+
+# Cloudflare's published test keys: the secret keys that start with these always pass or always fail. Never right for a real server.
+_TURNSTILE_TEST_SECRET_PREFIXES = ("1x0000", "2x0000", "3x0000")
+
+
+def _check_abuse_settings(site_key: str, secret: SecretStr | None, salt: SecretStr | None) -> None:
+    """In production the checks against abuse must be real: a Turnstile key pair that is not a test pair, and a salt."""
+    if not running_in_production():
+        return
+    secret_text = secret.get_secret_value() if secret else ""
+    if not secret_text or not site_key:
+        raise ValueError("TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set when GEORA_ENV=production")
+    if secret_text.startswith(_TURNSTILE_TEST_SECRET_PREFIXES) or site_key.startswith(("1x0000", "2x0000", "3x0000")):
+        raise ValueError("The Turnstile test keys are refused when GEORA_ENV=production")
+    if not salt or not salt.get_secret_value():
+        raise ValueError("IP_HASH_SALT must be set when GEORA_ENV=production")
+
+
 def _load_settings() -> Settings:
     """Build a Settings instance from the current process environment."""
     return Settings(
@@ -361,8 +413,15 @@ def _load_settings() -> Settings:
         admin_token=_secret("ADMIN_TOKEN"),
         secrets_key=_secret("SECRETS_KEY"),
         wordpress_allow_local=(os.getenv("WORDPRESS_ALLOW_LOCAL") or "").strip().lower() in ("1", "true", "yes"),
+        lead_per_ip_per_day=_load_number("LEAD_PER_IP_PER_DAY", int, 10),
+        provider_daily_call_limits=_load_provider_limits(),
+        turnstile_site_key=(os.getenv("TURNSTILE_SITE_KEY") or "").strip(),
+        turnstile_secret_key=_secret("TURNSTILE_SECRET_KEY"),
+        ip_hash_salt=_secret("IP_HASH_SALT"),
+        trust_forwarded_for=(os.getenv("TRUST_FORWARDED_FOR") or "").strip().lower() in ("1", "true", "yes"),
     )
 
 
 # Single shared instance imported by every other module.
 settings = _load_settings()
+_check_abuse_settings(settings.turnstile_site_key, settings.turnstile_secret_key, settings.ip_hash_salt)
