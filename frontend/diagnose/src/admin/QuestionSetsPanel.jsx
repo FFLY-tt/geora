@@ -15,21 +15,43 @@ const ACTION_TEXT = {
   question_regenerated: '换了一道题',
   approved: '批准并锁定了这套题',
   discarded: '不要这份草稿了',
+  competitors_suggested: 'AI 的建议：预先选好了竞品名单',
+  competitors_decided: '你的决定：保存了竞品名单',
   draft_replaced: '丢掉旧草稿，重新生成了一份',
   diagnoses_released: '放行了在等的诊断',
 }
 
+const SHOWN_AT_FIRST = 20
+
+/** What the AI suggested for a name that nobody has decided on yet. A decided name starts from what was saved. */
+const undecided = (item) => Boolean(item.suggestion) && !item.decided
+
 export function Competitors({ list, busy, onFind, onSave }) {
-  const [kept, setKept] = useState(() => new Set(list?.selected ?? []))
+  const candidates = list?.candidates ?? []
+  const saved = list?.status === 'approved'
+  const [kept, setKept] = useState(() => {
+    const start = new Set(list?.selected ?? [])
+    for (const item of candidates) if (undecided(item) && item.suggestion.direct && !item.suggestion.same_as) start.add(item.name)
+    return start
+  })
   const [removed, setRemoved] = useState([])
   const [added, setAdded] = useState('')
-  // sameAs: a name that is another way of writing a main name, {alias: main name}. It starts from what was saved.
+  const [shown, setShown] = useState(SHOWN_AT_FIRST)
+  // sameAs: a name that is another way of writing a main name, {alias: main name}. It starts from what was saved, then from the AI.
   const [sameAs, setSameAs] = useState(() => {
     const start = {}
     for (const [main, aliases] of Object.entries(list?.aliases ?? {})) for (const alias of aliases) start[alias] = main
+    for (const item of candidates) {
+      const target = item.suggestion?.same_as
+      if (undecided(item) && target && !start[item.name]) start[item.name] = target
+    }
+    // A name that is the main name of a group is never an alias itself.
+    for (const main of new Set(Object.values(start))) delete start[main]
     return start
   })
-  const names = (list?.candidates ?? []).filter((item) => !removed.includes(item.name))
+  const all = [...candidates].filter((item) => !removed.includes(item.name)).sort((x, y) => (y.mentions_total ?? y.mentions) - (x.mentions_total ?? x.mentions) || x.name.localeCompare(y.name))
+  const names = all.slice(0, shown)
+  const hidden = all.length - names.length
   const mainsWithAliases = new Set(Object.values(sameAs))
   const groups = Object.entries(sameAs).reduce((found, [alias, main]) => ({ ...found, [main]: [...(found[main] ?? []), alias] }), {})
   const merged = Object.entries(groups).map(([name, aliases]) => ({ name, aliases }))
@@ -50,32 +72,28 @@ export function Competitors({ list, busy, onFind, onSave }) {
     .split(',')
     .map((name) => name.trim())
     .filter(Boolean)
+  const suggested = candidates.some(undecided)
   return (
     <section className="panel" aria-label="竞品">
       <h3>第一步：挑出真正的竞品</h3>
-      <p className="hint">
-        下面是 AI 回答里提到过的产品。勾上真正的竞品。只有勾上的，才会出现在对比题里。
-      </p>
+      <p className="hint">下面是 AI 回答里提到过的产品。勾上真正的竞品。只有勾上的，才会出现在对比题里。</p>
+      {suggested ? <p className="notice">AI 已经帮你预先选好了，你只需要检查一遍，然后保存。</p> : null}
       <div className="actions">
         <button type="button" className="button" disabled={busy} onClick={onFind}>
           重新从 AI 回答里找
         </button>
-        {list ? (
-          <span className="hint">
-            {list.status === 'approved' ? `已保存，${moment(list.reviewed_at)}。` : '还没保存过。'}
-          </span>
-        ) : null}
+        {list ? <span className="hint">{saved ? `已保存，${moment(list.reviewed_at)}。` : '还没保存过。'}</span> : null}
       </div>
       {list ? (
         <>
-          {names.length === 0 ? <p className="hint">还没有找到名字。</p> : null}
+          {all.length === 0 ? <p className="hint">还没有找到名字。</p> : null}
           <ul className="plain-list">
             {names.map((item) => {
               const isAlias = Boolean(sameAs[item.name])
               const savedTogether = JSON.stringify(list?.aliases?.[item.name] ?? []) === JSON.stringify(aliasesOf(item.name))
               const count = savedTogether && item.mentions_total !== undefined ? item.mentions_total : item.mentions
               return (
-                <li key={item.name}>
+                <li key={item.name} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.25rem 0.75rem' }}>
                   {isAlias ? (
                     <span>
                       <External>{item.name}</External>
@@ -85,24 +103,23 @@ export function Competitors({ list, busy, onFind, onSave }) {
                       <input type="checkbox" checked={kept.has(item.name)} onChange={() => toggle(item.name)} />
                       <External>{item.name}</External>
                     </label>
-                  )}{' '}
+                  )}
                   <span className="hint">
                     {isAlias ? (
                       <>
                         和 <External>{sameAs[item.name]}</External> 算同一个。
                       </>
                     ) : (
-                      <>
-                        AI 提到 {count} 次
-                      </>
+                      <>AI 提到 {count} 次</>
                     )}
-                  </span>{' '}
+                  </span>
+                  {undecided(item) && !item.suggestion.direct && item.suggestion.reason ? <span className="hint">{item.suggestion.reason}</span> : null}
                   {mainsWithAliases.has(item.name) ? null : (
                     <label className="inline-field">
                       是不是别的名字的另一种写法？
                       <select value={sameAs[item.name] ?? ''} onChange={(event) => pickSame(item.name, event.target.value)}>
                         <option value="">不是，它是独立的产品</option>
-                        {names
+                        {all
                           .filter((other) => other.name !== item.name && !sameAs[other.name])
                           .map((other) => (
                             <option key={other.name} value={other.name}>
@@ -111,7 +128,7 @@ export function Competitors({ list, busy, onFind, onSave }) {
                           ))}
                       </select>
                     </label>
-                  )}{' '}
+                  )}
                   <button type="button" className="link-button" onClick={() => setRemoved([...removed, item.name])}>
                     删掉
                   </button>
@@ -119,6 +136,13 @@ export function Competitors({ list, busy, onFind, onSave }) {
               )
             })}
           </ul>
+          {hidden > 0 ? (
+            <div className="actions">
+              <button type="button" className="button" onClick={() => setShown(shown + SHOWN_AT_FIRST)}>
+                再显示 {Math.min(hidden, SHOWN_AT_FIRST)} 个
+              </button>
+            </div>
+          ) : null}
           <label>
             漏了的竞品，写在这里，用逗号分开
             <input value={added} onChange={(event) => setAdded(event.target.value)} />

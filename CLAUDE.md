@@ -91,9 +91,10 @@ it is true, with one sentence of why.
 7. Cost: can this make the API bill grow without a limit? Is there a cap, and are the calls counted?
 
 ## Working method
-- When one task opens more than one pull request and they change the same file (docs included), the later pull
-  request is built on the branch of the earlier one (its base is the earlier branch), not on main. Write the order
-  in which they must be merged in the report. This stops merge conflicts.
+- Never open a pull request whose base is not main (no stacked pull requests). The owner twice merged a stacked pull request
+  before its base was changed, and the code went into the old branch. Changes that touch the same files go into one pull
+  request. When they must be split, wait until the first one is merged into main, then start the next from main, and write in
+  the report: "tell me to continue after you merge number N".
 - Write the plan before the work. Say what will change, what will not, and how it will be checked.
 - Every task list has verification steps. A task without a way to check it is not finished.
 - Change only the code the task is about. Write down what else you noticed, in the report, and do not fix it.
