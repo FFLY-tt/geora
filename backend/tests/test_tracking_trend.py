@@ -154,7 +154,7 @@ class MilestoneTests(unittest.TestCase):
 class SimulationTests(unittest.TestCase):
     """
     Made up data: 30 questions with their own chance of a mention, a baseline of 2 rounds (3 answers per question each), then 4 weekly
-    rounds. The verdict is read at the 4 week rolling rate. The seeds are fixed so the numbers are the same every time.
+    rounds. The verdict (a 95 percent interval) is read at the 4 week rolling rate. The seeds are fixed so the numbers are the same every time.
     """
 
     RUNS = 150
@@ -177,7 +177,7 @@ class SimulationTests(unittest.TestCase):
         found = self.verdicts(0.2, lift, seed=11)
         rate = found[trend.VERDICT_UP] / self.RUNS
         print(f"\n[simulation] real rise on 8 questions, found Up in {rate:.0%} of {self.RUNS} runs")
-        self.assertGreater(rate, 0.6)  # measured about 0.79: a rise of this size is found in about four runs out of five
+        self.assertGreater(rate, 0.5)  # measured about 0.75 with 600 runs: a rise of this size is found in about three runs out of four
         self.assertEqual(found[trend.VERDICT_DOWN], 0)
 
     def test_a_real_fall_is_found(self):
@@ -185,14 +185,14 @@ class SimulationTests(unittest.TestCase):
         found = self.verdicts(0.4, drop, seed=12)
         rate = found[trend.VERDICT_DOWN] / self.RUNS
         print(f"\n[simulation] real fall on 10 questions, found Down in {rate:.0%} of {self.RUNS} runs")
-        self.assertGreater(rate, 0.6)  # measured about 0.72
+        self.assertGreater(rate, 0.4)  # measured about 0.56 with 600 runs
 
     def test_data_that_did_not_change_is_almost_never_called_a_change(self):
         for base_p, seed in ((0.2, 21), (0.4, 22), (0.1, 23)):
             found = self.verdicts(base_p, lambda p: p, seed=seed)
             false_rate = (found[trend.VERDICT_UP] + found[trend.VERDICT_DOWN]) / self.RUNS
             print(f"\n[simulation] no change, mention chance about {base_p:.0%}: called a change in {false_rate:.1%} of {self.RUNS} runs")
-            self.assertLess(false_rate, 0.25)  # measured between 6% and 16%; the aim is about 10%
+            self.assertLess(false_rate, 0.15)  # measured between 4% and 8% with 600 runs; the aim is about 5%
 
     def test_nothing_ever_mentioned_stays_within(self):
         found = self.verdicts(0.0, lambda p: p, seed=24)

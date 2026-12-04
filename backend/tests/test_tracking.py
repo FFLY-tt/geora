@@ -588,7 +588,7 @@ class RouteTests(TrackingCase):
         self.assertTrue(state["category"]["ready"])
         self.assertEqual((state["draft"], state["active"], state["baseline"]), (None, None, None))
         status, _, body = self.api("POST", "/draft", {"actor": "anna"})
-        self.assertEqual((status, body["detail"]), (409, "Confirm the competitors of this customer first."))
+        self.assertEqual((status, body["detail"]), (409, "请先保存这个客户的竞品名单。"))
         self.assertEqual(self.api("PUT", "/competitors", {"selected": []})[0], 409)  # no list yet
         self.assertEqual(self.api("POST", "/competitors/start")[0], 200)
         status, _, saved = self.api("PUT", "/competitors", {"selected": NAMES, "added": NAMES, "reviewer": "anna"})
@@ -599,7 +599,7 @@ class RouteTests(TrackingCase):
         draft = made["draft"]
         self.assertTrue(draft["ready"])
         status, _, stale = self.api("POST", "/draft/approve", {"revision": 9})
-        self.assertEqual((status, stale["detail"]), (409, "Someone changed this draft. Please reload the page and look again."))
+        self.assertEqual((status, stale["detail"]), (409, "有人改过这份草稿。请刷新页面再看。"))
         status, _, body = self.api("PUT", "/draft/questions/2", {"text": "Another question?", "revision": 0})
         self.assertEqual(status, 422)
         status, _, approved = self.api("POST", "/draft/approve", {"revision": draft["revision"], "actor": "founder"})

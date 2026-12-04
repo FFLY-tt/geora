@@ -15,6 +15,7 @@ import requests
 
 from agent import draft_writer
 from agent.runtime import tools as runtime_tools
+from api.admin_text import zh
 from api import main as api_main
 from api import task_routes
 from shared import task_states
@@ -257,7 +258,7 @@ class DecisionTests(ApprovalCase):
         self.edit(1, body="First person.")
         status, _, body = self.edit(1, body="Second person, who saw version 1.")
         self.assertEqual(status, 409)
-        self.assertIn("newer copy", body["detail"])
+        self.assertIn("更新的一份", body["detail"])
         self.assertEqual(self.detail()["draft"]["body"], "First person.")
 
     def test_two_edits_at_the_same_moment_make_one_new_version(self):
@@ -301,7 +302,7 @@ class DecisionTests(ApprovalCase):
         self.assertTrue(self.detail()["draft"]["unsupported_claims"])
         for body in ({"version": 1}, {"version": 1, "confirmed_unsupported_claims": False}):
             status, _, answer = self.api("POST", f"/tasks/{self.task.id}/approve", body)
-            self.assertEqual((status, answer["detail"]), (422, task_routes.NEED_CHECK))
+            self.assertEqual((status, answer["detail"]), (422, zh(task_routes.NEED_CHECK)))
         self.assertEqual(self.detail()["task"]["status"], task_states.AWAITING_APPROVAL)
         self.assertIsNone(tasks.get_approval(self.task.id))
         self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "confirmed_unsupported_claims": True})[0], 200)
@@ -320,7 +321,7 @@ class DecisionTests(ApprovalCase):
         self.assertTrue(draft_writer.open_fact_markers(tasks.get(self.task.id).content["draft"]))
         for body in ({"version": 1}, {"version": 1, "confirmed_unsupported_claims": True}):
             status, _, answer = self.api("POST", f"/tasks/{self.task.id}/approve", body)
-            self.assertEqual((status, answer["detail"]), (422, "Fill in or remove every missing fact before approving."))
+            self.assertEqual((status, answer["detail"]), (422, "批准以前，请把缺的事实补上，或者把标记删掉。"))
         self.assertEqual(self.detail()["task"]["status"], task_states.AWAITING_APPROVAL)
         self.assertIsNone(tasks.get_approval(self.task.id))
         self.assertEqual(self.edit(1, body="Now it says 40 customers.")[0], 200)  # removing the marker opens the way
@@ -340,7 +341,7 @@ class DecisionTests(ApprovalCase):
         self.make_draft()
         for reason in ("", "   "):
             status, _, body = self.api("POST", f"/tasks/{self.task.id}/reject", {"version": 1, "reason": reason})
-            self.assertEqual((status, body["detail"]), (422, "Please say why you reject this draft."))
+            self.assertEqual((status, body["detail"]), (422, "请说一下为什么退回这份稿子。"))
         self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/reject", {"version": 1})[0], 422)
         self.assertEqual(self.detail()["task"]["status"], task_states.AWAITING_APPROVAL)
         status, _, rejected = self.api("POST", f"/tasks/{self.task.id}/reject", {"version": 1, "reason": " Too  generic. ", "approver": "founder"})
@@ -433,14 +434,14 @@ class RetryTests(ApprovalCase):
         for index in range(4):
             facts.delete_fact(self.workspace, f"extra_{index}")
         status, _, body = self.api("POST", f"/tasks/{self.task.id}/retry")
-        self.assertEqual((status, body["detail"]), (422, "Add at least 5 facts about the product before writing a draft."))
+        self.assertEqual((status, body["detail"]), (422, "写稿以前，请先添加至少 5 条产品事实。"))
 
 
 class FactCountTests(ApprovalCase):
     def test_a_task_cannot_be_written_with_fewer_than_five_facts_and_the_page_says_why(self):
         facts.delete_fact(self.workspace, "extra_0")
         listed = self.api("GET", f"/workspaces/{self.workspace}/tasks")[2]["tasks"][0]
-        self.assertEqual((listed["can_write"], listed["write_blocked"]), (False, "Add at least 5 facts about the product before writing a draft."))
+        self.assertEqual((listed["can_write"], listed["write_blocked"]), (False, "写稿以前，请先添加至少 5 条产品事实。"))
         self.assertEqual(self.detail()["task"]["write_blocked"], listed["write_blocked"])
         status, _, body = self.api("POST", f"/tasks/{self.task.id}/write")
         self.assertEqual((status, body["detail"]), (422, listed["write_blocked"]))

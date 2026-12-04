@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from api.admin_text import AdminRoute
 from api.fact_routes import require_admin
 from agent import draft_writer
 from agent.connectors import wordpress
@@ -24,7 +25,7 @@ from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)], route_class=AdminRoute)
 
 STATUS_NAMES = task_states.ALL_STATES
 NEED_REASON = "Please say why you reject this draft."

@@ -100,6 +100,10 @@ it is true, with one sentence of why.
 - Done means the tests pass. Never say "done" for a change whose tests were not run.
 
 ## Language
+- Exception: the /admin page is only for the founder, so its interface text is simple Chinese (short, spoken sentences,
+  buttons are verbs). Customer pages stay in English. Code, comments, commit messages and logs stay in English also for /admin.
+  The messages the api sends to /admin are turned into Chinese at the edge (backend/api/admin_text.py); a test fails when a
+  fixed message of an admin route is not covered.
 - Always reply to the repo owner in Simplified Chinese: explanations, questions, progress updates,
   and final reports.
 - Keep these in English: code, code comments, commit messages, branch names, file contents,
@@ -117,7 +121,7 @@ it is true, with one sentence of why.
   `GEMINI_MAX_DIAGNOSES_PER_DAY` (default 10) diagnoses start per day with it. CI has no Google login, so tests use
   fake responses. The engine of the VPS is decided later.
 - Fact library: `cd backend && venv/bin/python scripts/facts_file.py import scripts/examples/geora_facts.json --by founder --create`
-  loads geora's own facts and brand voice. The fact routes (`/api/workspaces/{id}/facts` and more) answer only when
+  loads geora's own facts and brand voice. The fact routes (`/api/admin/workspaces/{id}/facts` and more) answer only when
   `ADMIN_TOKEN` is set in `backend/.env` and the header `X-Admin-Token` carries it.
 - Backend venv is per machine, never copied: `python3.13 -m venv backend/venv`, then
   `pip install -r backend/requirements.txt`, and `pip install -e backend` once, so the code can be started from any folder.
@@ -135,7 +139,9 @@ it is true, with one sentence of why.
   In development the page asks its own address for `/api` and the dev server passes it to port 8000
   (`DEV_API_TARGET` changes that). For a build, set `VITE_API_BASE_URL` to the api address.
 - Database tables are created by Alembic. After the database exists and `DATABASE_URL` is in `backend/.env`:
-  `cd backend && venv/bin/alembic upgrade head`. Roll back everything with `alembic downgrade base`.
+  `cd backend && venv/bin/alembic upgrade head`. Run migration commands one at a time and stop at the first failure: never chain
+  them with `;`. Never run `alembic downgrade` on the development database unless the founder asks for it in words (a rollback drops
+  tables and their data). Test a downgrade on the test database.
   After a model change in `backend/shared/db/models.py`, write a new migration with
   `alembic revision --autogenerate -m "short message"`, read it, and run `alembic check`.
 - Test database (once per Mac): `/opt/homebrew/opt/postgresql@16/bin/psql -d postgres -c "CREATE DATABASE geora_test OWNER geora_app;"`

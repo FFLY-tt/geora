@@ -138,3 +138,11 @@ can see (see `CLAUDE.md`).
 | R43 | 2026-12-01 | The result of one domain is saved for 7 days. Asking again inside 7 days returns the same result and the page names the date of the next fresh check. |
 | R44 | 2026-12-01 | The free result shows a normal range of the mention count, from a bootstrap by question, and no counts per tier. |
 | R45 | 2026-12-01 | A paying customer who is logged in is guided from the free page to the weekly tracking report (after T4.1). |
+
+
+## The admin page (recorded 2026-12-04)
+
+| # | Date | Requirement |
+|---|---|---|
+| R46 | 2026-12-04 | /admin is only for the founder. Its interface text is simple Chinese: short spoken sentences, each block says only what it is and what to do, buttons are verbs, nothing explains how the system works inside. Pages that customers see stay in English. |
+| R47 | 2026-12-04 | The planning assistant's summaries and explanations for the founder are also simple and easy to understand, with no technical tone. |

@@ -5,9 +5,9 @@ For each weekly round of a question set, the rolling rate is the mention rate ov
 when fewer exist), counted per question and then drawn again by question (diagnosis/tracking_stats.py), so the normal range is the
 same wider-of-two range as everywhere else.
 
-The verdict compares the rolling rate with the baseline rate. The difference "rolling minus baseline" gets a 90 percent interval from
+The verdict compares the rolling rate with the baseline rate. The difference "rolling minus baseline" gets a 95 percent interval from
 a paired cluster bootstrap: the questions are drawn again with replacement, the same draw is used for the rolling counts and the
-baseline counts, and the difference is taken in every draw. The 5th and 95th percentile of the differences are the interval.
+baseline counts, and the difference is taken in every draw. The 2.5th and 97.5th percentile of the differences are the interval.
 - the whole interval above 0: "Up, beyond normal wobble"
 - the whole interval below 0: "Down, beyond normal wobble"
 - otherwise (an end of the interval on 0 counts as crossing it): "Within normal wobble"
@@ -27,6 +27,9 @@ from diagnosis import tracking_stats
 from shared.config import settings
 from shared.db.repositories import tracking as repo
 
+# The interval of the verdict is 95 percent (decided 2026-12-04): a customer is told that an effect is beyond normal wobble only when it
+# is clear, so the verdict errs towards "within". The normal range drawn on the chart stays at 90 percent.
+COMPARE_INTERVAL_PERCENT = 95
 VERDICT_UP = "Up, beyond normal wobble"
 VERDICT_DOWN = "Down, beyond normal wobble"
 VERDICT_WITHIN = "Within normal wobble"
@@ -75,7 +78,7 @@ def compare(rolling: list[tuple[int, int]], base: list[tuple[int, int]]) -> dict
         drawn = rng.choices(pairs, k=len(pairs))
         differences.append(sum(r[0] for r, _ in drawn) / sum(r[1] for r, _ in drawn) - sum(b[0] for _, b in drawn) / sum(b[1] for _, b in drawn))
     differences.sort()
-    tail = (100 - tracking_stats.INTERVAL_PERCENT) / 200
+    tail = (100 - COMPARE_INTERVAL_PERCENT) / 200
     low, high = tracking_stats._percentile(differences, tail), tracking_stats._percentile(differences, 1 - tail)
     verdict = VERDICT_UP if low > 0 else VERDICT_DOWN if high < 0 else VERDICT_WITHIN
     return {

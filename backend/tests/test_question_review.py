@@ -451,7 +451,7 @@ class RouteTests(ReviewCase):
         self.assertEqual(found["competitors"]["status"], "candidates")
 
         status, _, body = self.api("POST", f"/categories/{CATEGORY_ID}/draft", {"actor": "founder"})
-        self.assertEqual((status, body["detail"]), (409, "The list of competitors has not been reviewed yet. Please review it first."))
+        self.assertEqual((status, body["detail"]), (409, "竞品名单还没保存过。请先保存。"))
 
         status, _, kept = self.api("PUT", f"/categories/{CATEGORY_ID}/competitors", {"selected": ["Jscrambler", "Reflectiz", "Source Defense"], "reviewer": "founder"})
         self.assertEqual((status, kept["competitors"]["status"]), (200, "approved"))
@@ -471,10 +471,10 @@ class RouteTests(ReviewCase):
         self.assertEqual((status, edited["draft"]["ready"]), (200, False))
         status, _, body = self.api("POST", f"/categories/{CATEGORY_ID}/draft/approve", {"revision": edited["draft"]["revision"], "actor": "founder"})
         self.assertEqual(status, 422)
-        self.assertIn("Question 1", body["detail"])
+        self.assertIn("第 1 题", body["detail"])
 
         stale = self.api("PUT", f"/categories/{CATEGORY_ID}/draft/questions/1", {"text": "Which tool shows every tracker on a site?", "revision": draft["revision"]})
-        self.assertEqual((stale[0], stale[2]["detail"]), (409, "Someone changed this draft. Please reload the page and look again."))
+        self.assertEqual((stale[0], stale[2]["detail"]), (409, "有人改过这份草稿。请刷新页面再看。"))
 
         status, _, fixed = self.api("PUT", f"/categories/{CATEGORY_ID}/draft/questions/0", {"text": TIER1[0], "revision": edited["draft"]["revision"], "actor": "anna"})
         status, _, approved = self.api("POST", f"/categories/{CATEGORY_ID}/draft/approve", {"revision": fixed["draft"]["revision"], "actor": "founder"})
@@ -491,9 +491,9 @@ class RouteTests(ReviewCase):
         self.assertEqual((status, saved["competitors"]["aliases"]), (200, {"Jscrambler": ["Acme Guard"]}))
         self.assertEqual(self.api("GET", f"/categories/{CATEGORY_ID}/competitors")[2]["competitors"]["aliases"], {"Jscrambler": ["Acme Guard"]})
         status, _, bad = self.api("PUT", f"/categories/{CATEGORY_ID}/competitors", {**body, "merged": [{"name": "Jscrambler", "aliases": ["Reflectiz"]}, {"name": "Source Defense", "aliases": ["Reflectiz"]}]})
-        self.assertEqual((status, bad["detail"]), (422, "Reflectiz is in more than one group."))
+        self.assertEqual((status, bad["detail"]), (422, "“Reflectiz”出现在不止一个组里。"))
         status, _, bad = self.api("PUT", f"/categories/{CATEGORY_ID}/competitors", {**body, "merged": [{"name": "Jscrambler", "aliases": ["Nobody"]}]})
-        self.assertEqual((status, bad["detail"]), (422, "Nobody is not in the list."))
+        self.assertEqual((status, bad["detail"]), (422, "“Nobody”不在名单里。"))
 
     def test_the_new_draft_route(self):
         self.approve_names()
@@ -502,7 +502,7 @@ class RouteTests(ReviewCase):
             status, _, again = self.api("POST", f"/categories/{CATEGORY_ID}/draft/replace", {"revision": made["draft"]["revision"], "actor": "founder"})
             self.assertEqual((status, again["draft"]["ready"]), (200, True))
             status, _, stale = self.api("POST", f"/categories/{CATEGORY_ID}/draft/replace", {"revision": 7, "actor": "founder"})
-        self.assertEqual((status, stale["detail"]), (409, "Someone changed this draft. Please reload the page and look again."))
+        self.assertEqual((status, stale["detail"]), (409, "有人改过这份草稿。请刷新页面再看。"))
         self.assertEqual(self.api("POST", f"/categories/{CATEGORY_ID}/draft/replace", {"revision": 0}, token=None)[0], 401)
 
     def test_a_service_that_is_down_gives_one_plain_sentence(self):
@@ -510,7 +510,7 @@ class RouteTests(ReviewCase):
 
         with patch.object(citation_engine, "_post_deepseek_json", side_effect=requests.ConnectionError("boom")):
             status, _, body = self.api("POST", f"/categories/{CATEGORY_ID}/competitors/find")
-        self.assertEqual((status, body["detail"]), (503, "A service we need is not available right now. Please try again later."))
+        self.assertEqual((status, body["detail"]), (503, "需要用的服务现在用不了。请稍后再试。"))
         self.assertEqual(self.api("GET", "/categories/missing/draft")[0], 404)
 
 

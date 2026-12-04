@@ -10,6 +10,7 @@ import requests
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from api.admin_text import AdminRoute
 from api.fact_routes import require_admin
 from diagnosis import competitor_candidates, question_review
 from shared import providers
@@ -18,7 +19,7 @@ from shared.db.repositories import question_sets as repo
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/admin/question-sets", dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api/admin/question-sets", dependencies=[Depends(require_admin)], route_class=AdminRoute)
 
 NOT_REVIEWED = "The list of competitors has not been reviewed yet. Please review it first."
 OLD_DRAFT = "Someone changed this draft. Please reload the page and look again."
