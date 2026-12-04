@@ -451,6 +451,14 @@ describe('the other pages', () => {
     assert.doesNotMatch(after, /算同一个/)
   })
 
+  test('a name added by hand says so and is not counted as named by the AI', () => {
+    const list = { ...LIST, candidates: [{ name: 'Acme Guard', mentions: 0, source: 'manual' }, { name: 'Reflectiz', mentions: 4, source: 'answers' }] }
+    const text = visibleText(sets({ competitors: list })).all
+    assert.match(text, /Acme Guard 手动添加/)
+    assert.match(text, /Reflectiz AI 提到 4 次/)
+    assert.doesNotMatch(text, /AI 提到 0 次/)
+  })
+
   test('the words of states, kinds, jobs and the log are plain', () => {
     for (const text of [...Object.values(STATE_TEXT), ...Object.values(KIND_TEXT), ...Object.values(JOB_TEXT), stateText('x'), kindText('x')]) {
       assertClean(text, text)
@@ -628,5 +636,24 @@ describe('the tracking page', () => {
     assert.match(waiting, /还没被提到。/)
     assert.match(waiting, /第 5 题：第一次出现，继续观察。/)
     assert.match(visibleText(panel({ trend: trend('mentioned', { series: [] }) })).all, /图表要等第一轮每周追踪做完才有。/)
+  })
+
+  test('with fewer than three weekly points there is no chart, only the numbers and a sentence', () => {
+    const roll = { rate: 0.3, low: 0.2, high: 0.4 }
+    const point = (n) => ({ round_id: `p${n}`, seq: n, set_version: 1, finished_at: `2026-12-0${n}T10:00:00Z`, rolling: roll, baseline_rate: 0.1, model_changed: false })
+    const group = { rolling: roll, comparison: { rolling_rate: 0.3, baseline_rate: 0.1, difference: 0.2, low: 0.1, high: 0.3, verdict: 'Within normal wobble' } }
+    const trend = (n) => ({
+      state: 'mentioned', threshold: 0.05, window: 4, set_version: 1, waiting_for_baseline: false, set_changes: [], milestones: [], baseline_difference: { rate_points: 3.4 }, per_question: [],
+      series: Array.from({ length: n }, (_, i) => point(i + 1)), latest: { rounds_in_window: n, groups: { all: group, free_check: group, customer: group } },
+    })
+    const one = panel({ trend: trend(1) })
+    assert.match(visibleText(one).all, /再测 2 周就能看到趋势线。/)
+    assert.doesNotMatch(one, /<svg/)
+    assert.match(visibleText(one).all, /滚动比例是 30%/)
+    assert.match(visibleText(panel({ trend: trend(2) })).all, /再测 1 周就能看到趋势线。/)
+    const three = panel({ trend: trend(3) })
+    assert.match(three, /<svg/)
+    assert.doesNotMatch(visibleText(three).all, /再测/)
+    assertClean(visibleText(one).ours, 'one point')
   })
 })
