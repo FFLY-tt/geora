@@ -6,13 +6,14 @@ Rules: every time is timestamptz in UTC. Structured results are JSONB. A cache t
 an expires_at column, and readers compare it with the clock. Nothing deletes old rows on a timer.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Computed,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -671,3 +672,20 @@ class TrackingSchedule(Base):
         CheckConstraint("weekday BETWEEN 0 AND 6", name="weekday_range"),
         CheckConstraint("hour BETWEEN 0 AND 23", name="hour_range"),
     )
+
+
+class UsageCounter(Base):
+    """
+    A count per scope, key and UTC day, for the limits against abuse and cost: new free diagnoses per IP (the key is a salted hash, never the
+    address), emails and review requests per IP, and calls per provider. The row is added or raised by one atomic statement that also
+    checks the limit, so two requests at once cannot both take the last place.
+    """
+
+    __tablename__ = "usage_counters"
+
+    scope: Mapped[str] = mapped_column(Text, primary_key=True)
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, server_default="0")
+
+    __table_args__ = (CheckConstraint("count >= 0", name="count_not_negative"),)

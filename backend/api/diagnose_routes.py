@@ -10,9 +10,10 @@ handlers are in api/main.py.
 import asyncio
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from api import abuse
 from diagnosis import normal_range, pipeline
 from diagnosis.competitors import CompetitorInputError, parse_competitors, signature
 from diagnosis.leads_store import save_lead
@@ -74,7 +75,7 @@ def _requester_competitors(entry: dict, text: str | None) -> list[dict]:
 
 
 @router.post("/api/diagnoses")
-async def start_diagnosis(request: DiagnosisRequest) -> JSONResponse:
+async def start_diagnosis(request: DiagnosisRequest, http_request: Request) -> JSONResponse:
     """
     Start a diagnosis, or join one that already exists.
 
@@ -99,6 +100,9 @@ async def start_diagnosis(request: DiagnosisRequest) -> JSONResponse:
         logger.info("Diagnosis %s: answered from the stored result for %s", diagnosis_id, request.domain)
         return JSONResponse(_status_body(diagnosis_id, "done", 100, _DONE_TEXT, result=_shape(cached)))
 
+    # New work from here on: the token, the budget of the day and the places of this IP are checked first. A stored result above costs nothing
+    # and needs none of them.
+    ip_key = await asyncio.to_thread(abuse.guard_new_diagnosis, request.turnstile_token, abuse.client_ip(http_request))
     key = pipeline.job_key(request.company_name, request.domain)
     engine = settings.answer_engine
     limit = settings.gemini_max_diagnoses_per_day if engine == "vertex_gemini" else None
@@ -107,8 +111,14 @@ async def start_diagnosis(request: DiagnosisRequest) -> JSONResponse:
             jobs.enqueue, key, request.company_name, request.domain, competitors, engine, limit
         )
     except jobs.DailyLimitReached as error:
+        await asyncio.to_thread(abuse.give_back, ip_key)
         logger.warning("Diagnosis refused for %s: %s", request.domain, error)
         raise HTTPException(status_code=429, detail=DAILY_LIMIT_MESSAGE)
+    except Exception:
+        await asyncio.to_thread(abuse.give_back, ip_key)
+        raise
+    if not created:
+        await asyncio.to_thread(abuse.give_back, ip_key)
     if created:
         logger.info("Diagnosis %s: queued for %s", job.id, request.domain)
     else:
@@ -143,7 +153,7 @@ async def read_diagnosis(diagnosis_id: str, competitors: str | None = None) -> d
 
 
 @router.post("/api/diagnoses/{diagnosis_id}/notify")
-async def notify_when_ready(diagnosis_id: str, request: NotifyRequest) -> dict:
+async def notify_when_ready(diagnosis_id: str, request: NotifyRequest, http_request: Request) -> dict:
     """
     A visitor whose check waits for the questions of a new kind of product leaves an email. The address is kept on the
     job, and also as a lead. Saying it again with the same address changes nothing.
@@ -153,6 +163,7 @@ async def notify_when_ready(diagnosis_id: str, request: NotifyRequest) -> dict:
     job = await asyncio.to_thread(jobs.get, diagnosis_id)
     if job is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND_MESSAGE)
+    await asyncio.to_thread(abuse.guard_lead, abuse.client_ip(http_request))
     await asyncio.to_thread(jobs.set_notify_email, job.id, request.email)
     await asyncio.to_thread(save_lead, request.email, job.company_name, job.domain, [])
     logger.info("Diagnosis %s: an email was left to send the result to", job.id)
@@ -170,12 +181,13 @@ async def queue_health() -> dict:
 
 
 @router.post("/api/capture-lead")
-async def capture_lead(request: LeadCaptureRequest) -> dict:
+async def capture_lead(request: LeadCaptureRequest, http_request: Request) -> dict:
     """
     Store a captured lead (email left by the user to receive their
     diagnosis report). Only validates the request and delegates to
     leads_store.save_lead; storage logic itself lives there.
     """
+    await asyncio.to_thread(abuse.guard_lead, abuse.client_ip(http_request))
     await asyncio.to_thread(
         save_lead,
         request.email,

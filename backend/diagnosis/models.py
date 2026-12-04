@@ -20,6 +20,8 @@ class DiagnosisRequest(BaseModel):
         description="Optional. Up to 5 competitors, comma separated, each 'Name' or 'Name (domain.com)'. Counted in the answers already collected; no extra AI calls.",
     )
 
+    turnstile_token: str | None = Field(None, max_length=2048, description="The token the page got from Cloudflare Turnstile.")
+
     @field_validator("domain")
     @classmethod
     def _domain_is_a_website_address(cls, value: str) -> str:
