@@ -280,6 +280,9 @@ const MILESTONE_TEXT = {
   'Seen once only': '只出现过一次',
 }
 
+// Fewer points than this make no line worth drawing.
+const MIN_POINTS = 3
+
 const GROUP_NAMES = {
   all: '全部题目',
   free_check: '和免费诊断相同的 15 道题',
@@ -294,6 +297,7 @@ const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString('zh-CN', { mo
 function TrendChart({ trend }) {
   const series = trend.series.filter((point) => point.rolling)
   if (series.length === 0) return <p className="hint">图表要等第一轮每周追踪做完才有。</p>
+  if (series.length < MIN_POINTS) return <p className="notice">再测 {MIN_POINTS - series.length} 周就能看到趋势线。</p>
   const width = 640
   const height = 220
   const pad = { left: 44, right: 12, top: 12, bottom: 28 }
@@ -391,7 +395,9 @@ function Trend({ trend }) {
           : '已被提到。一开始 AI 就提到过公司，所以重点看和基线比的趋势。'}
       </p>
       <TrendChart trend={trend} />
-      <p className="hint">线是最近 {trend.window} 轮的滚动比例。色带是它的正常范围。虚线是基线。某一周下面有菱形，说明那周 AI 用了不一样的模型。</p>
+      {trend.series.filter((p) => p.rolling).length >= MIN_POINTS ? (
+        <p className="hint">线是最近 {trend.window} 轮的滚动比例。色带是它的正常范围。虚线是基线。某一周下面有菱形，说明那周 AI 用了不一样的模型。</p>
+      ) : null}
       <Verdicts trend={trend} />
       {notYet ? (
         <div>
