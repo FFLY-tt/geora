@@ -354,7 +354,7 @@ class SecretTests(WordPressCase):
         no_key = Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret", wordpress_allow_local=True)
         with patch.object(secret_box, "settings", no_key):
             status, _, body = self.api("PUT", f"/workspaces/{self.workspace}/wordpress", {"site_url": self.site.url, "username": USER, "app_password": "x y"})
-            self.assertEqual((status, body["detail"]), (503, "SECRETS_KEY is not set, so no secret can be stored or used."))
+            self.assertEqual((status, body["detail"]), (503, "还没有设置存密码用的密钥，所以不能存也不能用密码。"))
             self.publish(task)
             self.assertEqual(self.work(), "failed")
             self.assertEqual(agent_jobs.latest_for_key(f"publish_wordpress:{task.id}").error_reason, "SECRETS_KEY is not set, so no secret can be stored or used.")
@@ -383,7 +383,7 @@ class SecretTests(WordPressCase):
     def test_no_connection_means_no_job(self):
         task = self.approved_task()
         status, body = self.publish(task)
-        self.assertEqual((status, body["detail"]), (422, "Connect a WordPress site to this company first."))
+        self.assertEqual((status, body["detail"]), (422, "请先给这家公司连上 WordPress 网站。"))
         self.assertEqual(agent_jobs.list_for_workspace(self.workspace), [])
 
 

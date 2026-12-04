@@ -3,20 +3,20 @@ import { External } from './Markdown'
 import { moment } from './words'
 
 const GROUPS = {
-  1: { title: 'Group 1: general questions', hint: 'Short questions about the whole kind of product. They name no product.' },
-  2: { title: 'Group 2: specific situations', hint: 'Each question has one situation, such as a type of company or a need. They name no product.' },
-  3: { title: 'Group 3: comparisons', hint: 'Questions that compare products or ask for an alternative. They may name a competitor from the kept list.' },
+  1: { title: '第一档：大词，比如“最好的 CRM 软件”', hint: '问整个行业的短问题。题里不写任何产品名。' },
+  2: { title: '第二档：具体场景，比如“适合牙科诊所的 CRM”', hint: '每道题只有一个场景，比如某种公司或某个需求。题里不写任何产品名。' },
+  3: { title: '第三档：对比和替代品，比如“HubSpot 的替代品”', hint: '拿产品做对比，或者找替代品。题里可以写你勾上的竞品名。' },
 }
 
 const ACTION_TEXT = {
-  draft_created: 'Made the draft',
-  question_edited: 'Changed a question',
-  question_removed: 'Removed a question',
-  question_regenerated: 'Asked for a new question',
-  approved: 'Approved and locked the set',
-  discarded: 'Threw the draft away',
-  draft_replaced: 'Threw the draft away to make a new one',
-  diagnoses_released: 'Started the diagnoses that were waiting',
+  draft_created: '生成了草稿',
+  question_edited: '改了一道题',
+  question_removed: '删掉了一道题',
+  question_regenerated: '换了一道题',
+  approved: '批准并锁定了这套题',
+  discarded: '不要这份草稿了',
+  draft_replaced: '丢掉旧草稿，重新生成了一份',
+  diagnoses_released: '放行了在等的诊断',
 }
 
 export function Competitors({ list, busy, onFind, onSave }) {
@@ -51,24 +51,24 @@ export function Competitors({ list, busy, onFind, onSave }) {
     .map((name) => name.trim())
     .filter(Boolean)
   return (
-    <section className="panel" aria-label="Competitors">
-      <h3>Competitors that questions may name</h3>
+    <section className="panel" aria-label="竞品">
+      <h3>第一步：挑出真正的竞品</h3>
       <p className="hint">
-        The names come from the answers we saved for this kind of product. Keep the ones that are real competitors. Only kept names are used in group 3 questions. When two names are the same product, say so on the second name. Questions use the first name, and an answer that names either one counts once.
+        下面是 AI 回答里提到过的产品。勾上真正的竞品。只有勾上的，才会出现在对比题里。
       </p>
       <div className="actions">
         <button type="button" className="button" disabled={busy} onClick={onFind}>
-          Find competitors
+          重新从 AI 回答里找
         </button>
         {list ? (
           <span className="hint">
-            {list.status === 'approved' ? `Reviewed by ${list.reviewed_by} on ${moment(list.reviewed_at)}.` : 'Not reviewed yet.'}
+            {list.status === 'approved' ? `已保存，${moment(list.reviewed_at)}。` : '还没保存过。'}
           </span>
         ) : null}
       </div>
       {list ? (
         <>
-          {names.length === 0 ? <p className="hint">No names were found yet.</p> : null}
+          {names.length === 0 ? <p className="hint">还没有找到名字。</p> : null}
           <ul className="plain-list">
             {names.map((item) => {
               const isAlias = Boolean(sameAs[item.name])
@@ -89,19 +89,19 @@ export function Competitors({ list, busy, onFind, onSave }) {
                   <span className="hint">
                     {isAlias ? (
                       <>
-                        Counted with <External>{sameAs[item.name]}</External>.
+                        和 <External>{sameAs[item.name]}</External> 算同一个。
                       </>
                     ) : (
                       <>
-                        Named in {count} answers{aliasesOf(item.name).length > 0 ? ' with the other ways of writing it' : ''}. Found by {item.source === 'manual' ? 'a person' : item.source === 'answers' ? 'reading the answers' : item.source === 'known list' ? 'our own list' : 'the answers and our own list'}.
+                        AI 提到 {count} 次
                       </>
                     )}
                   </span>{' '}
                   {mainsWithAliases.has(item.name) ? null : (
                     <label className="inline-field">
-                      Same product as
+                      是不是别的名字的另一种写法？
                       <select value={sameAs[item.name] ?? ''} onChange={(event) => pickSame(item.name, event.target.value)}>
-                        <option value="">Not the same as another name</option>
+                        <option value="">不是，它是独立的产品</option>
                         {names
                           .filter((other) => other.name !== item.name && !sameAs[other.name])
                           .map((other) => (
@@ -113,14 +113,14 @@ export function Competitors({ list, busy, onFind, onSave }) {
                     </label>
                   )}{' '}
                   <button type="button" className="link-button" onClick={() => setRemoved([...removed, item.name])}>
-                    Take it out
+                    删掉
                   </button>
                 </li>
               )
             })}
           </ul>
           <label>
-            Add names of your own. Separate them with commas.
+            漏了的竞品，写在这里，用逗号分开
             <input value={added} onChange={(event) => setAdded(event.target.value)} />
           </label>
           <div className="actions">
@@ -130,7 +130,7 @@ export function Competitors({ list, busy, onFind, onSave }) {
               disabled={busy}
               onClick={() => onSave({ selected: [...kept, ...extra].filter((name) => !removed.includes(name) && !sameAs[name]), added: extra, removed, merged })}
             >
-              Save the kept names
+              保存竞品名单
             </button>
           </div>
         </>
@@ -145,23 +145,23 @@ export function QuestionRow({ item, busy, onEdit, onRemove, onNew }) {
   return (
     <li className="question-row">
       <label>
-        <span className="hint">Question {item.index + 1}</span>
+        <span className="hint">第 {item.index + 1} 题</span>
         <textarea rows={2} value={text} onChange={(event) => setText(event.target.value)} />
       </label>
       {item.issues.length > 0 ? (
         <p className="notice notice-bad">
-          This question has a problem: <External>{item.issues[0]}</External>
+          这道题有问题：<External>{item.issues[0]}</External>
         </p>
       ) : null}
       <div className="actions">
         <button type="button" className="button" disabled={busy || !changed || !text.trim()} onClick={() => onEdit(item.index, text)}>
-          Save this change
+          保存修改
         </button>
         <button type="button" className="button" disabled={busy} onClick={() => onNew(item.index)}>
-          Ask for a new question
+          换一道
         </button>
         <button type="button" className="button" disabled={busy || !item.question.trim()} onClick={() => onRemove(item.index)}>
-          Remove
+          删掉
         </button>
       </div>
     </li>
@@ -173,25 +173,26 @@ function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, o
   const [sureNew, setSureNew] = useState(false)
   if (!draft) {
     return (
-      <section className="panel" aria-label="Draft">
-        <h3>The next set of questions</h3>
-        <p className="hint">There is no draft. A draft is checked by you before the free check uses it.</p>
+      <section className="panel" aria-label="草稿">
+        <h3>第二步：生成 15 道题</h3>
+        <p className="hint">还没有草稿。你检查并批准以后，免费诊断才会用这套题。</p>
         <div className="actions">
           <button type="button" className="button button-main" disabled={busy || competitors?.status !== 'approved'} onClick={onMake}>
-            Make a draft
+            生成题目，大约 30 秒
           </button>
-          {competitors?.status !== 'approved' ? <span className="hint">Review the competitors first.</span> : null}
+          {competitors?.status !== 'approved' ? <span className="hint">请先保存竞品名单。</span> : null}
         </div>
       </section>
     )
   }
   return (
-    <section className="panel" aria-label="Draft">
-      <h3>Draft number {draft.version}</h3>
-      <p className="hint">The free check does not use this draft. It uses it only after you approve it. After that it is locked and cannot change.</p>
+    <section className="panel" aria-label="草稿">
+      <h3>第二步：生成 15 道题</h3>
+      <p className="hint">这是第 {draft.version} 份草稿。你批准以前，免费诊断不会用它。批准以后它就锁死，不能再改。</p>
+      <h3>第三步：检查题目</h3>
       {draft.problems.length > 0 ? (
         <div className="notice notice-bad" role="alert">
-          <p>You cannot approve yet.</p>
+          <p>还有 {draft.problems.length} 道题没通过。</p>
           <ul className="plain-list">
             {draft.problems.map((problem, index) => (
               <li key={index}>
@@ -201,12 +202,12 @@ function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, o
           </ul>
         </div>
       ) : (
-        <p className="notice notice-good">Every check passed. You can approve this draft.</p>
+        <p className="notice notice-good">全部通过，可以批准</p>
       )}
       {[1, 2, 3].map((group) => (
         <div key={group}>
           <h4>
-            {GROUPS[group].title}. {draft.counts[String(group)]} of 5.
+            {GROUPS[group].title}。已有 {draft.counts[String(group)]} 道，共 5 道。
           </h4>
           <p className="hint">{GROUPS[group].hint}</p>
           <ul className="plain-list question-list">
@@ -220,44 +221,44 @@ function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, o
       ))}
       <div className="actions">
         <button type="button" className="button button-main" disabled={busy || !draft.ready} onClick={onApprove}>
-          Approve and lock this set
+          批准并锁定
         </button>
         {sureNew ? (
           <>
             <button type="button" className="button button-bad" disabled={busy || competitors?.status !== 'approved'} onClick={() => { setSureNew(false); onReplace() }}>
-              Yes, make a new draft
+              确定，重新生成
             </button>
             <button type="button" className="button" onClick={() => setSureNew(false)}>
-              Keep this draft
+              留着这份草稿
             </button>
           </>
         ) : (
           <button type="button" className="button" disabled={busy || competitors?.status !== 'approved'} onClick={() => setSureNew(true)}>
-            Make a new draft
+            按新的竞品名单重新生成
           </button>
         )}
         {sure ? (
           <>
             <button type="button" className="button button-bad" disabled={busy} onClick={() => { setSure(false); onDiscard() }}>
-              Yes, throw it away
+              确定，不要了
             </button>
             <button type="button" className="button" onClick={() => setSure(false)}>
-              Keep it
+              留着
             </button>
           </>
         ) : (
           <button type="button" className="button" disabled={busy} onClick={() => setSure(true)}>
-            Throw the draft away
+            不要这份草稿
           </button>
         )}
       </div>
       {reviews.length > 0 ? (
         <details className="log">
-          <summary>Who did what</summary>
+          <summary>修改记录</summary>
           <ul className="plain-list">
             {reviews.map((line, index) => (
               <li key={index}>
-                {ACTION_TEXT[line.action] ?? 'Changed the draft'} by <External>{line.actor}</External> on {moment(line.at)}.
+                {moment(line.at)}，<External>{line.actor}</External>：{ACTION_TEXT[line.action] ?? '改了草稿'}。
               </li>
             ))}
           </ul>
@@ -271,10 +272,10 @@ function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, o
 export default function QuestionSetsPanel({ categories, categoryId, onPick, competitors, draft, reviews, busy, message, handlers }) {
   const chosen = categories.find((item) => item.category_id === categoryId)
   return (
-    <section className="panel" aria-label="Question sets">
-      <h2>Question sets</h2>
+    <section className="panel" aria-label="问题集">
+      <h2>问题集</h2>
       <p className="hint">
-        Every free check asks the same questions for the same kind of product. You check the questions here before they are used. A set that is approved never changes. A change makes a new set.
+        这里决定免费诊断在每个行业问 AI 哪 15 道题。批准以后就锁死，以后的测量都用这套题。
       </p>
       {message ? (
         <p className="notice notice-bad" role="alert">
@@ -282,10 +283,10 @@ export default function QuestionSetsPanel({ categories, categoryId, onPick, comp
         </p>
       ) : null}
       {categories.length === 0 ? (
-        <p className="hint">There is no kind of product yet.</p>
+        <p className="hint">还没有行业。</p>
       ) : (
         <label className="inline-field">
-          Kind of product
+          选行业
           <select value={categoryId} onChange={(event) => onPick(event.target.value)}>
             {categories.map((item) => (
               <option key={item.category_id} value={item.category_id}>
@@ -297,7 +298,7 @@ export default function QuestionSetsPanel({ categories, categoryId, onPick, comp
       )}
       {chosen ? (
         <p className="hint">
-          The free check uses set number {chosen.current_version}. {chosen.tiered ? 'It has three groups of questions.' : 'It has no groups yet.'}
+          现在免费诊断用的是第 {chosen.current_version} 套题。{chosen.tiered ? '' : '这套题还没分档。'}
         </p>
       ) : null}
       {chosen ? (

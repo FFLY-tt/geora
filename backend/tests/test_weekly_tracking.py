@@ -403,7 +403,7 @@ class RouteTests(WeeklyCase):
         status, _, saved = self.api("PUT", "/weekly/schedule", {"weekday": 3, "hour": 15, "timezone": "UTC"})
         self.assertEqual((status, saved["schedule"]["weekday"], saved["schedule"]["hour"], saved["schedule"]["timezone"]), (200, 3, 15, "UTC"))
         status, _, refused = self.api("PUT", "/weekly/schedule", {"weekday": 3, "hour": 15, "timezone": "Mars/Olympus"})
-        self.assertEqual((status, refused["detail"]), (422, "We do not know this time zone."))
+        self.assertEqual((status, refused["detail"]), (422, "不认识这个时区。"))
         self.assertEqual(self.api("PUT", "/weekly/schedule", {"weekday": 9, "hour": 15})[0], 422)
         self.assertEqual(repo.get_schedule(self.workspace_id)["weekday"], 3)
 
@@ -411,7 +411,7 @@ class RouteTests(WeeklyCase):
         with session_scope() as session:
             session.execute(text("DELETE FROM tracking_schedules"))
         status, _, refused = self.api("POST", "/weekly/pause")
-        self.assertEqual((status, refused["detail"]), (409, "Start the weekly tracking first."))
+        self.assertEqual((status, refused["detail"]), (409, "请先开始每周追踪。"))
         status, _, state = self.api("GET", "")
         self.assertEqual((state["schedule"]["started"], state["schedule"]["can_start"]), (False, True))
         status, _, started = self.api("POST", "/weekly/start", {"weekday": 1, "hour": 8, "timezone": "UTC"})

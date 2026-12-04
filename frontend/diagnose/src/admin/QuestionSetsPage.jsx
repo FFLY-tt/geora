@@ -14,7 +14,7 @@ export default function QuestionSetsPage({ api, lostToken }) {
 
   const fail = useCallback(
     (error) => {
-      if (!lostToken(error)) setMessage(error instanceof AdminError ? error.message : 'Something went wrong. Please try again.')
+      if (!lostToken(error)) setMessage(error instanceof AdminError ? error.message : '出错了。请再试一次。')
     },
     [lostToken],
   )

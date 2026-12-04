@@ -265,7 +265,7 @@ class FactRoutesTests(FactCase):
         self.assertEqual(status, 422)
         self.assertIn("source", str(body))
         status, _, body = self._call("GET", "/api/admin/workspaces/999999/facts")
-        self.assertEqual((status, body["detail"]), (404, "We could not find this workspace."))
+        self.assertEqual((status, body["detail"]), (404, "找不到这家公司。"))
 
     def test_the_brand_voice_and_the_check_work_through_the_api(self):
         base = f"/api/admin/workspaces/{self.workspace}"

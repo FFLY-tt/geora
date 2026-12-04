@@ -1,6 +1,6 @@
 // Keeps the approval page readable for people who are not technical. It renders the real components with data shaped like
 // the answers of the backend, reads every piece of text a visitor can see, and fails when our own text breaks the rules
-// in CLAUDE.md: no ( ) [ ] { }, no dashes, no vertical bars, no slash used to separate things, none of the internal words.
+// in CLAUDE.md: no ( ) [ ] { } and no full width brackets, no dashes, no vertical bars, no slash used to separate things, none of the internal words.
 // The words of the draft itself, the titles of tasks and the reasons of the planner are not interface text: they are the
 // document under review, or words from the plan. They are marked data-external and are left out of this check.
 import { after, before, describe, test } from 'node:test'
@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { startRenderer, visibleText } from '../testSupport/pageText.js'
 import { JOB_TEXT, KIND_TEXT, STATE_TEXT, dollars, factError, kindText, logText, moment, stateText } from './words.js'
 
-const FORBIDDEN_CHARACTERS = /[()[\]{}|—–−]/
+const FORBIDDEN_CHARACTERS = /[()[\]{}|—–−（）【】「」]/
 const FORBIDDEN_SEPARATORS = /\s-\s|--|\s\/\s|->/
 const INTERNAL_WORDS =
   /\b(reliance|presence|gap|coverage|citations?|unknown|layers?|method|versions?|cache|cached|engine|judg(?:e)?ments?|beta|confidence interval|wilson)\b/i
@@ -121,7 +121,7 @@ const CASES = {
   'a task with no draft that can be written': detail({ draft: null, version: 1, versions: [], task: { status: 'proposed', can_write: true, has_draft: false } }),
   'a draft being written': detail({ draft: null, version: 1, versions: [], task: { status: 'proposed', has_draft: false }, job: { status: 'running', error: null } }),
   'a task that cannot be written for lack of facts': detail({
-    draft: null, version: 1, versions: [], task: { status: 'proposed', has_draft: false, can_write: false, write_blocked: 'Add at least 5 facts about the product before writing a draft.' },
+    draft: null, version: 1, versions: [], task: { status: 'proposed', has_draft: false, can_write: false, write_blocked: '写稿以前，请先添加至少 5 条产品事实。' },
   }),
   'a draft that failed to write': detail({
     draft: null, version: 1, versions: [], task: { status: 'failed', has_draft: false, can_retry: true, failure_reason: 'The step did not work after 3 tries.' },
@@ -137,44 +137,44 @@ describe('the task page', () => {
   }
 
   test('an error message of the page is plain too', () => {
-    const text = visibleText(page(detail(), { message: 'Someone saved a newer copy of this draft. Please reload the page and look again.' })).ours
+    const text = visibleText(page(detail(), { message: '有人存了更新的一份稿子。请刷新页面再看。' })).ours
     assertClean(text, 'error')
-    assert.match(text, /newer copy/)
+    assert.match(text, /更新的一份/)
   })
 
   test('the claims without a fact are marked in the text and the missing facts are listed at the top', () => {
     const markup = page(detail())
     assert.match(markup, /<span data-external="true" class="mark mark-claim">It costs 99 dollars a month<\/span>/)
     assert.match(markup, /mark mark-needed/)
-    assert.ok(markup.indexOf('Facts we still need') < markup.indexOf('The draft'))
+    assert.ok(markup.indexOf('还缺这些事实') < markup.indexOf('>稿子<'))
     assert.match(markup, /SOC 2 status/)
   })
 
   test('the decision buttons are shown only while the draft waits for a decision', () => {
-    assert.match(page(CASES['a draft that waits for a decision']), /Approve this draft/)
+    assert.match(page(CASES['a draft that waits for a decision']), /批准这份稿子/)
     for (const label of ['an approved draft', 'a rejected draft', 'a task with no draft that can be written']) {
-      assert.doesNotMatch(page(CASES[label]), /Approve this draft/, label)
+      assert.doesNotMatch(page(CASES[label]), /批准这份稿子/, label)
     }
-    assert.match(page(CASES['a task with no draft that can be written']), /Write a draft/)
-    assert.doesNotMatch(page(CASES['a draft being written']), /Write a draft/)
+    assert.match(page(CASES['a task with no draft that can be written']), />写稿</)
+    assert.doesNotMatch(page(CASES['a draft being written']), />写稿</)
   })
 
   test('a failed task can be tried again and a task with too few facts says why instead of offering to write', () => {
-    assert.match(page(CASES['a draft that failed to write']), /Try again/)
-    assert.doesNotMatch(page(CASES['a draft that failed to write']), /There is no draft for this task/)
+    assert.match(page(CASES['a draft that failed to write']), /再试一次/)
+    assert.doesNotMatch(page(CASES['a draft that failed to write']), /这个任务还没有稿子/)
     const blocked = page(CASES['a task that cannot be written for lack of facts'])
-    assert.match(blocked, /Add at least 5 facts about the product before writing a draft\./)
-    assert.doesNotMatch(blocked, /Write a draft/)
-    assert.doesNotMatch(page(CASES['a draft that waits for a decision']), /Try again/)
+    assert.match(blocked, /写稿以前，请先添加至少 5 条产品事实。/)
+    assert.doesNotMatch(blocked, />写稿</)
+    assert.doesNotMatch(page(CASES['a draft that waits for a decision']), /再试一次/)
   })
 
   test('the publish button shows only for an approved draft and only with a site connected', () => {
-    assert.match(page(CASES['an approved draft with a site connected']), /Publish to WordPress/)
-    assert.match(page(CASES['an approved draft that failed to publish']), /Publish to WordPress/)
+    assert.match(page(CASES['an approved draft with a site connected']), /发布到 WordPress/)
+    assert.match(page(CASES['an approved draft that failed to publish']), /发布到 WordPress/)
     for (const label of ['an approved draft with no site', 'an approved draft being published', 'a published draft', 'a draft that waits for a decision', 'a rejected draft']) {
-      assert.doesNotMatch(page(CASES[label]), /Publish to WordPress/, label)
+      assert.doesNotMatch(page(CASES[label]), /发布到 WordPress/, label)
     }
-    assert.match(page(CASES['an approved draft with no site']), /Connect a WordPress site/)
+    assert.match(page(CASES['an approved draft with no site']), /连上 WordPress 网站/)
   })
 
   test('a published draft shows the link to the post and the note about the schema', () => {
@@ -184,13 +184,13 @@ describe('the task page', () => {
   })
 
   test('the edit button is shown for a draft that can still change and not after the decision', () => {
-    assert.match(page(CASES['a draft that waits for a decision']), /Edit the text/)
-    assert.doesNotMatch(page(CASES['an approved draft']), /Edit the text/)
+    assert.match(page(CASES['a draft that waits for a decision']), /改文字/)
+    assert.doesNotMatch(page(CASES['an approved draft']), /改文字/)
   })
 
   test('the reason of a rejection and who decided are shown', () => {
     const text = visibleText(page(CASES['a rejected draft'])).all
-    assert.match(text, /Rejected by founder/)
+    assert.match(text, /已退回，批准人是 founder/)
     assert.match(text, /Too generic/)
   })
 
@@ -206,7 +206,7 @@ describe('the task list', () => {
     { id: 'a', kind: 'pages-for-ai', title: 'Write pages for AI to read on acme.com', status: 'proposed', priority: 85, cost_estimate_usd: 0.3, has_draft: false, can_write: true },
     { id: 'b', kind: 'list-inclusion', title: 'Get Acme into a list on example.com', status: 'proposed', priority: 60, cost_estimate_usd: 0.4, has_draft: false, can_write: false },
     { id: 'd', kind: 'pages-for-ai', title: 'Write pages for AI to read on beta.com', status: 'failed', priority: 10, cost_estimate_usd: 0.3, has_draft: false, can_write: false, can_retry: true },
-    { id: 'e', kind: 'comparison-page', title: 'Write a comparison page: Acme and Other', status: 'proposed', priority: 10, cost_estimate_usd: 0.3, has_draft: false, can_write: false, write_blocked: 'Add at least 5 facts about the product before writing a draft.' },
+    { id: 'e', kind: 'comparison-page', title: 'Write a comparison page: Acme and Other', status: 'proposed', priority: 10, cost_estimate_usd: 0.3, has_draft: false, can_write: false, write_blocked: '写稿以前，请先添加至少 5 条产品事实。' },
     { id: 'c', kind: 'comparison-page', title: 'Write a comparison page: Acme and Rival', status: 'awaiting_approval', priority: 40, cost_estimate_usd: 0.3, has_draft: true, can_write: false },
   ]
   const states = Object.keys(STATE_TEXT)
@@ -224,16 +224,16 @@ describe('the task list', () => {
   })
 
   test('only a task that can be written has the write button', () => {
-    assert.equal((list().match(/Write a draft/g) ?? []).length, 1)
-    assert.equal((list().match(/Try again/g) ?? []).length, 1)
-    assert.match(list(), /Add at least 5 facts/)
+    assert.equal((list().match(/>写稿</g) ?? []).length, 1)
+    assert.equal((list().match(/再试一次/g) ?? []).length, 1)
+    assert.match(list(), /至少 5 条产品事实/)
   })
 })
 
 describe('the other pages', () => {
   test('the token page and a bare draft are plain', () => {
     assertClean(visibleText(renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: '', checking: false }))).ours, 'token page')
-    assertClean(visibleText(renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: 'That token is not right.', checking: false }))).ours, 'token error')
+    assertClean(visibleText(renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: '口令不对。', checking: false }))).ours, 'token error')
     assert.match(renderToStaticMarkup(createElement(Markdown, { text: '## Hi', claims: [] })), /<h3>/)
   })
 
@@ -263,9 +263,9 @@ describe('the other pages', () => {
     const text = visibleText(markup).all
     assert.match(text, /price/)
     assert.match(text, /https:\/\/example.com\/pricing/)
-    assert.match(text, /Nov 30, 2026/)
-    assert.equal((markup.match(/>Change</g) ?? []).length, 2)
-    assert.equal((markup.match(/>Remove</g) ?? []).length, 2)
+    assert.match(text, /2026年11月30日/)
+    assert.equal((markup.match(/>修改</g) ?? []).length, 2)
+    assert.equal((markup.match(/>删掉</g) ?? []).length, 2)
     assert.match(markup, /<span data-external="true"[^>]*>Plans start at 49 dollars/)
   })
 
@@ -274,28 +274,28 @@ describe('the other pages', () => {
     assert.match(markup, /value="warm and direct"/)
     assert.match(markup, /value="team, plain"/)
     assert.match(markup, /value="synergy"/)
-    assert.match(markup, /<button type="submit" class="button button-main" disabled="">Add the fact</)
-    assert.match(facts({ facts: [], voice: null }), /There are no facts yet/)
-    assert.match(facts({ facts: [], voice: null }), /No voice is saved yet/)
+    assert.match(markup, /<button type="submit" class="button button-main" disabled="">添加</)
+    assert.match(facts({ facts: [], voice: null }), /还没有事实/)
+    assert.match(facts({ facts: [], voice: null }), /还没有存语气/)
   })
 
   test('the approve button waits for the check while a claim has no fact, and not otherwise', () => {
     const waiting = page(CASES['a draft that waits for a decision'])
-    assert.match(waiting, /I checked every highlighted claim/)
-    assert.match(waiting, /<button type="button" class="button button-main" disabled="">Approve this draft</)
+    assert.match(waiting, /标出的说法我都看过了/)
+    assert.match(waiting, /<button type="button" class="button button-main" disabled="">批准这份稿子</)
     const backed = page(CASES['a draft with every claim backed'])
-    assert.doesNotMatch(backed, /I checked every highlighted claim/)
-    assert.match(backed, /<button type="button" class="button button-main">Approve this draft</)
+    assert.doesNotMatch(backed, /标出的说法我都看过了/)
+    assert.match(backed, /<button type="button" class="button button-main">批准这份稿子</)
   })
 
   test('a draft with a missing fact marker cannot be approved, whatever else is ticked', () => {
     const markup = page(CASES['a draft that waits for a decision'])
-    assert.match(markup, /Fill in or remove every missing fact before approving\./)
-    assert.match(markup, /<button type="button" class="button button-main" disabled="">Approve this draft</)
+    assert.match(markup, /批准以前，请把缺的事实补上，或者把标记删掉。/)
+    assert.match(markup, /<button type="button" class="button button-main" disabled="">批准这份稿子</)
     const clean = page(CASES['a draft with every claim backed'])
-    assert.doesNotMatch(clean, /Fill in or remove every missing fact/)
+    assert.doesNotMatch(clean, /批准以前，请把缺的事实补上/)
     const markedSchema = page(detail({ draft: { ...DRAFT, body: 'Clean.', unsupported_claims: [], schema: '{"a": "[FACT NEEDED: price]"}' } }))
-    assert.match(markedSchema, /Fill in or remove every missing fact/)
+    assert.match(markedSchema, /批准以前，请把缺的事实补上/)
   })
 
   test('what the fact library says when it refuses is rewritten in plain words', () => {
@@ -305,7 +305,7 @@ describe('the other pages', () => {
       '[{"loc": ["body", "value"]}]', '',
     ]
     for (const refusal of REFUSALS) assertClean(factError(refusal), refusal)
-    assert.equal(factError('source is needed'), 'Please fill in the source box.')
+    assert.equal(factError('source is needed'), '请填写“来源”这一格。')
     assert.doesNotMatch(factError('use_words must be a list of words'), /use_words/)
   })
 
@@ -339,37 +339,37 @@ describe('the other pages', () => {
   test('the question set page is plain in every state', () => {
     assertClean(visibleText(sets()).ours, 'a draft that is ready')
     const broken = draftOf({
-      ready: false, counts: { 1: 4, 2: 5, 3: 5 }, problems: ['Tier 1 has 4 questions and needs 5.', 'Question 3 contains the product name Jscrambler.'],
-      questions: draftOf().questions.map((item) => (item.index === 2 ? { ...item, issues: ['contains the product name Jscrambler'] } : item)),
+      ready: false, counts: { 1: 4, 2: 5, 3: 5 }, problems: ['第 1 档有 4 道题，需要 5 道。', '第 3 题里面有产品名：Jscrambler。'],
+      questions: draftOf().questions.map((item) => (item.index === 2 ? { ...item, issues: ['里面有产品名：Jscrambler'] } : item)),
     })
     assertClean(visibleText(sets({ draft: broken })).ours, 'a draft with problems')
     assertClean(visibleText(sets({ draft: null, reviews: [] })).ours, 'no draft')
     assertClean(visibleText(sets({ competitors: null, draft: null, categoryId: 'web' })).ours, 'no competitors yet')
     assertClean(visibleText(sets({ categories: [], categoryId: '' })).ours, 'no categories')
-    assertClean(visibleText(sets({ message: 'Someone changed this draft. Please reload the page and look again.' })).ours, 'an error')
+    assertClean(visibleText(sets({ message: '有人改过这份草稿。请刷新页面再看。' })).ours, 'an error')
   })
 
   test('a draft can be approved only when every check passed', () => {
-    assert.match(sets(), /<button type="button" class="button button-main">Approve and lock this set</)
-    const broken = draftOf({ ready: false, problems: ['Tier 1 has 4 questions and needs 5.'] })
+    assert.match(sets(), /<button type="button" class="button button-main">批准并锁定</)
+    const broken = draftOf({ ready: false, problems: ['第 1 档有 4 道题，需要 5 道。'] })
     const markup = sets({ draft: broken })
-    assert.match(markup, /<button type="button" class="button button-main" disabled="">Approve and lock this set</)
-    assert.match(markup, /You cannot approve yet/)
-    assert.doesNotMatch(sets(), /You cannot approve yet/)
+    assert.match(markup, /<button type="button" class="button button-main" disabled="">批准并锁定</)
+    assert.match(markup, /还有 \d+ 道题没通过/)
+    assert.doesNotMatch(sets(), /还有 \d+ 道题没通过/)
   })
 
   test('a draft can be made only from a list of competitors that was reviewed', () => {
-    assert.match(sets({ draft: null }), /<button type="button" class="button button-main">Make a draft</)
+    assert.match(sets({ draft: null }), /<button type="button" class="button button-main">生成题目，大约 30 秒</)
     const waiting = sets({ draft: null, competitors: { ...LIST, status: 'candidates', selected: [], reviewed_by: null, reviewed_at: null } })
-    assert.match(waiting, /<button type="button" class="button button-main" disabled="">Make a draft</)
-    assert.match(waiting, /Review the competitors first/)
+    assert.match(waiting, /<button type="button" class="button button-main" disabled="">生成题目，大约 30 秒</)
+    assert.match(waiting, /请先保存竞品名单/)
   })
 
   test('a new draft can replace the current one, only after a list of competitors was reviewed, and the log says so', () => {
-    assert.match(sets(), /<button type="button" class="button">Make a new draft</)
+    assert.match(sets(), /<button type="button" class="button">按新的竞品名单重新生成</)
     const waiting = sets({ competitors: { ...LIST, status: 'candidates', selected: [], reviewed_by: null, reviewed_at: null } })
-    assert.match(waiting, /<button type="button" class="button" disabled="">Make a new draft</)
-    assert.doesNotMatch(sets({ draft: null }), /Make a new draft/)
+    assert.match(waiting, /<button type="button" class="button" disabled="">按新的竞品名单重新生成</)
+    assert.doesNotMatch(sets({ draft: null }), /按新的竞品名单重新生成/)
     assertClean(visibleText(sets()).all, 'new draft button')
   })
 
@@ -382,23 +382,23 @@ describe('the other pages', () => {
       },
     })
     const text = visibleText(joined)
-    assert.match(text.all, /Counted with Reflectiz ?\./)
-    assert.match(text.all, /Named in 5 answers with the other ways of writing it\./)
-    assert.equal((joined.match(/Same product as/g) ?? []).length, 3, 'a first name that has other names has no choice, the others have one')
+    assert.match(text.all, /和 Reflectiz 算同一个/)
+    assert.match(text.all, /AI 提到 5 次/)
+    assert.equal((joined.match(/是不是别的名字的另一种写法/g) ?? []).length, 3, 'a first name that has other names has no choice, the others have one')
     assert.equal((joined.match(/type="checkbox"/g) ?? []).length, 3, 'an alias has no box of its own')
     assertClean(text.all, 'joined names')
-    assert.doesNotMatch(sets(), /Counted with/)
+    assert.doesNotMatch(sets(), /算同一个/)
   })
 
   test('the questions are in three groups of five, with the kept competitors ticked, and the names of products are marked as not ours', () => {
     const markup = sets()
-    for (const title of ['Group 1: general questions', 'Group 2: specific situations', 'Group 3: comparisons']) assert.match(markup, new RegExp(title))
-    assert.equal((markup.match(/Ask for a new question/g) ?? []).length, 15)
+    for (const title of ['第一档：大词', '第二档：具体场景', '第三档：对比和替代品']) assert.match(markup, new RegExp(title))
+    assert.equal((markup.match(/换一道/g) ?? []).length, 15)
     assert.match(markup, /<input type="checkbox" checked=""\/?>\s*<span data-external="true">Reflectiz</)
     assert.doesNotMatch(markup, /<input type="checkbox" checked=""\/?>\s*<span data-external="true">Jscrambler</)
     assert.match(markup, /<textarea rows="2">Which tool is best for team 0/)
-    assert.match(markup, /Who did what/)
-    assert.match(visibleText(markup).all, /Changed a question by anna on Dec 2, 2026/)
+    assert.match(markup, /修改记录/)
+    assert.match(visibleText(markup).all, /2026年12月2日.*anna\s*：改了一道题/)
   })
 
   test('the words of states, kinds, jobs and the log are plain', () => {
@@ -410,7 +410,7 @@ describe('the other pages', () => {
   })
 
   test('moments and money are shown the way a person reads them', () => {
-    assert.match(moment('2026-11-30T20:05:00Z'), /^Nov 30, 2026/)
+    assert.match(moment('2026-11-30T20:05:00Z'), /^2026年11月30日/)
     assert.equal(moment(''), '')
     assert.equal(moment('nonsense'), '')
     assert.equal(dollars('0.0156'), '$0.0156')
@@ -437,7 +437,7 @@ describe('the tracking page', () => {
     category: { ready: true, category_id: 'web', category_name: 'Web Script Monitoring', version: 5 },
     facts: 5,
     competitors: { status: 'approved', reviewed_by: 'anna', reviewed_at: '2026-12-02T10:00:00Z', selected: ['Reflectiz'], aliases: {}, candidates: [{ name: 'Reflectiz', mentions: 3, source: 'category list' }] },
-    draft: null, reviews: [], active: null, rounds: [], baseline: null, next_round: { can_start: false, reason: 'Approve the questions first.' }, gap_days: 2, engine: 'vertex_gemini',
+    draft: null, reviews: [], active: null, rounds: [], baseline: null, next_round: { can_start: false, reason: '请先批准题目。' }, gap_days: 2, engine: 'vertex_gemini',
   }
   const panel = (over = {}, props = {}) => renderToStaticMarkup(createElement(TrackingPanel, { state: { ...STATE, ...over }, busy: false, message: '', shown: null, handlers, ...props }))
   const DRAFT = { version: 1, revision: 0, ready: true, problems: [], counts: { 1: 5, 2: 5, 3: 5 }, questions: questions() }
@@ -457,9 +457,9 @@ describe('the tracking page', () => {
       'no competitors yet': { competitors: null },
       'competitors not confirmed': { competitors: { ...STATE.competitors, status: 'candidates' } },
       'a draft': { draft: DRAFT },
-      'a draft with problems': { draft: { ...DRAFT, ready: false, problems: ['Question 16 repeats a question of the category.'] } },
-      'locked questions and a running round': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [{ ...ROUND, status: 'running', summary: {} }], next_round: { can_start: false, reason: 'The first round has not finished yet.' } },
-      'a failed round': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [{ ...ROUND, status: 'failed', error_reason: 'The round did not finish after several tries. Please try again later.', summary: {} }] },
+      'a draft with problems': { draft: { ...DRAFT, ready: false, problems: ['第 16 题和行业里的一道题重复了。'] } },
+      'locked questions and a running round': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [{ ...ROUND, status: 'running', summary: {} }], next_round: { can_start: false, reason: '第一轮还没做完。' } },
+      'a failed round': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [{ ...ROUND, status: 'failed', error_reason: '这一轮试了好几次都没做完。请稍后再试。', summary: {} }] },
       'two rounds and a locked baseline': { active: { version: 1, approved_by: 'anna', approved_at: '2026-12-02T10:00:00Z' }, rounds: [ROUND, { ...ROUND, id: 'r2', seq: 2 }], baseline: BASELINE },
     }
     const locked = { active: { version: 2 }, baseline: BASELINE, rounds: [ROUND, { ...ROUND, id: 'r2', seq: 2 }] }
@@ -470,78 +470,113 @@ describe('the tracking page', () => {
     states['weekly tracking paused'] = { ...locked, schedule: { ...ON, state: 'paused', next_run: null } }
     states['a week that was not run'] = {
       ...locked, schedule: ON,
-      rounds: [...locked.rounds, { ...WEEK, status: 'skipped', summary: {}, error_reason: 'This customer is at the monthly limit for calls, so this week was not run.' }],
+      rounds: [...locked.rounds, { ...WEEK, status: 'skipped', summary: {}, error_reason: '这个客户这个月的调用已到上限，所以这周没做。' }],
     }
     states['a round with a changed model'] = { ...locked, schedule: ON, rounds: [...locked.rounds, { ...WEEK, summary: { ...WEEK.summary, model_changed: true } }] }
     states['the old questions run next to the new ones'] = {
       ...locked, schedule: { ...ON, parallel_until: '2027-01-04T14:00:00Z' },
       rounds: [...locked.rounds, WEEK], previous: { version: 1, rounds: [{ ...WEEK, id: 'w0' }], baseline: BASELINE },
     }
+    const roll = (rate) => ({ rate, low: rate / 2, high: rate * 1.6, mentions: 5, answers: 90, questions: 29 })
+    const cmp = (verdict, low, high) => ({ rolling_rate: 0.3, baseline_rate: 0.2, difference: 0.1, low, high, verdict })
+    const TREND = {
+      state: 'mentioned', threshold: 0.05, window: 4, set_version: 1, waiting_for_baseline: false, set_changes: [], milestones: [],
+      baseline_difference: { rate_points: 3.4 }, per_question: [{ question: 0, mentions: 2, answers: 12 }],
+      series: [1, 2, 3].map((n) => ({ round_id: `w${n}`, seq: n, set_version: 1, finished_at: `2026-12-0${n}T10:00:00Z`, rolling: roll(0.1 * n), baseline_rate: 0.2, baseline_low: 0.1, baseline_high: 0.3, model_changed: n === 2 })),
+      latest: { rounds_in_window: 3, groups: { all: { rolling: roll(0.3), comparison: cmp('Up, beyond normal wobble', 0.02, 0.18) }, free_check: { rolling: roll(0.2), comparison: cmp('Within normal wobble', -0.05, 0.1) }, customer: { rolling: roll(0.1), comparison: cmp('Down, beyond normal wobble', -0.2, -0.03) } } },
+    }
+    states['a trend that is up'] = { ...locked, trend: TREND }
+    states['a trend with a changed set'] = { ...locked, trend: { ...TREND, set_changes: [{ set_version: 2, at: '2026-12-02T10:00:00Z' }], series: TREND.series.map((p, i) => ({ ...p, set_version: i < 1 ? 1 : 2 })) } }
+    states['not yet mentioned with milestones'] = {
+      ...locked,
+      trend: { ...TREND, state: 'not_yet_mentioned', milestones: [{ question: 4, text: 'Which tool (really)?', status: 'First seen, watching' }, { question: 7, text: 'Another?', status: 'Seen again' }] },
+    }
+    states['a trend with one point and a new baseline to come'] = { ...locked, trend: { ...TREND, waiting_for_baseline: true, series: TREND.series.slice(0, 1), latest: { rounds_in_window: 1, groups: { all: { rolling: roll(0.3) } } } } }
     for (const [name, over] of Object.entries(states)) assertClean(visibleText(panel(over)).ours, name)
-    assertClean(visibleText(panel({}, { message: 'The second round can start on December 4.' })).ours, 'a refusal')
+    assertClean(visibleText(panel({}, { message: '第二轮可以从 12月4日开始。' })).ours, 'a refusal')
   })
 
   test('the questions are 15 fixed ones and 15 that can be changed, and a question that names the customer says it is not asked', () => {
     const markup = panel({ draft: DRAFT })
-    assert.equal((markup.match(/Ask for a new question/g) ?? []).length, 15)
-    assert.match(markup, /This question names the customer, so it is not asked\./)
-    assert.match(markup, /<button type="button" class="button button-main">Approve and lock these questions</)
-    assert.match(panel({ draft: { ...DRAFT, ready: false, problems: ['x'] } }), /<button type="button" class="button button-main" disabled="">Approve and lock these questions</)
+    assert.equal((markup.match(/换一道/g) ?? []).length, 15)
+    assert.match(markup, /这道题里有客户的名字，所以不问。/)
+    assert.match(markup, /<button type="button" class="button button-main">批准并锁定</)
+    assert.match(panel({ draft: { ...DRAFT, ready: false, problems: ['x'] } }), /<button type="button" class="button button-main" disabled="">批准并锁定</)
   })
 
   test('a draft can be made only with a kind of product, confirmed competitors and three facts', () => {
-    assert.match(panel(), /<button type="button" class="button button-main">Make a draft</)
-    assert.match(panel({ facts: 2 }), /<button type="button" class="button button-main" disabled="">Make a draft</)
-    assert.match(panel({ facts: 2 }), /Add at least 3 facts about the product first\./)
-    assert.match(panel({ competitors: { ...STATE.competitors, status: 'candidates' } }), /Confirm the competitors of this customer first\./)
-    assert.match(panel({ category: { ready: false, reason: 'Run the free check for this website first, so we know its kind of product.' } }), /disabled="">Make a draft</)
+    assert.match(panel(), /<button type="button" class="button button-main">生成草稿</)
+    assert.match(panel({ facts: 2 }), /<button type="button" class="button button-main" disabled="">生成草稿</)
+    assert.match(panel({ facts: 2 }), /请先添加至少 3 条产品事实。/)
+    assert.match(panel({ competitors: { ...STATE.competitors, status: 'candidates' } }), /请先保存这个客户的竞品名单。/)
+    assert.match(panel({ category: { ready: false, reason: '请先给这个网站做一次免费诊断，这样才知道它属于哪个行业。' } }), /disabled="">生成草稿</)
   })
 
   test('the second round waits for its date and the baseline shows the combined rate, the range and the wobble', () => {
-    const waiting = visibleText(panel({ active: { version: 1 }, rounds: [ROUND], next_round: { can_start: false, reason: 'The second round can start on December 4.' } })).all
-    assert.match(waiting, /Start the second round/)
-    assert.match(waiting, /The second round can start on December 4\./)
-    assert.match(waiting, /AI mentioned the company in 9 of 87 answers, which is 10\.3%\. Normal range: 5% to 17%\./)
+    const waiting = visibleText(panel({ active: { version: 1 }, rounds: [ROUND], next_round: { can_start: false, reason: '第二轮可以从 12月4日开始。' } })).all
+    assert.match(waiting, /开始第二轮/)
+    assert.match(waiting, /第二轮可以从 12月4日开始。/)
+    assert.match(waiting, /87 个回答里有 9 个提到了公司，占 10\.3%。正常范围是 5% 到 17%。/)
     const locked = visibleText(panel({ active: { version: 1 }, rounds: [ROUND, { ...ROUND, id: 'r2', seq: 2 }], baseline: BASELINE })).all
-    assert.match(locked, /The baseline is locked/)
-    assert.match(locked, /in 15 of 174 answers, which is 8\.6%\. Normal range: 4% to 14%\./)
-    assert.match(locked, /The same 15 questions as the free check: mentioned in 4 of 84 answers, which is 4\.8%\. Normal range: 2% to 11%\./)
-    assert.match(locked, /The 15 questions written for this customer: mentioned in 11 of 90 answers/)
-    assert.match(waiting, /The same 15 questions as the free check: mentioned in 2 of 42 answers/)
-    assert.match(locked, /The difference of 3\.4 points between the two rounds is the wobble we measured\./)
-    assert.doesNotMatch(locked, /Start the (first|second) round/)
+    assert.match(locked, /基线已锁定/)
+    assert.match(locked, /174 个回答里有 15 个提到了公司，占 8\.6%。正常范围是 4% 到 14%。/)
+    assert.match(locked, /和免费诊断相同的 15 道题：84 个回答里有 4 个提到了公司，占 4\.8%。正常范围是 2% 到 11%。/)
+    assert.match(locked, /为这个客户写的 15 道题：90 个回答里有 11 个提到了公司/)
+    assert.match(waiting, /和免费诊断相同的 15 道题：42 个回答里有 2 个提到了公司/)
+    assert.match(locked, /两轮差了 3\.4 个百分点，这就是我们测到的正常起伏。/)
+    assert.doesNotMatch(locked, /开始第(一|二)轮/)
   })
 
   test('the raw answers can be opened, with the question and the answer marked as not ours', () => {
     const shown = { round: ROUND, answers: [{ question_index: 0, sample: 1, question: 'Which tool?', answer_text: 'Try Reflectiz (really).', is_hit: false }] }
     const markup = panel({ active: { version: 1 }, rounds: [ROUND] }, { shown })
-    assert.match(markup, /Hide the answers/)
+    assert.match(markup, /收起回答/)
     assert.match(markup, /<span data-external="true">Try Reflectiz/)
-    assert.match(visibleText(markup).ours, /Question 1, answer 1\. Does not mention the company\./)
+    assert.match(visibleText(markup).ours, /第 1 题，第 1 个回答。没提到公司。/)
   })
 
   test('a failed round can be tried again', () => {
     const markup = panel({ active: { version: 1 }, rounds: [{ ...ROUND, status: 'failed', error_reason: 'x', summary: {} }] })
-    assert.match(markup, /Try this round again/)
-    assert.doesNotMatch(panel({ active: { version: 1 }, rounds: [ROUND] }), /Try this round again/)
+    assert.match(markup, /这一轮再试一次/)
+    assert.doesNotMatch(panel({ active: { version: 1 }, rounds: [ROUND] }), /这一轮再试一次/)
   })
 
   test('the weekly panel starts, pauses and resumes the tracking and says when two sets run', () => {
     const locked = { active: { version: 2 }, baseline: BASELINE, rounds: [ROUND, { ...ROUND, id: 'r2', seq: 2 }] }
     const on = { started: true, state: 'active', weekday: 0, hour: 9, timezone: 'America/Toronto', next_run: '2026-12-07T14:00:00Z', parallel_until: null }
-    assert.doesNotMatch(panel({ ...locked, schedule: undefined }), /The weekly tracking/)
-    assert.doesNotMatch(panel({ active: { version: 1 }, rounds: [], schedule: { started: false, can_start: false, default: on } }), /Start the weekly tracking/)
-    assert.match(panel({ ...locked, schedule: { started: false, can_start: true, default: on } }), /<button type="button" class="button button-main">Start the weekly tracking</)
+    assert.doesNotMatch(panel({ ...locked, schedule: undefined }), /每周追踪/)
+    assert.doesNotMatch(panel({ active: { version: 1 }, rounds: [], schedule: { started: false, can_start: false, default: on } }), /开始每周追踪/)
+    assert.match(panel({ ...locked, schedule: { started: false, can_start: true, default: on } }), /<button type="button" class="button button-main">开始每周追踪</)
     const running = visibleText(panel({ ...locked, schedule: on })).all
-    assert.match(running, /The weekly tracking is on\. The next round starts on/)
-    assert.match(running, /Pause the weekly tracking/)
-    assert.match(running, /Run this week now/)
+    assert.match(running, /每周追踪开着。下一轮开始于/)
+    assert.match(running, /暂停每周追踪/)
+    assert.match(running, /现在就做这一周/)
     const paused = visibleText(panel({ ...locked, schedule: { ...on, state: 'paused', next_run: null } })).all
-    assert.match(paused, /The weekly tracking is paused/)
-    assert.match(paused, /Start it again/)
-    assert.doesNotMatch(paused, /Pause the weekly tracking/)
+    assert.match(paused, /每周追踪暂停了/)
+    assert.match(paused, /重新开始/)
+    assert.doesNotMatch(paused, /暂停每周追踪/)
     const both = visibleText(panel({ ...locked, schedule: { ...on, parallel_until: '2027-01-04T14:00:00Z' }, previous: { version: 1, rounds: [], baseline: BASELINE } })).all
-    assert.match(both, /The old questions keep running next to the new ones until/)
-    assert.match(both, /costs twice as much/)
+    assert.match(both, /旧题会和新题一起再跑到/)
+    assert.match(both, /花费是平时的两倍/)
+  })
+
+  test('the trend says up, down or within in the words of the plan, and shows first mentions only when nothing was mentioned at the start', () => {
+    const roll = { rate: 0.3, low: 0.2, high: 0.4 }
+    const group = (verdict) => ({ rolling: roll, comparison: { rolling_rate: 0.3, baseline_rate: 0.1, difference: 0.2, low: 0.1, high: 0.3, verdict } })
+    const trend = (state, extra = {}) => ({
+      state, threshold: 0.05, window: 4, set_version: 1, waiting_for_baseline: false, set_changes: [], milestones: [], baseline_difference: { rate_points: 3.4 }, per_question: [],
+      series: [{ round_id: 'a', seq: 1, set_version: 1, finished_at: '2026-12-07T10:00:00Z', rolling: roll, baseline_rate: 0.1, model_changed: true }],
+      latest: { rounds_in_window: 1, groups: { all: group('Up, beyond normal wobble'), free_check: group('Within normal wobble'), customer: group('Down, beyond normal wobble') } }, ...extra,
+    })
+    const text = visibleText(panel({ trend: trend('mentioned') })).all
+    assert.match(text, /全部题目：\s*上升，超出了正常起伏。/)
+    assert.match(text, /和免费诊断相同的 15 道题：\s*在正常起伏以内。/)
+    assert.match(text, /为这个客户写的 15 道题：\s*下降，超出了正常起伏。/)
+    assert.match(text, /基线的两轮差了 3\.4 个百分点/)
+    assert.doesNotMatch(text, /第一次被提到/)
+    const waiting = visibleText(panel({ trend: trend('not_yet_mentioned', { milestones: [{ question: 4, text: 'Which tool?', status: 'First seen, watching' }] }) })).all
+    assert.match(waiting, /还没被提到。/)
+    assert.match(waiting, /第 5 题：第一次出现，继续观察。/)
+    assert.match(visibleText(panel({ trend: trend('mentioned', { series: [] }) })).all, /图表要等第一轮每周追踪做完才有。/)
   })
 })

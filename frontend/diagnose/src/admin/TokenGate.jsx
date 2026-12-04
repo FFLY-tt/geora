@@ -5,8 +5,8 @@ export default function TokenGate({ onToken, error, checking }) {
   const [value, setValue] = useState('')
   return (
     <main className="page narrow">
-      <h1>Approval page</h1>
-      <p className="hint">This page is for the people who run geora. Enter the admin token to go on. It is kept only until you close this tab.</p>
+      <h1>后台</h1>
+      <p className="hint">这个页面只给 geora 团队用。请输入后台口令。关掉这个标签页以后，口令就不会留着了。</p>
       <form
         className="edit-form"
         onSubmit={(event) => {
@@ -15,7 +15,7 @@ export default function TokenGate({ onToken, error, checking }) {
         }}
       >
         <label>
-          Admin token
+          后台口令
           <input type="password" value={value} autoComplete="off" onChange={(event) => setValue(event.target.value)} />
         </label>
         {error ? (
@@ -25,7 +25,7 @@ export default function TokenGate({ onToken, error, checking }) {
         ) : null}
         <div className="actions">
           <button type="submit" className="button button-main" disabled={checking || !value.trim()}>
-            Open the page
+            进入
           </button>
         </div>
       </form>

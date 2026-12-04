@@ -194,6 +194,23 @@ def start_round(workspace_id: int, set_id: int, kind: str, seq: int, engine: str
         return _round(row), False
 
 
+def list_sets(workspace_id: int, statuses: tuple[str, ...]) -> list[dict]:
+    """The sets of a workspace with one of these statuses, oldest version first."""
+    with session_scope() as session:
+        rows = session.scalars(
+            select(TrackingSet).where(TrackingSet.workspace_id == workspace_id, TrackingSet.status.in_(statuses)).order_by(TrackingSet.version)
+        ).all()
+        return [_set(r) for r in rows]
+
+
+def add_to_summary(round_id: str, key: str, value) -> None:
+    """Add one key to the summary of a finished round (the trend point). The answers of the round are not touched."""
+    with session_scope() as session:
+        row = session.scalars(select(TrackingRound).where(TrackingRound.id == round_id).with_for_update()).first()
+        if row is not None:
+            row.summary = {**(row.summary or {}), key: value}
+
+
 def get_round(round_id: str) -> dict | None:
     with session_scope() as session:
         row = session.get(TrackingRound, round_id)

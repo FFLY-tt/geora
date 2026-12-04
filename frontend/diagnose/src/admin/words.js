@@ -2,42 +2,42 @@
 // kept in one place and checked by adminText.test.js.
 
 export const STATE_TEXT = {
-  proposed: 'Waiting for a draft',
-  drafted: 'Draft ready',
-  awaiting_approval: 'Waiting for your decision',
-  approved: 'Approved',
-  executed: 'Published',
-  measured: 'Measured',
-  rejected: 'Rejected',
-  failed: 'Failed',
+  proposed: '等着写稿',
+  drafted: '稿子写好了',
+  awaiting_approval: '等你决定',
+  approved: '已批准',
+  executed: '已发布',
+  measured: '已测量',
+  rejected: '已退回',
+  failed: '没做成',
 }
 
 export const KIND_TEXT = {
-  'pages-for-ai': 'Pages for AI',
-  'comparison-page': 'Comparison page',
-  'list-inclusion': 'Best tools list',
-  'article-inclusion': 'Guide or article',
-  'review-site-profile': 'Review site profile',
-  'community-answer-draft': 'Community answer',
-  'ai-readability-fix': 'Easy to read fix',
+  'pages-for-ai': '给 AI 看的页面',
+  'comparison-page': '对比页',
+  'list-inclusion': '进入榜单',
+  'article-inclusion': '进入文章',
+  'review-site-profile': '点评网站资料',
+  'community-answer-draft': '社区回答',
+  'ai-readability-fix': '让 AI 读得懂的修改',
 }
 
 export const JOB_TEXT = {
-  queued: 'Waiting for a free worker',
-  running: 'Working on it now',
-  done: 'Finished',
-  failed: 'Did not finish',
+  queued: '排队中',
+  running: '正在做',
+  done: '做完了',
+  failed: '没做成',
 }
 
-export const stateText = (state) => STATE_TEXT[state] ?? 'In progress'
-export const kindText = (kind) => KIND_TEXT[kind] ?? 'Task'
+export const stateText = (state) => STATE_TEXT[state] ?? '进行中'
+export const kindText = (kind) => KIND_TEXT[kind] ?? '任务'
 
-/** A moment as a person reads it, for example "Nov 30, 2026, 2:05 PM". Empty when there is none. */
+/** A moment as a person reads it, for example "2026年11月30日 14:05". Empty when there is none. */
 export function moment(iso) {
   if (!iso) return ''
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
+  return date.toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short', hour12: false })
 }
 
 /** Money as a person reads it. Small amounts keep four digits so that a cent is not hidden. */
@@ -49,23 +49,23 @@ export function dollars(amount) {
 }
 
 const LOG_TEXT = {
-  created: 'The task was made.',
-  step_done: 'A step finished.',
-  step_skipped: 'A step was done before, so it was not repeated.',
-  step_failed: 'A step did not work. It will be tried again.',
-  step_stopped: 'A step was stopped.',
-  draft_written: 'The draft was written.',
-  draft_checked: 'The draft was checked against the facts.',
-  draft_edited: 'The words were changed and saved as a new copy.',
-  content_changed: 'The task was updated.',
-  cap_stop: 'The work stopped because the monthly spending limit was reached.',
+  created: '任务建好了。',
+  step_done: '一步做完了。',
+  step_skipped: '这一步以前做过，这次没有重做。',
+  step_failed: '一步没做成，会再试。',
+  step_stopped: '一步被停下了。',
+  draft_written: '稿子写好了。',
+  draft_checked: '稿子对照事实检查过了。',
+  draft_edited: '文字改过了，存成了新的一份。',
+  content_changed: '任务更新了。',
+  cap_stop: '这个月的花费到上限了，所以停下了。',
 }
 
 /** One plain sentence for a line of the task log. */
 export function logText(line) {
-  if (line.event === 'moved') return `The task is now: ${stateText(line.details?.to).toLowerCase()}.`
-  if (line.event === 'decided') return line.details?.decision === 'approved' ? 'The draft was approved.' : 'The draft was rejected.'
-  return LOG_TEXT[line.event] ?? 'Something happened.'
+  if (line.event === 'moved') return `任务现在的状态：${stateText(line.details?.to)}。`
+  if (line.event === 'decided') return line.details?.decision === 'approved' ? '稿子已批准。' : '稿子已退回。'
+  return LOG_TEXT[line.event] ?? '发生了一件事。'
 }
 
 /** The sentence a person sees when the fact library refuses something. The server words are short and technical, so they are rewritten here. */
@@ -73,13 +73,12 @@ export function factError(message) {
   const text = String(message ?? '')
   const missing = text.match(/^(\w+) is needed$/)
   if (missing) {
-    const box = { field: 'name', value: 'fact', source: 'source' }[missing[1]]
-    return box ? `Please fill in the ${box} box.` : 'Please fill in every box.'
+    const box = { field: '名称', value: '事实', source: '来源' }[missing[1]]
+    return box ? `请填写“${box}”这一格。` : '请把每一格都填上。'
   }
-  if (/brand voice is empty/i.test(text)) return 'Please fill in at least one box of the voice.'
-  if (/cannot be both used and avoided/i.test(text)) return 'A word is in both lists. Take it out of one of them.'
-  if (/must be a list of words/i.test(text)) return 'Please separate the words with commas.'
-  if (/could not find this fact/i.test(text)) return 'This fact is already gone. Please reload the page.'
-  if (/monthly spending limit|not available/i.test(text)) return text
-  return 'We could not save this. Please check the boxes and try again.'
+  if (/brand voice is empty/i.test(text)) return '语气至少要填一格。'
+  if (/cannot be both used and avoided/i.test(text)) return '有个词同时在两个列表里，请从其中一个删掉。'
+  if (/must be a list of words/i.test(text)) return '请用逗号把词分开。'
+  if (/could not find this fact/i.test(text)) return '这条事实已经没有了，请刷新页面。'
+  return text && /[\u4e00-\u9fff]/.test(text) ? text : '没存成。请检查各格再试一次。'
 }

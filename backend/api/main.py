@@ -17,7 +17,10 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
 from api import agent_routes, diagnose_routes, fact_routes, question_set_routes, task_routes, tracking_routes
+from api.admin_text import localize_error, zh
 from shared.config import settings
 from shared.db import DatabaseUnavailable
 from shared.input_checks import register_validation_handler
@@ -47,7 +50,12 @@ app.add_middleware(
 async def _database_unavailable(request: Request, error: DatabaseUnavailable) -> JSONResponse:
     """The database cannot be reached: a plain 503 with one sentence, never a crash and never the connection details."""
     logger.error("Request %s %s answered 503: %s", request.method, request.url.path, error.reason)
-    return JSONResponse(status_code=503, content={"detail": DatabaseUnavailable.PUBLIC_MESSAGE}, headers={"Retry-After": "60"})
+    detail = zh(DatabaseUnavailable.PUBLIC_MESSAGE) if request.url.path.startswith("/api/admin") else DatabaseUnavailable.PUBLIC_MESSAGE
+    return JSONResponse(status_code=503, content={"detail": detail}, headers={"Retry-After": "60"})
+
+
+# Under /api/admin the text of an error is Chinese (api/admin_text.py). Everywhere else nothing changes.
+app.add_exception_handler(StarletteHTTPException, localize_error)
 
 
 # Bad input answers 422 with one plain sentence the front end can show.

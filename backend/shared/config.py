@@ -176,6 +176,9 @@ class Settings:
     # expected answers that must come back for a round to count.
     tracking_baseline_gap_days: float = 2
     tracking_min_answer_share: float = 0.9
+    # The rolling rate looks at this many rounds. A baseline under this rate is the state "not yet mentioned".
+    tracking_trend_window: int = 4
+    tracking_not_mentioned_below: float = 0.05
 
     # The fewest answers (out of 15) that must come back for a diagnosis to go on. Under it the diagnosis fails and
     # no more paid calls are made.
@@ -352,6 +355,8 @@ def _load_settings() -> Settings:
         free_result_ttl_days=_load_number("FREE_RESULT_TTL_DAYS", int, 7),
         tracking_baseline_gap_days=_load_number("TRACKING_BASELINE_GAP_DAYS", float, 2),
         tracking_min_answer_share=_load_number("TRACKING_MIN_ANSWER_SHARE", float, 0.9),
+        tracking_trend_window=_load_number("TRACKING_TREND_WINDOW", int, 4),
+        tracking_not_mentioned_below=_load_number("TRACKING_NOT_MENTIONED_BELOW", float, 0.05),
         database_url=_secret("DATABASE_URL"),
         admin_token=_secret("ADMIN_TOKEN"),
         secrets_key=_secret("SECRETS_KEY"),

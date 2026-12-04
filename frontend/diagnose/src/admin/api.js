@@ -35,7 +35,7 @@ async function call(token, method, path, body) {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
   } catch {
-    throw new AdminError("We couldn't reach the server. Check that it is running.", 0)
+    throw new AdminError("连不上服务器。请看看它有没有在运行。", 0)
   }
   let data = null
   try {
@@ -44,8 +44,8 @@ async function call(token, method, path, body) {
     // An answer with no body is fine for some errors.
   }
   if (!response.ok) {
-    const detail = typeof data?.detail === 'string' ? data.detail : 'Something went wrong. Please try again.'
-    throw new AdminError(response.status === 401 ? 'That token is not right.' : detail, response.status)
+    const detail = typeof data?.detail === 'string' ? data.detail : '出错了。请再试一次。'
+    throw new AdminError(response.status === 401 ? '口令不对。' : detail, response.status)
   }
   return data
 }

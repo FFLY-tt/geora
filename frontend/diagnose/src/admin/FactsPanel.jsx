@@ -35,20 +35,20 @@ export default function FactsPanel({ facts, voice, onSaveFact, onRemoveFact, onS
   }
 
   return (
-    <section className="panel" aria-label="Facts">
-      <h2>Facts about the company</h2>
-      <p className="hint">A draft may only say what a fact here supports. Each fact needs a source. At least 5 facts are needed before a draft is written.</p>
+    <section className="panel" aria-label="事实">
+      <h2>公司的事实</h2>
+      <p className="hint">稿子里只能写这里有事实支持的话。每条事实都要有来源。至少要有 5 条事实才能写稿。</p>
       {facts.length === 0 ? (
-        <p className="hint">There are no facts yet.</p>
+        <p className="hint">还没有事实。</p>
       ) : (
         <table className="fact-table">
           <thead>
             <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Fact</th>
-              <th scope="col">Source</th>
-              <th scope="col">Last checked</th>
-              <th scope="col">Actions</th>
+              <th scope="col">名称</th>
+              <th scope="col">事实</th>
+              <th scope="col">来源</th>
+              <th scope="col">上次核对</th>
+              <th scope="col">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -68,19 +68,19 @@ export default function FactsPanel({ facts, voice, onSaveFact, onRemoveFact, onS
                   {removing === fact.field ? (
                     <span className="actions">
                       <button type="button" className="button button-bad" disabled={busy} onClick={() => remove(fact.field)}>
-                        Yes, remove it
+                        确定删掉
                       </button>
                       <button type="button" className="button" onClick={() => setRemoving('')}>
-                        Keep it
+                        留着
                       </button>
                     </span>
                   ) : (
                     <span className="actions">
                       <button type="button" className="button" disabled={busy} onClick={() => edit(fact)}>
-                        Change
+                        修改
                       </button>
                       <button type="button" className="button" disabled={busy} onClick={() => setRemoving(fact.field)}>
-                        Remove
+                        删掉
                       </button>
                     </span>
                   )}
@@ -92,26 +92,26 @@ export default function FactsPanel({ facts, voice, onSaveFact, onRemoveFact, onS
       )}
 
       <form className="edit-form" onSubmit={save}>
-        <h3>{editing ? 'Change this fact' : 'Add a fact'}</h3>
+        <h3>{editing ? '修改这条事实' : '添加一条事实'}</h3>
         <label>
-          Name
-          <input value={form.field} onChange={set('field')} disabled={editing} placeholder="for example price" />
+          名称
+          <input value={form.field} onChange={set('field')} disabled={editing} placeholder="比如：价格" />
         </label>
         <label>
-          Fact
+          事实
           <textarea rows={2} value={form.value} onChange={set('value')} />
         </label>
         <label>
-          Source
-          <input value={form.source} onChange={set('source')} placeholder="Where do you know it from?" />
+          来源
+          <input value={form.source} onChange={set('source')} placeholder="这是从哪里知道的？" />
         </label>
         <div className="actions">
           <button type="submit" className="button button-main" disabled={busy || !form.field.trim() || !form.value.trim() || !form.source.trim()}>
-            {editing ? 'Save the change' : 'Add the fact'}
+            {editing ? '保存修改' : '添加'}
           </button>
           {editing ? (
             <button type="button" className="button" onClick={clear}>
-              Cancel
+              取消
             </button>
           ) : null}
         </div>
@@ -124,27 +124,27 @@ export default function FactsPanel({ facts, voice, onSaveFact, onRemoveFact, onS
           onSaveVoice({ tone, use_words: splitWords(use), avoid_words: splitWords(avoid), example })
         }}
       >
-        <h3>How the company sounds</h3>
-        <p className="hint">{voice ? 'This is the saved voice. Change it and save.' : 'No voice is saved yet.'}</p>
+        <h3>公司的说话语气</h3>
+        <p className="hint">{voice ? '这是已存的语气。可以改，改完保存。' : '还没有存语气。'}</p>
         <label>
-          Tone
-          <input value={tone} onChange={(event) => setTone(event.target.value)} placeholder="for example warm and direct" />
+          语气
+          <input value={tone} onChange={(event) => setTone(event.target.value)} placeholder="比如：亲切、直接" />
         </label>
         <label>
-          Words to use. Separate them with commas.
+          要用的词，用逗号分开
           <input value={use} onChange={(event) => setUse(event.target.value)} />
         </label>
         <label>
-          Words to avoid. Separate them with commas.
+          不要用的词，用逗号分开
           <input value={avoid} onChange={(event) => setAvoid(event.target.value)} />
         </label>
         <label>
-          A sentence that sounds right
+          一句听起来对味的话
           <textarea rows={3} value={example} onChange={(event) => setExample(event.target.value)} />
         </label>
         <div className="actions">
           <button type="submit" className="button button-main" disabled={busy || !(tone.trim() || use.trim() || avoid.trim() || example.trim())}>
-            Save the voice
+            保存语气
           </button>
         </div>
       </form>
