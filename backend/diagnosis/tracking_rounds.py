@@ -86,6 +86,7 @@ def run_round(round_row: dict, stop: threading.Event, ask=None) -> dict:
         result = ask(tracking_set["questions"][index]["text"], company, category)
         if result.get("status") != "ok":
             return False
+        outbound_http.touch(round_row["id"], "answer stored")
         repo.add_answer(
             round_row["id"], index, sample, answer_text=result.get("answer_text", ""), citations=list(result.get("all_citations") or []),
             is_hit=result.get("is_hit"), classification=result.get("mention_classification") or "", model_version=result.get("model_version") or "",

@@ -11,8 +11,10 @@ import time
 from datetime import timedelta
 
 from diagnosis import tracking_rounds, tracking_schedule, tracking_trend
+from shared.config import settings
 from shared import providers
 from shared.db.repositories import tracking as repo
+from worker import watchdog
 
 logger = logging.getLogger("worker")
 
@@ -54,7 +56,7 @@ def process(round_row: dict, worker_id: str, stop: threading.Event, heartbeat_se
     round_id = round_row["id"]
     try:
         with _Heartbeat(round_id, worker_id, heartbeat_seconds):
-            summary = tracking_rounds.run_round(round_row, stop, ask=ask)
+            summary = watchdog.run_watched(lambda: tracking_rounds.run_round(round_row, stop, ask=ask), round_id, settings.tracking_round_stall_seconds)
         repo.finish(round_id, worker_id, summary)
         logger.info("Round %s: done, %s of %s answers mention the company", round_id, summary["mentions"], summary["answers"])
         if round_row["kind"] == "weekly":
@@ -72,6 +74,13 @@ def process(round_row: dict, worker_id: str, stop: threading.Event, heartbeat_se
     except repo.LostRound:
         logger.warning("Round %s: this worker no longer owns the round", round_id)
         return "lost"
+    except watchdog.Stalled as stalled:
+        logger.error("Round %s: stalled. %s", round_id, stalled)
+        try:
+            status = repo.retry_later(round_id, worker_id, RETRY_DELAY * (round_row["attempts"] + 1), MAX_ATTEMPTS, REASON_TOO_MANY_TRIES)
+        except repo.LostRound:
+            return "lost"
+        return "failed" if status == "failed" else "retry"
     except tracking_rounds.Stopping:
         repo.release(round_id, worker_id)
         logger.info("Round %s: put back in the queue, the worker is stopping", round_id)

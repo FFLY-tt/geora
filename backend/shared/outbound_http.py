@@ -88,6 +88,37 @@ def run_in_context(function: Callable) -> Callable:
 # --- errors ---------------------------------------------------------------------------------
 
 
+# -- what a run is doing: the watchdogs of the workers read this (worker/watchdog.py) -------------------------------------------------
+
+_activity_lock = threading.Lock()
+_last_activity: dict[str, tuple[float, str]] = {}
+_in_flight: dict[str, int] = {}
+
+
+def touch(run_id: str | None = None, what: str = "") -> None:
+    """Note that something finished for this run (a call, an answer). A run that stops touching is stalled."""
+    with _activity_lock:
+        _last_activity[run_id or get_run_id()] = (time.monotonic(), what)
+
+
+def last_activity(run_id: str) -> tuple[float | None, str, int]:
+    """(when something last finished for the run, what it was, how many calls are in flight now). None for the time when nothing was seen."""
+    with _activity_lock:
+        when, what = _last_activity.get(run_id, (None, ""))
+        return when, what, _in_flight.get(run_id, 0)
+
+
+def forget(run_id: str) -> None:
+    with _activity_lock:
+        _last_activity.pop(run_id, None)
+        _in_flight.pop(run_id, None)
+
+
+def _flight(run_id: str, change: int) -> None:
+    with _activity_lock:
+        _in_flight[run_id] = max(0, _in_flight.get(run_id, 0) + change)
+
+
 class BlockedAddressError(requests.RequestException):
     """The address is not allowed (wrong scheme, no host, or it points to a private or reserved address). Never retried."""
 
@@ -131,9 +162,26 @@ def is_public_address(value: str) -> bool:
 
 
 def _system_resolver(host: str, port: int) -> list[str]:
-    """Every address the system gives for `host`."""
-    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    return list(dict.fromkeys(info[4][0] for info in infos))
+    """
+    Every address the system gives for `host`. The system call has no time limit of its own and can hang, so it runs on its own
+    thread and is given up after `dns_timeout_seconds` (the thread is left to end by itself).
+    """
+    box: dict = {}
+
+    def look() -> None:
+        try:
+            box["infos"] = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except BaseException as error:  # noqa: BLE001 - handed to the caller below
+            box["error"] = error
+
+    thread = threading.Thread(target=look, name="dns-lookup", daemon=True)
+    thread.start()
+    thread.join(settings.outbound.dns_timeout_seconds)
+    if thread.is_alive():
+        raise socket.timeout(f"The address of {host} was not found in time")
+    if "error" in box:
+        raise box["error"]
+    return list(dict.fromkeys(info[4][0] for info in box["infos"]))
 
 
 @dataclass(frozen=True)
@@ -309,7 +357,7 @@ class OutboundClient:
         host = (urlsplit(url).hostname or "").lower()
         started = time.monotonic()
         self._check_url(url)
-        with self._acquired(self._slot(self._provider_slots, provider, self.settings.concurrency_for(provider)), provider):
+        with self._acquired(self._slot(self._provider_slots, provider, self.settings.concurrency_for(provider)), provider, self.settings.connect_timeout_seconds + self.settings.read_timeout_seconds):
             session = requests.Session()
             session.trust_env = False
             adapter = _PinnedAdapter(self.policy)
@@ -346,10 +394,24 @@ class OutboundClient:
         """
         started = time.monotonic()
         host = (urlsplit(url).hostname or "").lower()
+        run_id = get_run_id()
+        _flight(run_id, 1)
+        try:
+            return self._request(method, url, provider, host, headers, json, retry_429, started, started + self.settings.call_limit_for(provider))
+        finally:
+            _flight(run_id, -1)
+
+    def _out_of_time(self, provider: str, host: str, method: str, started: float, retries: int) -> requests.Timeout:
+        self._log(provider, host, method, "error:CallTimeLimit", started, retries)
+        return requests.Timeout(f"The call to {host} took longer than {self.settings.call_limit_for(provider):g} seconds in all, so it was given up")
+
+    def _request(self, method, url, provider, host, headers, json, retry_429, started, overall) -> requests.Response:
         retries = 0
         while True:
+            if time.monotonic() >= overall:
+                raise self._out_of_time(provider, host, method, started, retries)
             try:
-                response = self._attempt(method, url, provider, host, headers, json)
+                response = self._attempt(method, url, provider, host, headers, json, overall)
             except (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError) as error:
                 blocked = _blocked_address_error(error)
                 if blocked is not None:
@@ -360,7 +422,10 @@ class OutboundClient:
                 if retries >= self.settings.max_retries or isinstance(error, requests.exceptions.SSLError):
                     self._log(provider, host, method, f"error:{type(error).__name__}", started, retries)
                     raise self._without_url(error, host) from None
-                self._sleep(self._backoff(retries, None))
+                wait = self._backoff(retries, None)
+                if time.monotonic() + wait >= overall:
+                    raise self._out_of_time(provider, host, method, started, retries) from None
+                self._sleep(wait)
                 retries += 1
                 continue
             except requests.RequestException as error:
@@ -370,22 +435,26 @@ class OutboundClient:
             if ((response.status_code == 429 and retry_429) or response.status_code >= 500) and retries < self.settings.max_retries:
                 retry_after = self._retry_after(response)
                 if retry_after is None or retry_after <= self.settings.retry_after_cap_seconds:
-                    self._sleep(self._backoff(retries, retry_after))
-                    retries += 1
-                    continue
+                    wait = self._backoff(retries, retry_after)
+                    if time.monotonic() + wait < overall:
+                        self._sleep(wait)
+                        retries += 1
+                        continue
             self._log(provider, host, method, response.status_code, started, retries)
             return response
 
     # -- one attempt --
 
-    def _attempt(self, method, url, provider, host, headers, json) -> requests.Response:
+    def _attempt(self, method, url, provider, host, headers, json, overall: float) -> requests.Response:
         host_slot = self._slot(self._host_slots, host, self.settings.per_host_concurrency) if provider == "web" else None
         provider_slot = self._slot(self._provider_slots, provider, self.settings.concurrency_for(provider))
         # Host first, then provider: always the same order, so two requests cannot wait on each other.
-        with self._acquired(host_slot, host), self._acquired(provider_slot, provider):
-            # The clock starts when the place is won, not while waiting for it.
+        left = max(0.0, overall - time.monotonic())
+        with self._acquired(host_slot, host, left), self._acquired(provider_slot, provider, left):
+            # The clock of the try starts when the place is won, and it never runs past the limit of the whole call.
             read_timeout, total_timeout = self.settings.timeouts_for(provider)
-            deadline = time.monotonic() + total_timeout
+            deadline = min(time.monotonic() + total_timeout, overall)
+            read_timeout = max(0.5, min(read_timeout, deadline - time.monotonic()))
             return self._send_following_redirects(method, url, headers, json, deadline, read_timeout)
 
     def _send_following_redirects(self, method, url, headers, json, deadline, read_timeout) -> requests.Response:
@@ -466,8 +535,9 @@ class OutboundClient:
                 table[key] = threading.BoundedSemaphore(max(1, size))
             return table[key]
 
-    def _acquired(self, slot: threading.BoundedSemaphore | None, name: str):
-        return _Slot(slot, name, self.settings.queue_wait_seconds)
+    def _acquired(self, slot: threading.BoundedSemaphore | None, name: str, left: float | None = None):
+        wait = self.settings.queue_wait_seconds if left is None else min(self.settings.queue_wait_seconds, left)
+        return _Slot(slot, name, wait)
 
     def _backoff(self, retries_done: int, retry_after: float | None) -> float:
         """Seconds to wait before the next try: the server's Retry-After if given, else growing and randomized."""
@@ -496,6 +566,7 @@ class OutboundClient:
 
     @staticmethod
     def _log(provider: str, host: str, method: str, outcome, started: float, retries: int) -> None:
+        touch(None, f"{provider} {host}")
         logger.info(
             "outbound run=%s provider=%s host=%s method=%s outcome=%s duration_ms=%d retries=%d",
             get_run_id(), provider, host, method, outcome, int((time.monotonic() - started) * 1000), retries,
