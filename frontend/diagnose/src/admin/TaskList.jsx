@@ -1,20 +1,20 @@
 import { External } from './Markdown'
 import { JOB_TEXT, dollars, kindText, moment, stateText } from './words'
 
-const JOB_NAME = { plan: 'Making tasks', write_draft: 'Writing a draft' }
+const JOB_NAME = { plan: '生成任务', write_draft: '写稿' }
 
 /** The tasks of one company, with a filter by state and the jobs that are running now. */
 export default function TaskList({ tasks, jobs, states, filter, onFilter, onOpen, onWrite, onRetry, busyId }) {
   const active = jobs.filter((job) => job.status === 'queued' || job.status === 'running')
   const failed = jobs.filter((job) => job.status === 'failed').slice(0, 2)
   return (
-    <section className="panel" aria-label="Tasks">
+    <section className="panel" aria-label="任务">
       <div className="panel-head">
-        <h2>Tasks</h2>
+        <h2>任务</h2>
         <label className="inline-field">
-          Show
+          只看
           <select value={filter} onChange={(event) => onFilter(event.target.value)}>
-            <option value="">All tasks</option>
+            <option value="">全部任务</option>
             {states.map((state) => (
               <option key={state} value={state}>
                 {stateText(state)}
@@ -25,16 +25,16 @@ export default function TaskList({ tasks, jobs, states, filter, onFilter, onOpen
       </div>
       {active.map((job) => (
         <p key={job.id} className="notice" role="status">
-          {JOB_NAME[job.kind] ?? 'Working'}. {JOB_TEXT[job.status]}.
+          {JOB_NAME[job.kind] ?? '处理中'}：{JOB_TEXT[job.status]}。
         </p>
       ))}
       {failed.map((job) => (
         <p key={job.id} className="notice notice-bad" role="alert">
-          {JOB_NAME[job.kind] ?? 'The work'} did not finish. {job.error}
+          {JOB_NAME[job.kind] ?? '这项工作'}没做成。{job.error}
         </p>
       ))}
       {tasks.length === 0 ? (
-        <p className="empty">There are no tasks here yet. Pick a check above and make tasks from it.</p>
+        <p className="empty">这里还没有任务。请在上面选一次诊断，再生成任务。</p>
       ) : (
         <ul className="task-list">
           {tasks.map((task) => (
@@ -44,27 +44,27 @@ export default function TaskList({ tasks, jobs, states, filter, onFilter, onOpen
                   <External>{task.title || kindText(task.kind)}</External>
                 </span>
                 <span className="task-meta">
-                  {kindText(task.kind)}. {stateText(task.status)}.
-                  {task.priority ? ` Priority ${task.priority}.` : ''}
-                  {task.cost_estimate_usd ? ` About ${dollars(task.cost_estimate_usd)} to write.` : ''}
+                  {kindText(task.kind)}。{stateText(task.status)}。
+                  {task.priority ? `优先级 ${task.priority}。` : ''}
+                  {task.cost_estimate_usd ? `写稿大约花 ${dollars(task.cost_estimate_usd)}。` : ''}
                 </span>
               </button>
               {task.write_blocked ? <span className="hint">{task.write_blocked}</span> : null}
               {task.can_retry ? (
                 <button type="button" className="button" disabled={busyId === task.id} onClick={() => onRetry(task.id)}>
-                  Try again
+                  再试一次
                 </button>
               ) : null}
               {task.can_write ? (
                 <button type="button" className="button" disabled={busyId === task.id} onClick={() => onWrite(task.id)}>
-                  Write a draft
+                  写稿
                 </button>
               ) : null}
             </li>
           ))}
         </ul>
       )}
-      {jobs[0] ? <p className="hint">Last job started {moment(jobs[0].created_at)}.</p> : null}
+      {jobs[0] ? <p className="hint">上一项工作开始于 {moment(jobs[0].created_at)}。</p> : null}
     </section>
   )
 }

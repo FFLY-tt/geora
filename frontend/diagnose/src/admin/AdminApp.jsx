@@ -47,7 +47,7 @@ export default function AdminApp() {
     if (error instanceof AdminError && error.status === 401) {
       saveToken('')
       setToken('')
-      setGateError('That token is not right.')
+      setGateError('口令不对。')
       return true
     }
     return false
@@ -61,7 +61,7 @@ export default function AdminApp() {
       saveToken(value)
       setToken(value)
     } catch (error) {
-      setGateError(error instanceof AdminError ? (error.status === 503 ? 'This page is not turned on yet.' : error.message) : 'Something went wrong.')
+      setGateError(error instanceof AdminError ? (error.status === 503 ? '这个页面还没有打开。' : error.message) : '出错了。')
     } finally {
       setChecking(false)
     }
@@ -187,7 +187,7 @@ export default function AdminApp() {
   return (
     <main className="page">
       <header className="top">
-        <h1>Approval page</h1>
+        <h1>后台</h1>
         <button
           type="button"
           className="link-button"
@@ -196,25 +196,25 @@ export default function AdminApp() {
             setToken('')
           }}
         >
-          Leave
+          退出
         </button>
       </header>
-      <nav className="tabs" aria-label="Pages">
+      <nav className="tabs" aria-label="页面">
         <button type="button" className={page === 'tasks' ? 'button button-main' : 'button'} onClick={() => setPage('tasks')}>
-          Tasks
+          任务
         </button>
         <button type="button" className={page === 'questions' ? 'button button-main' : 'button'} onClick={() => setPage('questions')}>
-          Question sets
+          问题集
         </button>
         <button type="button" className={page === 'tracking' ? 'button button-main' : 'button'} onClick={() => setPage('tracking')}>
-          Tracking
+          追踪
         </button>
       </nav>
       {page === 'tasks' && waitingKinds > 0 ? (
         <p className="notice" role="status">
-          New kinds of product waiting for review: {waitingKinds}.{' '}
+          有 {waitingKinds} 个新行业在等你审核。{' '}
           <button type="button" className="link-button" onClick={() => setPage('questions')}>
-            Open question sets
+            去看问题集
           </button>
         </p>
       ) : null}
@@ -222,7 +222,7 @@ export default function AdminApp() {
       {page === 'tracking' ? (
         <>
           <label className="inline-field">
-            Customer
+            客户
             <select value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
               {workspaces.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -258,15 +258,15 @@ export default function AdminApp() {
         />
       ) : openId ? (
         <p className="hint" role="status">
-          Loading the task.
+          正在打开任务。
         </p>
       ) : (
         <>
-          <section className="panel" aria-label="Make tasks">
-            <h2>Make tasks from a diagnosis</h2>
+          <section className="panel" aria-label="生成任务">
+            <h2>根据一次诊断生成任务</h2>
             <div className="row">
               <label className="inline-field">
-                Company
+                公司
                 <select value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
                   {workspaces.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -276,11 +276,11 @@ export default function AdminApp() {
                 </select>
               </label>
               <label className="inline-field grow">
-                Diagnosis
+                诊断
                 <select value={diagnosisId} onChange={(event) => setDiagnosisId(event.target.value)}>
                   {diagnoses.map((item) => (
                     <option key={item.diagnosis_id} value={item.diagnosis_id}>
-                      {item.company_name} on {moment(item.created_at)}
+                      {item.company_name}，{moment(item.created_at)}
                     </option>
                   ))}
                 </select>
@@ -291,15 +291,15 @@ export default function AdminApp() {
                 disabled={busy || !workspaceId || !diagnosisId}
                 onClick={() => act(async () => { await api.current.plan(workspaceId, diagnosisId); await loadList() })}
               >
-                Make tasks
+                生成任务
               </button>
             </div>
             {workspace ? (
               <p className="hint">
-                Tasks are made for <External>{workspace.name}</External>. Making them again from the same diagnosis adds nothing.
+                任务会生成给 <External>{workspace.name}</External>。同一次诊断再生成一遍，不会多出任务。
               </p>
             ) : (
-              <p className="hint">There is no company yet. Make one with the fact library first.</p>
+              <p className="hint">还没有公司。请先在事实库里建一家。</p>
             )}
           </section>
           <WordpressPanel

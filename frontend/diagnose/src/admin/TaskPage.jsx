@@ -43,13 +43,13 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
   return (
     <article className="panel">
       <button type="button" className="link-button" onClick={onBack}>
-        Back to the tasks
+        回到任务列表
       </button>
       <h2>
         <External>{task.title || kindText(task.kind)}</External>
       </h2>
       <p className="task-meta">
-        {kindText(task.kind)}. {stateText(task.status)}. Cost so far {dollars(cost.spent_usd) || '$0.00'} in {cost.model_calls} calls.
+        {kindText(task.kind)}。{stateText(task.status)}。到现在花了 {dollars(cost.spent_usd) || '$0.00'}，调用了 {cost.model_calls} 次。
       </p>
       {message ? (
         <p className="notice notice-bad" role="alert">
@@ -68,29 +68,29 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
       ) : null}
       {task.plan?.main_question ? (
         <p className="reason">
-          Main question: <External>{task.plan.main_question}</External>
+          主要问题：<External>{task.plan.main_question}</External>
         </p>
       ) : null}
 
       {!draft ? (
         <div className="empty">
           {job && (job.status === 'queued' || job.status === 'running') ? (
-            <p role="status">Writing the draft. {JOB_TEXT[job.status]}. This page updates by itself.</p>
+            <p role="status">正在写稿，{JOB_TEXT[job.status]}。这个页面会自己更新。</p>
           ) : (
             <>
-              {job?.status === 'failed' ? <p role="alert">The last try did not finish. {job.error}</p> : null}
+              {job?.status === 'failed' ? <p role="alert">上一次没做成。{job.error}</p> : null}
               {task.can_retry ? (
                 <button type="button" className="button button-main" disabled={busy} onClick={onRetry}>
-                  Try again
+                  再试一次
                 </button>
               ) : null}
               {task.write_blocked ? <p role="status">{task.write_blocked}</p> : null}
               {task.can_write ? (
                 <button type="button" className="button button-main" disabled={busy} onClick={onWrite}>
-                  Write a draft
+                  写稿
                 </button>
               ) : task.can_retry || task.write_blocked ? null : (
-                <p>There is no draft for this task.</p>
+                <p>这个任务还没有稿子。</p>
               )}
             </>
           )}
@@ -98,37 +98,37 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
       ) : (
         <>
           {needed.length > 0 ? (
-            <section className="callout callout-needed" aria-label="Facts we still need">
-              <h3>Facts we still need</h3>
-              <p className="hint">The writer left a marker for each one. Add the facts to the fact library, or take the marker out of the text.</p>
+            <section className="callout callout-needed" aria-label="还缺的事实">
+              <h3>还缺这些事实</h3>
+              <p className="hint">写稿的人在文中留了标记。请把事实补进事实库，或者把标记从文字里删掉。</p>
               <List items={needed} />
             </section>
           ) : null}
           {claims.length > 0 ? (
-            <section className="callout callout-claims" aria-label="Claims with no fact behind them">
-              <h3>Claims with no fact behind them</h3>
-              <p className="hint">They are marked in the text below. Change them or add the fact before you approve.</p>
+            <section className="callout callout-claims" aria-label="没有事实支持的说法">
+              <h3>没有事实支持的说法</h3>
+              <p className="hint">下面的文字里已经标出来了。批准以前，请改掉它们，或者补上事实。</p>
               <ul className="plain-list">
                 {claims.map((claim, index) => (
                   <li key={index}>
-                    <External>{claim.claim}</External> <span className="hint">Reason: </span>
+                    <External>{claim.claim}</External> <span className="hint">原因：</span>
                     <External>{claim.reason}</External>
                   </li>
                 ))}
               </ul>
             </section>
           ) : (
-            <p className="notice notice-good">Every claim in the text has a fact behind it.</p>
+            <p className="notice notice-good">文字里的每个说法都有事实支持。</p>
           )}
 
           <div className="panel-head">
-            <h3>The draft</h3>
+            <h3>稿子</h3>
             <span className="hint">
-              Copy {detail.version} of {Math.max(copies, detail.version)}
+              第 {detail.version} 份，共 {Math.max(copies, detail.version)} 份
             </span>
             {canEdit && !editing ? (
               <button type="button" className="button" onClick={startEditing}>
-                Edit the text
+                改文字
               </button>
             ) : null}
           </div>
@@ -142,30 +142,30 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
               }}
             >
               <label>
-                Title
+                标题
                 <input value={parts.title} onChange={(event) => setParts({ ...parts, title: event.target.value })} />
               </label>
               <label>
-                Short description
+                简短说明
                 <textarea rows={2} value={parts.description} onChange={(event) => setParts({ ...parts, description: event.target.value })} />
               </label>
               <label>
-                Text
+                正文
                 <textarea rows={22} value={parts.body} onChange={(event) => setParts({ ...parts, body: event.target.value })} />
               </label>
               <label>
-                Your name
+                你的名字
                 <input value={name} onChange={(event) => setName(event.target.value)} />
               </label>
               <div className="actions">
                 <button type="submit" className="button button-main" disabled={busy}>
-                  Save a new copy
+                  存成新的一份
                 </button>
                 <button type="button" className="button" onClick={() => setEditing(false)}>
-                  Cancel
+                  取消
                 </button>
               </div>
-              <p className="hint">The earlier copy is kept.</p>
+              <p className="hint">以前的那份会留着。</p>
             </form>
           ) : (
             <div className="draft-view">
@@ -178,13 +178,13 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
               <Markdown text={draft.body} claims={claims} />
               {draft.internal_links?.length ? (
                 <>
-                  <h4>Links to other pages of the site</h4>
+                  <h4>指向网站其他页面的链接</h4>
                   <List items={draft.internal_links} />
                 </>
               ) : null}
               {draft.schema ? (
                 <details>
-                  <summary>Data for search tools</summary>
+                  <summary>给搜索工具看的数据</summary>
                   <pre>
                     <External>{draft.schema}</External>
                   </pre>
@@ -195,11 +195,11 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
 
           {approval ? (
             <p className={`notice ${approval.decision === 'approved' ? 'notice-good' : 'notice-bad'}`} role="status">
-              {approval.decision === 'approved' ? 'Approved' : 'Rejected'} by <External>{approval.approver}</External> on {moment(approval.decided_at)}.
+              {approval.decision === 'approved' ? '已批准' : '已退回'}，批准人是 <External>{approval.approver}</External>，时间是 {moment(approval.decided_at)}。
               {approval.reason ? (
                 <>
                   {' '}
-                  Reason: <External>{approval.reason}</External>
+                  原因：<External>{approval.reason}</External>
                 </>
               ) : null}
             </p>
@@ -208,35 +208,35 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
           {task.status === 'approved' ? (
             <div className="decision">
               {publishJob && (publishJob.status === 'queued' || publishJob.status === 'running') ? (
-                <p role="status">Publishing. {JOB_TEXT[publishJob.status]}. This page updates by itself.</p>
+                <p role="status">正在发布，{JOB_TEXT[publishJob.status]}。这个页面会自己更新。</p>
               ) : wordpress ? (
                 <>
                   {publishJob?.status === 'failed' ? (
                     <p className="notice notice-bad" role="alert">
-                      The last try did not work. <External>{publishJob.error}</External>
+                      上一次没成功。<External>{publishJob.error}</External>
                     </p>
                   ) : null}
                   <div className="actions">
                     <button type="button" className="button button-main" disabled={busy} onClick={onPublish}>
-                      Publish to WordPress
+                      发布到 WordPress
                     </button>
                     <span className="hint">
-                      {wordpress.publish_status === 'publish' ? 'The post goes live at once.' : 'The post is saved as a draft in WordPress.'}
+                      {wordpress.publish_status === 'publish' ? '文章会马上上线。' : '文章会在 WordPress 里存成草稿。'}
                     </span>
                   </div>
                 </>
               ) : (
-                <p className="hint">Connect a WordPress site for this company on the first page, then come back to publish.</p>
+                <p className="hint">请先在第一页给这家公司连上 WordPress 网站，再回来发布。</p>
               )}
             </div>
           ) : null}
           {task.status === 'executed' && published ? (
             <div className="notice notice-good" role="status">
               <p>
-                {published.status === 'publish' ? 'The post is live.' : 'The post is saved as a draft in WordPress.'}{' '}
+                {published.status === 'publish' ? '文章已上线。' : '文章已在 WordPress 里存成草稿。'}{' '}
                 {published.link ? (
                   <a href={published.link} target="_blank" rel="noreferrer noopener">
-                    <External>Open the post</External>
+                    <External>打开文章</External>
                   </a>
                 ) : null}
               </p>
@@ -255,15 +255,15 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
                   }}
                 >
                   <label>
-                    Why do you reject it? Say it in a few words.
+                    为什么退回？用几句话说一下。
                     <textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} required />
                   </label>
                   <div className="actions">
                     <button type="submit" className="button button-bad" disabled={busy || !reason.trim()}>
-                      Reject this draft
+                      退回这份稿子
                     </button>
                     <button type="button" className="button" onClick={() => setRejecting(false)}>
-                      Cancel
+                      取消
                     </button>
                   </div>
                 </form>
@@ -271,17 +271,17 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
                 <div className="actions">
                   {claims.length > 0 ? (
                     <label className="check">
-                      <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />I checked every highlighted claim
+                      <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />标出的说法我都看过了
                     </label>
                   ) : null}
-                  {hasMarker ? <span className="notice notice-bad">Fill in or remove every missing fact before approving.</span> : null}
+                  {hasMarker ? <span className="notice notice-bad">批准以前，请把缺的事实补上，或者把标记删掉。</span> : null}
                   <button type="button" className="button button-main" disabled={busy || hasMarker || (claims.length > 0 && !checked)} onClick={() => onApprove(name, claims.length > 0 && checked)}>
-                    Approve this draft
+                    批准这份稿子
                   </button>
                   <button type="button" className="button" disabled={busy} onClick={() => setRejecting(true)}>
-                    Reject
+                    退回
                   </button>
-                  <span className="hint">Nothing is published when you approve. It only marks the draft as ready.</span>
+                  <span className="hint">批准不会发布任何东西，只是把稿子标成可以用。</span>
                 </div>
               )}
             </div>
@@ -290,7 +290,7 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
       )}
 
       <details className="log">
-        <summary>What happened to this task</summary>
+        <summary>这个任务的经过</summary>
         <ul className="plain-list">
           {detail.log.map((line, index) => (
             <li key={index}>{logText(line)}</li>
