@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from shared.db.models import CategoryCompetitors
+from shared.db.models import CategoryCompetitors, QuestionSetReview
 from shared.db.session import session_scope
 
 
@@ -83,15 +83,29 @@ def _kept_groups(aliases: dict, candidates: list[dict]) -> dict:
     return kept
 
 
-def save_candidates(category_id: str, candidates: list[dict], method_version: str) -> dict:
+def _log(session, category_id: str, actor: str, action: str, detail: dict) -> None:
+    """The review log keeps what the AI suggested and what the person decided as two different lines (version 0: it is not about a draft)."""
+    session.add(QuestionSetReview(category_id=category_id, version=0, actor=actor, action=action, detail=detail))
+
+
+def save_candidates(category_id: str, candidates: list[dict], method_version: str, suggestion_log: dict | None = None) -> dict:
     """
     Store the names that were found. Names added by hand stay. A list that was approved stays approved with the same names kept:
     new candidates only show up as not kept, so a repeat of the search never changes what the person decided. The names joined
-    into one competitor stay joined.
+    into one competitor stay joined. A name that is already known keeps its suggestion and its `decided` mark: only a new name
+    carries a new suggestion. `suggestion_log` is what the AI suggested this time, written to the review log as the AI's line.
     """
     with session_scope() as session:
         row = session.get(CategoryCompetitors, category_id)
         now = datetime.now(timezone.utc)
+        if row is not None:
+            old = {c["name"].lower(): c for c in row.candidates}
+            candidates = [
+                {**c, **{k: old[c["name"].lower()][k] for k in ("suggestion", "decided") if k in old[c["name"].lower()]}} if c["name"].lower() in old else c
+                for c in candidates
+            ]
+        if suggestion_log:
+            _log(session, category_id, "AI", "competitors_suggested", suggestion_log)
         if row is None:
             row = CategoryCompetitors(category_id=category_id, candidates=candidates, selected=[], aliases={}, status="candidates", method_version=method_version)
             session.add(row)
@@ -168,6 +182,19 @@ def review(category_id: str, selected: list[str], added: list[str], removed: lis
             if main not in chosen:
                 chosen.append(main)
         now = datetime.now(timezone.utc)
+        differs = []
+        for c in candidates:
+            hint = c.get("suggestion")
+            if not hint:
+                continue
+            is_alias = c["name"].lower() in alias_set
+            if bool(hint.get("same_as")) != is_alias or (not is_alias and (c["name"] in chosen) != bool(hint.get("direct", True))):
+                differs.append(c["name"])
+        differs.sort()
+        candidates = [{**c, "decided": True} for c in candidates]
+        _log(session, category_id, reviewer, "competitors_decided", {
+            "kept": chosen, "removed": sorted(clean_names(removed)), "added": clean_names(added), "groups": groups, "differs_from_suggestion": differs,
+        })
         row.candidates, row.selected, row.aliases, row.status = candidates, chosen, groups, "approved"
         row.reviewed_by, row.reviewed_at, row.updated_at = reviewer, now, now
         session.flush()

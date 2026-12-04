@@ -401,6 +401,56 @@ describe('the other pages', () => {
     assert.match(visibleText(markup).all, /2026年12月2日.*anna\s*：改了一道题/)
   })
 
+  const manyNames = (count, over = {}) => ({
+    ...LIST, status: 'candidates', selected: [], reviewed_by: null, reviewed_at: null, ...over,
+    candidates: Array.from({ length: count }, (_, i) => ({ name: `Tool ${String(i).padStart(2, '0')}`, mentions: i, source: 'answers', ...(over.each ?? {}) })),
+  })
+
+  test('the names are in one row each, the most named first, twenty at first and a button for more', () => {
+    const markup = sets({ competitors: manyNames(45) })
+    const order = [...markup.matchAll(/<span data-external="true">(Tool \d\d)<\/span>/g)].map((m) => m[1])
+    assert.equal(order.length, 20)
+    assert.equal(order[0], 'Tool 44')
+    assert.equal(order[19], 'Tool 25')
+    assert.match(markup, /再显示 20 个/)
+    assert.equal((markup.match(/<li style="display:flex/g) ?? []).length, 20, 'one row for each name, with its box, count, choice and remove')
+    assert.match(markup, /<li style="display:flex[^"]*"><label class="check"><input type="checkbox"\/>?<span data-external="true">Tool 44<\/span><\/label><span class="hint">AI 提到 44 次<\/span><label class="inline-field">是不是别的名字的另一种写法？<select>[\s\S]*?<\/select><\/label><button type="button" class="link-button">删掉<\/button><\/li>/)
+    assert.doesNotMatch(sets({ competitors: manyNames(15) }), /再显示/)
+    assert.match(sets({ competitors: manyNames(21) }), /再显示 1 个/)
+    assertClean(visibleText(markup).ours, 'many names')
+  })
+
+  test('the AI suggestions are pre selected with a short reason, and a saved choice is not moved by them', () => {
+    const hint = (direct, extra = {}) => ({ suggestion: { direct, reason: direct ? '' : '这是写代码的工具，不是产品管理软件', same_as: null, ...extra } })
+    const list = {
+      ...LIST, status: 'candidates', selected: [], reviewed_by: null, reviewed_at: null,
+      candidates: [
+        { name: 'Jira', mentions: 9, source: 'answers', ...hint(true) },
+        { name: 'Jira Software', mentions: 4, source: 'answers', ...hint(true, { same_as: 'Jira' }) },
+        { name: 'VS Code', mentions: 3, source: 'answers', ...hint(false) },
+      ],
+    }
+    const markup = sets({ competitors: list })
+    assert.match(markup, /AI 已经帮你预先选好了，你只需要检查一遍，然后保存。/)
+    assert.match(markup, /<input type="checkbox" checked=""\/?><span data-external="true">Jira<\/span>/)
+    assert.doesNotMatch(markup, /<input type="checkbox" checked=""\/?><span data-external="true">VS Code</)
+    assert.match(markup, /这是写代码的工具，不是产品管理软件/)
+    assert.match(markup, /和 <span data-external="true">Jira<\/span> 算同一个。/)
+    assert.doesNotMatch(markup, /<input type="checkbox"[^>]*\/?><span data-external="true">Jira Software</)
+    assertClean(visibleText(markup).ours, 'with suggestions')
+    // The same names after a person decided: the saved choice wins and the sentence is gone.
+    const decided = {
+      ...list, status: 'approved', selected: ['VS Code'], reviewed_by: 'anna', reviewed_at: '2026-12-02T10:00:00Z',
+      candidates: list.candidates.map((c) => ({ ...c, decided: true })),
+    }
+    const after = sets({ competitors: decided })
+    assert.doesNotMatch(after, /AI 已经帮你预先选好了/)
+    assert.match(after, /<input type="checkbox" checked=""\/?><span data-external="true">VS Code</)
+    assert.doesNotMatch(after, /<input type="checkbox" checked=""\/?><span data-external="true">Jira</)
+    assert.doesNotMatch(after, /这是写代码的工具/)
+    assert.doesNotMatch(after, /算同一个/)
+  })
+
   test('the words of states, kinds, jobs and the log are plain', () => {
     for (const text of [...Object.values(STATE_TEXT), ...Object.values(KIND_TEXT), ...Object.values(JOB_TEXT), stateText('x'), kindText('x')]) {
       assertClean(text, text)

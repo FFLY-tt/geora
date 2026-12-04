@@ -37,6 +37,10 @@ ANSWERS = [
 class ReviewCase(DatabaseTestCase):
     def setUp(self):
         super().setUp()
+        # The AI suggestions have their own tests (test_competitor_suggestions.py): here they are off.
+        self._quiet = patch.object(candidates, "suggest", return_value={})
+        self._quiet.start()
+        self.addCleanup(self._quiet.stop)
         # The name makes the id of the known list of this category.
         self.assertEqual(question_sets.create_category("Web Script and Tracker Compliance Monitoring", DESCRIPTION, dict(OLD)), CATEGORY_ID)
         categories.add_assignment("feroot.com", {"category_id": CATEGORY_ID, "company_name": "Feroot Security"})
@@ -277,7 +281,7 @@ class DraftTests(ReviewCase):
         self.assertEqual(shown["questions"][0]["question"], TIER1[0])  # the edit of the old draft is gone
         self.assertIn("Acme Guard", shown["competitors"])
         self.assertEqual(repo.get_draft(CATEGORY_ID)["questions"][10:], tier3)
-        self.assertEqual([r["action"] for r in repo.list_reviews(CATEGORY_ID)], ["draft_created", "question_edited", "draft_replaced", "draft_created"])
+        self.assertEqual([r["action"] for r in repo.list_reviews(CATEGORY_ID) if not r["action"].startswith("competitors_")], ["draft_created", "question_edited", "draft_replaced", "draft_created"])
         self.assertEqual(question_sets.get_current_question_set(CATEGORY_ID)["version"], 1)  # nothing was approved
 
     def test_the_old_draft_stays_when_the_new_one_cannot_be_made_or_the_page_is_old(self):
@@ -288,7 +292,7 @@ class DraftTests(ReviewCase):
         with self.assertRaises(review_module.ChecksFailed):
             review_module.remake_draft(CATEGORY_ID, 0, "founder", ask=_asker({1: [TIER1] * 9, 2: [TIER2] * 9, 3: [TIER3] * 9}), review=never)
         self.assertEqual(repo.get_draft(CATEGORY_ID)["revision"], 0)
-        self.assertEqual([r["action"] for r in repo.list_reviews(CATEGORY_ID)], ["draft_created"])
+        self.assertEqual([r["action"] for r in repo.list_reviews(CATEGORY_ID) if not r["action"].startswith("competitors_")], ["draft_created"])
 
     def test_a_new_draft_needs_a_draft_and_a_reviewed_list(self):
         self.find()
@@ -397,7 +401,7 @@ class DraftTests(ReviewCase):
         self.draft()
         review_module.edit_question(CATEGORY_ID, 0, "What is the best tool for finding every script on a site?", 0, "anna")
         review_module.approve(CATEGORY_ID, 1, "founder")
-        log = repo.list_reviews(CATEGORY_ID)
+        log = [r for r in repo.list_reviews(CATEGORY_ID) if not r["action"].startswith("competitors_")]
         self.assertEqual([(r["actor"], r["action"]) for r in log], [("founder", "draft_created"), ("anna", "question_edited"), ("founder", "approved")])
         self.assertEqual(log[1]["detail"]["before"], TIER1[0])
         self.assertEqual(log[1]["detail"]["after"], "What is the best tool for finding every script on a site?")
@@ -480,7 +484,7 @@ class RouteTests(ReviewCase):
         status, _, approved = self.api("POST", f"/categories/{CATEGORY_ID}/draft/approve", {"revision": fixed["draft"]["revision"], "actor": "founder"})
         self.assertEqual((status, approved["approved_version"]), (200, 2))
         status, _, shown = self.api("GET", f"/categories/{CATEGORY_ID}/draft")
-        self.assertEqual((shown["draft"], [r["action"] for r in shown["reviews"]]), (None, ["draft_created", "question_edited", "question_edited", "approved"]))
+        self.assertEqual((shown["draft"], [r["action"] for r in shown["reviews"] if not r["action"].startswith("competitors_")]), (None, ["draft_created", "question_edited", "question_edited", "approved"]))
         self.assertEqual(self.api("PUT", f"/categories/{CATEGORY_ID}/draft/questions/0", {"text": "A question about tools?", "revision": 3})[0], 404)
 
     def test_the_competitor_route_takes_groups_of_names(self):
