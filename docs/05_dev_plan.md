@@ -213,6 +213,9 @@ before the first customer is onboarded, because a baseline can only be compared 
 and model. If the date is at risk, tasks of Week 3 marked stretch move first. T4.7 to T4.14 do not move.
 
 ### T4.1 Login and workspaces (size M)
+- **Status.** Done (pull requests 75 and fix/auth-hardening). Sign in with Google, a workspace check on every workspace route, owner only for
+  every action that costs money, the name of the person who decides taken from the session (stored with the user id), the two open tools
+  (technical package, answer capsules) behind owner sign in and daily places, and diagnosis ids that are random uuid4 only.
 - **Goal.** Sign in with an email link or a standard provider (choice made when the task starts). Every
   row a customer sees is tied to a workspace.
 - **Accept when.** Two users in two workspaces cannot see each other's tasks, drafts or facts (a test
@@ -251,6 +254,8 @@ and model. If the date is at risk, tasks of Week 3 marked stretch move first. T4
 - **Also.** The approval page `/admin` has no login until T4.1 is done (it only needs the admin token). It must not be
   deployed to the public internet before then. The deployment files leave `/admin` and the `/api/admin` routes out by
   default: the Caddy file passes through only the customer page and the diagnosis routes. Decided 2026-11-30.
+  Update after T4.1 (2026-12-06): the Caddy file must also pass `/api/auth` (sign in and sign out) and the customer routes of the signed in
+  pages. There is no Caddy file in the repository yet, so this is for the deployment pull request.
 - **Also.** Before the first real visitor (decided 2026-12-04): create the Turnstile site in Cloudflare and put the real site key, secret key and
   IP_HASH_SALT in the production environment; set VITE_TURNSTILE_SITE_KEY for the frontend. Production refuses to start without them.
   Behind a proxy set TRUST_FORWARDED_FOR=true, or every visitor looks like the same IP and they use up each other's places.

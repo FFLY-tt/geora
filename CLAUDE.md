@@ -162,6 +162,11 @@ it is true, with one sentence of why.
   `cd backend && venv/bin/python scripts/import_local_state.py`. It prints counts only.
 - Tests, same as CI: `cd backend && GEORA_ENV=test python -m unittest discover -s tests -t .`,
   `cd frontend/diagnose && npm test`.
+- Sign in (T4.1) is set in `backend/.env` with these names: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `OAUTH_REDIRECT_URL`
+  (in development `http://localhost:5173/api/auth/callback`), `OWNER_EMAILS` (the emails of the founder and the team, who open /admin) and
+  `SESSION_DAYS`. Open the page from port 5173, because the cookie belongs to that address. Invite a customer with
+  `cd backend && venv/bin/python scripts/members.py add <workspace id> <email>`. Only an owner starts anything that costs money.
+  `AGENT_TOOL_PER_WORKSPACE_PER_DAY` and `AGENT_TOOL_TOTAL_PER_DAY` limit the technical package and the answer capsules.
 - Never read, print, cat or grep the contents of `backend/.env`. To check it, list variable
   names only (`cut -d= -f1 backend/.env`) or count one name (`grep -c '^DATABASE_URL=' backend/.env`).
   Never put a key or password on a command line, in a log, or in a file that is committed.
