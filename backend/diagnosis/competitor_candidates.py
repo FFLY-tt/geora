@@ -146,7 +146,7 @@ def extract(category_id: str) -> dict:
     record = question_set_repo.get_category(category_id)
     if record is None:
         raise KeyError(category_id)
-    companies = categories.list_assignments_in_category(category_id)
+    companies = categories.list_real_assignments_in_category(category_id)
     answers = tiered_questions.category_answers([c["domain"] for c in companies])
     found = _ask_model(record["category_description"], answers) if answers else []
     known = engine.KNOWN_PRODUCT_NAMES.get(category_id, [])

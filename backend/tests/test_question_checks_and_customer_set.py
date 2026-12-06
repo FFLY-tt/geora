@@ -78,6 +78,25 @@ class RealCompanyTests(DatabaseTestCase):
         # The plain list still has every row: only the checks use the real ones.
         self.assertEqual(len(categories.list_assignments_in_category(self.category_id)), 4)
 
+    def test_the_list_for_the_free_diagnosis_leaves_out_the_old_imported_names(self):
+        from diagnosis.engines import _question_sets
+        from diagnosis.engines.citation_engine import _brand_terms_for_category
+
+        domains = {c["domain"] for c in _question_sets.get_companies_in_category(self.category_id)}
+        self.assertNotIn("freshbooks.com", domains)
+        self.assertNotIn("old-file.com", domains)
+        self.assertIn("submitted.com", domains)
+        terms = {t["domain"] for t in _brand_terms_for_category(self.category_id, "New Co", "newco.com")}
+        self.assertEqual(terms, {"newco.com", "submitted.com", "answered.com"})
+
+    def test_the_competitor_search_does_not_count_the_old_imported_names_as_customers(self):
+        from diagnosis import competitor_candidates
+
+        seen = []
+        with patch.object(competitor_candidates.tiered_questions, "category_answers", side_effect=lambda domains: seen.append(sorted(domains)) or []):
+            competitor_candidates.extract(self.category_id)
+        self.assertEqual(seen, [["answered.com", "submitted.com"]])
+
     def test_the_review_checks_use_real_companies_only(self):
         domains = {c["domain"] for c in question_review._companies(self.category_id)}
         self.assertNotIn("freshbooks.com", domains)
