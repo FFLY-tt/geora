@@ -15,6 +15,7 @@ from api.fact_routes import require_admin
 from diagnosis import competitor_candidates, question_review
 from shared import providers
 from shared.db.repositories import competitor_lists, jobs
+from shared.db.repositories import question_draft_jobs as draft_jobs
 from shared.db.repositories import question_sets as repo
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,22 @@ class ChangeBody(WhoBody):
 
 class EditBody(ChangeBody):
     text: str = Field(..., max_length=2000)
+
+
+class PasteBody(WhoBody):
+    text: str = Field(..., max_length=10000)
+    # The revision of the draft the page shows, when the pasted questions are to take its place.
+    revision: int | None = Field(None, ge=0)
+
+
+def _job_view(job: draft_jobs.DraftJobView | None) -> dict | None:
+    """What the page shows about the work of a draft: how far it is, and the plain sentence when it failed."""
+    if job is None:
+        return None
+    return {
+        "id": job.id, "kind": job.kind, "status": job.status, "done": job.done, "total": job.total,
+        "error": job.error_reason, "result": job.result, "created_at": job.created_at.isoformat(),
+    }
 
 
 def _need_category(category_id: str) -> dict:
@@ -137,18 +154,34 @@ async def review_competitors(category_id: str, body: CompetitorsBody) -> dict:
 async def read_draft(category_id: str) -> dict:
     await _run(_need_category, category_id)
     draft = await _run(question_review.view, category_id)
-    return {"draft": draft, "reviews": await _run(repo.list_reviews, category_id)}
+    return {"draft": draft, "reviews": await _run(repo.list_reviews, category_id), "job": _job_view(await _run(draft_jobs.latest, category_id))}
 
 
-@router.post("/categories/{category_id}/draft", status_code=201)
+async def _start(category_id: str, kind: str, actor: str, revision: int | None) -> dict:
+    """Check what can be checked at once, then queue the work. A second click gets the job that is already there."""
+    await _run(question_review.check_start, category_id, kind, revision)
+    job, created = await _run(draft_jobs.enqueue, category_id, kind, actor, revision)
+    if created:
+        logger.info("Category %s: draft job %s queued (%s)", category_id, job.id, kind)
+    return {"job": _job_view(job)}
+
+
+@router.post("/categories/{category_id}/draft", status_code=202)
 async def make_draft(category_id: str, body: WhoBody) -> dict:
-    return {"draft": await _run(question_review.create_draft, category_id, body.actor.strip() or "admin")}
+    """Queue the work of a new draft. The page asks for the job while it runs."""
+    return await _start(category_id, "make", body.actor.strip() or "admin", None)
 
 
-@router.post("/categories/{category_id}/draft/replace")
+@router.post("/categories/{category_id}/draft/replace", status_code=202)
 async def make_new_draft(category_id: str, body: ChangeBody) -> dict:
-    """Throw the draft away and make a new one from the latest approved competitors, in one step."""
-    return {"draft": await _run(question_review.remake_draft, category_id, body.revision, body.actor.strip() or "admin")}
+    """Queue the work of a new draft that takes the place of the current one from the latest approved competitors."""
+    return await _start(category_id, "remake", body.actor.strip() or "admin", body.revision)
+
+
+@router.post("/categories/{category_id}/draft/paste", status_code=201)
+async def paste_draft(category_id: str, body: PasteBody) -> dict:
+    """Make the draft from 15 questions that a person wrote, one on each line. Only the admin can do this."""
+    return {"draft": await _run(question_review.paste_draft, category_id, body.text, body.revision, body.actor.strip() or "admin")}
 
 
 @router.delete("/categories/{category_id}/draft")

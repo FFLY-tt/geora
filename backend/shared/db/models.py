@@ -418,6 +418,42 @@ class AgentJob(Base):
     )
 
 
+class QuestionDraftJob(Base):
+    """
+    The work of making the draft of a question set, so the page does not wait for one long request. A worker takes it with
+    SKIP LOCKED and keeps a heartbeat, like diagnosis_jobs. At most one queued or running job exists for a category, so a double
+    click shares one job. `done` of `total` questions are kept so far, and `text` is the plain sentence about what is going on.
+    """
+
+    __tablename__ = "question_draft_jobs"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    category_id: Mapped[str] = mapped_column(Text)
+    # make: a new draft. remake: a new draft in the place of the current one, which has the revision the page loaded.
+    kind: Mapped[str] = mapped_column(Text)
+    actor: Mapped[str] = mapped_column(Text, server_default="admin")
+    revision: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, server_default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    locked_by: Mapped[str | None] = mapped_column(Text)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    done: Mapped[int] = mapped_column(Integer, server_default="0")
+    total: Mapped[int] = mapped_column(Integer, server_default="15")
+    result: Mapped[dict | None] = mapped_column(JSONB)
+    error_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("uq_question_draft_jobs_one_active_per_category", "category_id", unique=True, postgresql_where=text("status IN ('queued', 'running')")),
+        Index("ix_question_draft_jobs_status_run_after", "status", "run_after"),
+        CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
+        CheckConstraint("kind IN ('make', 'remake')", name="kind_known"),
+        CheckConstraint("attempts >= 0 AND done >= 0 AND total >= 0", name="counts_not_negative"),
+    )
+
+
 class WordpressConnection(Base):
     """
     The WordPress site of a workspace: its address, the user name and the application password. The password is kept encrypted

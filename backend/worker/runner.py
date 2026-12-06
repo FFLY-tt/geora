@@ -14,7 +14,7 @@ from shared import providers
 from shared.db import DatabaseUnavailable
 from shared.db.repositories import jobs
 from shared.config import settings
-from worker import agent_runner, tracking_runner, watchdog
+from worker import agent_runner, question_runner, tracking_runner, watchdog
 
 logger = logging.getLogger("worker")
 
@@ -110,7 +110,9 @@ def run_once(worker_id: str, stop: threading.Event, heartbeat_seconds: float = H
     if job is None:
         # No diagnosis waits: look at the agent queue (planning and writing).
         outcome = agent_runner.run_once(worker_id, heartbeat_seconds)
-        # Then the rounds of paid tracking.
+        # Then the drafts of question sets, then the rounds of paid tracking.
+        if outcome is None:
+            outcome = question_runner.run_once(worker_id, heartbeat_seconds)
         return outcome if outcome is not None else tracking_runner.run_once(worker_id, stop, heartbeat_seconds)
     logger.info("Diagnosis %s: taken by %s", job.id, worker_id)
     return process(job, worker_id, stop, heartbeat_seconds)
