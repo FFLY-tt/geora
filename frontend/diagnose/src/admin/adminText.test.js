@@ -249,6 +249,14 @@ describe('the other pages', () => {
     assert.match(renderToStaticMarkup(createElement(Markdown, { text: '## Hi', claims: [] })), /<h3>/)
   })
 
+  test('the token field is shown on this Mac and not where the server has switched the token off', () => {
+    const page = (login) => renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: '', checking: false, login }))
+    assert.ok(page({ configured: true, signed_in: false, token_login: true }).includes('type="password"'))
+    const production = page({ configured: true, signed_in: false, token_login: false })
+    assert.ok(!production.includes('type="password"') && !production.includes('后台口令') && production.includes('用 Google 账号登录'))
+    assertClean(visibleText(production).ours, 'token page in production')
+  })
+
   test('the WordPress form is plain, with a site and without', () => {
     const render = (site) => renderToStaticMarkup(createElement(WordpressPanel, { site, onSave: noop, onRemove: noop, busy: false }))
     assertClean(visibleText(render(null)).ours, 'no site')
