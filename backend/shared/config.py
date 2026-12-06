@@ -188,7 +188,7 @@ class Settings:
     lead_per_ip_per_day: int = 10
     # The most calls a provider may get in one UTC day, as {provider: number}. The last guard after every other limit. A provider that
     # is not listed has no limit. PROVIDER_DAILY_CALL_LIMITS="perplexity:3000,deepseek:6000,vertex_gemini:4000".
-    provider_daily_call_limits: dict = field(default_factory=lambda: {"perplexity": 3000, "deepseek": 6000, "vertex_gemini": 4000})
+    provider_daily_call_limits: dict = field(default_factory=lambda: {"perplexity": 1500, "deepseek": 3000, "vertex_gemini": 1000})
     # Cloudflare Turnstile. The site key goes to the page, the secret key checks the token. With no secret key the check is skipped,
     # and that is refused when GEORA_ENV=production (the start stops). Cloudflare publishes test keys that always pass, see .env.example.
     turnstile_site_key: str = ""
@@ -373,7 +373,7 @@ def _load_draft_writer() -> str:
 def _load_provider_limits() -> dict:
     """PROVIDER_DAILY_CALL_LIMITS as {provider: number}. A bad value stops the start with a plain message."""
     raw = (os.getenv("PROVIDER_DAILY_CALL_LIMITS") or "").strip()
-    limits = {"perplexity": 3000, "deepseek": 6000, "vertex_gemini": 4000}
+    limits = {"perplexity": 1500, "deepseek": 3000, "vertex_gemini": 1000}
     for part in [p for p in raw.split(",") if p.strip()]:
         name, _, number = part.partition(":")
         try:

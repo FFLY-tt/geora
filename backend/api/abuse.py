@@ -76,7 +76,7 @@ def guard_new_diagnosis(token: str | None, ip: str) -> str:
     """
     verify_turnstile(token, ip)
     limit = settings.free_diagnosis_daily_budget_usd
-    spent = usage.free_spend_today()
+    spent = usage.free_spend_today() + usage.in_flight_estimate()
     if spent >= limit:
         logger.warning("Free diagnosis refused: today's budget is used up (%s of %s dollars)", spent, limit)
         raise HTTPException(status_code=429, detail=BUDGET_MESSAGE)

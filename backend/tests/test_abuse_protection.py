@@ -143,6 +143,30 @@ class BudgetTests(DatabaseTestCase):
         self.spend(job_id, "4", at=datetime(2020, 1, 1, tzinfo=timezone.utc))  # another day
         self.assertEqual(usage.free_spend_today(), Decimal("2.0"))
 
+    def test_running_diagnoses_count_at_the_average_cost_of_the_last_finished_ones(self):
+        # No finished diagnosis yet: 0.20 dollars for each one that is queued or running.
+        first = self.a_job()
+        self.assertEqual(usage.in_flight_estimate(), Decimal("0.20"))
+        # What a running diagnosis has spent already is not counted twice.
+        self.spend(first, "0.15")
+        self.assertEqual(usage.in_flight_estimate(), Decimal("0.05"))
+        self.spend(first, "0.50")
+        self.assertEqual(usage.in_flight_estimate(), Decimal("0"))
+        # With finished diagnoses the estimate is their average cost.
+        from shared.db.models import DiagnosisJob
+        with session_scope() as session:
+            session.get(DiagnosisJob, first).status = "done"
+        self.assertEqual(usage.in_flight_estimate(), Decimal("0"))
+        self.assertEqual(usage.average_diagnosis_cost(), Decimal("0.65"))
+        with FakeEngines():
+            _jobs.start({"company_name": "Next", "domain": "next.com"})
+        self.assertEqual(usage.in_flight_estimate(), Decimal("0.65"))
+
+    def test_the_estimate_of_running_diagnoses_can_close_the_budget(self):
+        with patch.object(usage, "free_spend_today", return_value=Decimal("4.90")), patch.object(usage, "in_flight_estimate", return_value=Decimal("0.20")):
+            status, body = post({"company_name": "Other", "domain": "other.com"})
+        self.assertEqual(status, 429)
+
     def test_at_the_limit_nothing_new_is_queued_and_the_visitor_is_told_why(self):
         job_id = self.a_job()
         self.spend(job_id, "5.00")
@@ -304,7 +328,7 @@ class ProductionTests(unittest.TestCase):
     def test_the_provider_limits_come_from_the_environment_and_a_bad_value_stops_the_start(self):
         with patch.dict(os.environ, {"PROVIDER_DAILY_CALL_LIMITS": "deepseek:10, perplexity:20"}):
             limits = config_module._load_provider_limits()
-        self.assertEqual((limits["deepseek"], limits["perplexity"], limits["vertex_gemini"]), (10, 20, 4000))
+        self.assertEqual((limits["deepseek"], limits["perplexity"], limits["vertex_gemini"]), (10, 20, 1000))
         for bad in ("deepseek:ten", "deepseek:-1"):
             with patch.dict(os.environ, {"PROVIDER_DAILY_CALL_LIMITS": bad}), self.assertRaises(ValueError):
                 config_module._load_provider_limits()
