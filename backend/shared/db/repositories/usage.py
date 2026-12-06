@@ -58,3 +58,39 @@ def free_spend_today(now: datetime | None = None) -> Decimal:
             .where(ApiCallLog.created_at >= start, ApiCallLog.created_at < start + timedelta(days=1))
         )
         return Decimal(total)
+
+
+DEFAULT_DIAGNOSIS_COST = Decimal("0.20")
+AVERAGE_OF_LAST = 20
+
+
+def average_diagnosis_cost() -> Decimal:
+    """The average real cost of the last 20 finished diagnoses that have call records. 0.20 dollars when there is no data."""
+    with session_scope() as session:
+        rows = session.execute(
+            select(func.sum(ApiCallLog.cost_usd))
+            .join(DiagnosisJob, DiagnosisJob.id == ApiCallLog.diagnosis_id)
+            .where(DiagnosisJob.status == "done")
+            .group_by(DiagnosisJob.id, DiagnosisJob.created_at)
+            .order_by(DiagnosisJob.created_at.desc())
+            .limit(AVERAGE_OF_LAST)
+        ).scalars().all()
+    costs = [Decimal(c) for c in rows if c is not None]
+    return sum(costs, Decimal(0)) / len(costs) if costs else DEFAULT_DIAGNOSIS_COST
+
+
+def in_flight_estimate() -> Decimal:
+    """
+    What the diagnoses that are queued or running will still cost: for each one the average cost (average_diagnosis_cost) minus what
+    its calls cost already, never below zero. Added to the spend of today, so a burst of requests cannot all pass before the first
+    diagnosis has recorded a call.
+    """
+    estimate = average_diagnosis_cost()
+    with session_scope() as session:
+        rows = session.execute(
+            select(DiagnosisJob.id, func.coalesce(func.sum(ApiCallLog.cost_usd), 0))
+            .outerjoin(ApiCallLog, ApiCallLog.diagnosis_id == DiagnosisJob.id)
+            .where(DiagnosisJob.status.in_(("queued", "running")))
+            .group_by(DiagnosisJob.id)
+        ).all()
+    return sum((max(estimate - Decimal(spent), Decimal(0)) for _, spent in rows), Decimal(0))
