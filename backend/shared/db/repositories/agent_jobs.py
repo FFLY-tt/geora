@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from shared.db.models import AgentJob
@@ -58,7 +58,7 @@ def enqueue(kind: str, workspace_id: int, job_key: str, payload: dict) -> tuple[
             inserted = session.scalars(
                 insert(AgentJob)
                 .values(id=str(uuid.uuid4()), kind=kind, workspace_id=workspace_id, job_key=job_key, payload=payload, status="queued")
-                .on_conflict_do_nothing(index_elements=["job_key"], index_where=AgentJob.status.in_(ACTIVE))
+                .on_conflict_do_nothing(index_elements=["job_key"], index_where=text("status IN ('queued', 'running')"))
                 .returning(AgentJob)
             ).first()
             if inserted is not None:

@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from shared.db.models import QuestionDraftJob
@@ -56,7 +56,7 @@ def enqueue(category_id: str, kind: str, actor: str, revision: int | None = None
             inserted = session.scalars(
                 insert(QuestionDraftJob)
                 .values(id=str(uuid.uuid4()), category_id=category_id, kind=kind, actor=actor, revision=revision, status="queued")
-                .on_conflict_do_nothing(index_elements=["category_id"], index_where=QuestionDraftJob.status.in_(ACTIVE))
+                .on_conflict_do_nothing(index_elements=["category_id"], index_where=text("status IN ('queued', 'running')"))
                 .returning(QuestionDraftJob)
             ).first()
             if inserted is not None:
