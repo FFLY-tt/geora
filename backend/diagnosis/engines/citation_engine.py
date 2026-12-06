@@ -68,6 +68,7 @@ etc.) are kept as-is for debugging.
 """
 
 import json
+import time
 import logging
 import re
 from datetime import datetime, timezone
@@ -1078,6 +1079,7 @@ def _call_perplexity(query: str) -> dict:
 # Google's grounding links point to this host and redirect to the real page.
 _GROUNDING_REDIRECT_HOSTS = ("vertexaisearch.cloud.google.com",)
 _REDIRECT_PROVIDER = "vertex_redirect"
+_GROUNDING_RESOLVE_BUDGET_SECONDS = 45.0
 
 
 def _real_address(uri: str) -> str | None:
@@ -1106,8 +1108,10 @@ def _grounded_citations(body: dict) -> tuple[list[str], int, int]:
             uris.append(uri)
     addresses: list[str] = []
     unresolved = 0
+    budget_ends = time.monotonic() + _GROUNDING_RESOLVE_BUDGET_SECONDS
     for uri in uris:
-        address = _real_address(uri)
+        # Many slow links must not hold one answer for minutes: after the budget the rest are left out, like links that fail.
+        address = _real_address(uri) if time.monotonic() < budget_ends else None
         if address is None:
             unresolved += 1
         elif address not in addresses:

@@ -83,6 +83,14 @@ class OutboundSettings:
     # How long a request may wait for a free slot before it gives up.
     queue_wait_seconds: float = 300.0
 
+    # The most time ONE CALL may take in all: waiting for a place, every try, every wait between tries, and reading. A call over this
+    # is given up and counts as not answered. (The limits above are per try, so three tries used to be able to take three times as long.)
+    vertex_gemini_call_limit_seconds: float = 240.0
+    deepseek_call_limit_seconds: float = 300.0
+    call_limit_seconds: float = 150.0
+    # Finding the address of a host may take no longer than this. The system call has no limit of its own and can hang.
+    dns_timeout_seconds: float = 5.0
+
     def timeouts_for(self, provider: str) -> tuple[float, float]:
         """(time to wait for the next piece of the answer, the most time one attempt may take) for `provider`."""
         if provider == "vertex_gemini":
@@ -90,6 +98,14 @@ class OutboundSettings:
         if provider == "deepseek":
             return self.deepseek_read_timeout_seconds, self.deepseek_total_timeout_seconds
         return self.read_timeout_seconds, self.total_timeout_seconds
+
+    def call_limit_for(self, provider: str) -> float:
+        """The most time one call to `provider` may take in total, tries and waits included."""
+        if provider == "vertex_gemini":
+            return self.vertex_gemini_call_limit_seconds
+        if provider == "deepseek":
+            return self.deepseek_call_limit_seconds
+        return self.call_limit_seconds
 
     def concurrency_for(self, provider: str) -> int:
         """The most requests in flight at once for `provider`."""
@@ -176,6 +192,9 @@ class Settings:
     # expected answers that must come back for a round to count.
     tracking_baseline_gap_days: float = 2
     tracking_min_answer_share: float = 0.9
+    # A diagnosis or a round with no call or answer finished for this long is stalled: it is put back in the queue (worker/watchdog.py).
+    diagnosis_stall_seconds: float = 600.0
+    tracking_round_stall_seconds: float = 1800.0
     # The rolling rate looks at this many rounds. A baseline under this rate is the state "not yet mentioned".
     tracking_trend_window: int = 4
     tracking_not_mentioned_below: float = 0.05
@@ -355,6 +374,8 @@ def _load_settings() -> Settings:
         free_result_ttl_days=_load_number("FREE_RESULT_TTL_DAYS", int, 7),
         tracking_baseline_gap_days=_load_number("TRACKING_BASELINE_GAP_DAYS", float, 2),
         tracking_min_answer_share=_load_number("TRACKING_MIN_ANSWER_SHARE", float, 0.9),
+        diagnosis_stall_seconds=_load_number("DIAGNOSIS_STALL_SECONDS", float, 600.0),
+        tracking_round_stall_seconds=_load_number("TRACKING_ROUND_STALL_SECONDS", float, 1800.0),
         tracking_trend_window=_load_number("TRACKING_TREND_WINDOW", int, 4),
         tracking_not_mentioned_below=_load_number("TRACKING_NOT_MENTIONED_BELOW", float, 0.05),
         database_url=_secret("DATABASE_URL"),

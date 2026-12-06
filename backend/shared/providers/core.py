@@ -64,12 +64,38 @@ _vertex_credentials = None
 _vertex_lock = threading.Lock()
 
 
+# The whole getting of a token, the lock and the look for the login included, may take this long. Past it the call is given up as not
+# answered (a network problem), never as a refused login.
+_VERTEX_TOKEN_TOTAL_SECONDS = 30
+
+
 def _vertex_token() -> str:
     """
     An access token from the Application Default Credentials (the login made with
     `gcloud auth application-default login`). It is refreshed when it has run out. The token is never logged.
-    Any failure to get one is a login problem: ProviderAuthError with the plain hint, and no retry.
+    A login that is refused or missing is a ProviderAuthError with the plain hint, and no retry. A token that cannot be had in time
+    or because the network is down is a requests.Timeout or ConnectionError: this one answer is lost, the login is not blamed.
     """
+    box: dict = {}
+
+    def get() -> None:
+        try:
+            box["token"] = _vertex_token_now()
+        except BaseException as error:  # noqa: BLE001 - handed to the caller below
+            box["error"] = error
+
+    thread = threading.Thread(target=get, name="vertex-token", daemon=True)
+    thread.start()
+    thread.join(_VERTEX_TOKEN_TOTAL_SECONDS)
+    if thread.is_alive():
+        logger.error("Diagnosis %s: Google Cloud login did not answer in %s seconds", _diagnosis_id(), _VERTEX_TOKEN_TOTAL_SECONDS)
+        raise requests.Timeout(f"Google Cloud login did not answer in {_VERTEX_TOKEN_TOTAL_SECONDS} seconds")
+    if "error" in box:
+        raise box["error"]
+    return box["token"]
+
+
+def _vertex_token_now() -> str:
     global _vertex_credentials
     import google.auth
     import google.auth.exceptions
@@ -79,18 +105,25 @@ def _vertex_token() -> str:
         def __call__(self, url, method="GET", body=None, headers=None, timeout=_VERTEX_TOKEN_TIMEOUT_SECONDS, **kwargs):
             return super().__call__(url, method=method, body=body, headers=headers, timeout=timeout, **kwargs)
 
-    with _vertex_lock:
+    if not _vertex_lock.acquire(timeout=_VERTEX_TOKEN_TOTAL_SECONDS):
+        raise requests.Timeout("Another call has been getting the Google Cloud login for too long")
+    try:
         try:
             if _vertex_credentials is None:
                 _vertex_credentials, _ = google.auth.default(scopes=_VERTEX_SCOPES)
             if not _vertex_credentials.valid:
                 _vertex_credentials.refresh(_TimedRequest())
             return _vertex_credentials.token
+        except google.auth.exceptions.TransportError as error:
+            logger.error("Diagnosis %s: Google Cloud login could not be reached (%s)", _diagnosis_id(), type(error).__name__)
+            raise requests.ConnectionError("Google Cloud login could not be reached") from None
         except google.auth.exceptions.GoogleAuthError as error:
             _vertex_credentials = None
             # The class of the error only: its text can name files of the login.
             logger.error("Diagnosis %s: Google Cloud login failed (%s)", _diagnosis_id(), type(error).__name__)
             raise ProviderAuthError("vertex_gemini", 401, VERTEX_LOGIN_HINT) from None
+    finally:
+        _vertex_lock.release()
 
 
 # Auth failures seen during a diagnosis, by diagnosis id. The job runner reads them after every step, so a
