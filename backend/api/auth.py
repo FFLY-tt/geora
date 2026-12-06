@@ -4,19 +4,22 @@ Who is asking, and may they see this workspace.
 A request is signed in by the session cookie (see api/auth_routes.py). The header X-Admin-Token with ADMIN_TOKEN still works as
 a back door for the founder's own tools on this machine; it is switched off when GEORA_ENV=production.
 
-- `require_admin`: only an owner (or the token). For routes that are not about one workspace.
+- `require_admin`: only an owner (or the token). It is the one check for every action that costs money or changes how a workspace is
+  tracked (a tracking round, a brand check, a draft, the questions, the competitors). A member gets 403 before anything is written.
+  Members may read their own workspace, decide on a draft and publish an approved one: those routes use the two checks below.
 - `require_workspace`: an owner (or the token), or a member of the workspace in the address. Anyone else gets 404, the same
   answer as for a workspace that does not exist, so nobody learns which workspaces exist.
 - `require_task`: the same for a route that names a task: the task's workspace decides.
+- `acting_person`: who is doing it, taken from the session. A name written in the request body is never used.
 """
 
 import asyncio
 import logging
 import secrets
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
-from fastapi import Header, HTTPException, Request
+from fastapi import Depends, Header, HTTPException, Request
 
 from shared.config import running_in_production, settings
 from shared.db.repositories import tasks, users
@@ -105,3 +108,20 @@ async def require_task(task_id: str, request: Request, x_admin_token: str | None
         raise HTTPException(status_code=404, detail="We could not find this task.") from None
     if not await asyncio.to_thread(users.is_member, user, task.workspace_id):
         raise HTTPException(status_code=404, detail="We could not find this task.")
+
+
+@dataclass(frozen=True)
+class Person:
+    name: str
+    user_id: int | None
+
+
+async def acting_person(request: Request, x_admin_token: str | None = Header(default=None)) -> Person:
+    """The signed in person: their email and id. A request with the admin token is "admin" with no id."""
+    kind, user = await _who(request, x_admin_token)
+    if kind == "token":
+        return Person("admin", None)
+    return Person(user.email, user.id)
+
+
+ActingPerson = Depends(acting_person)

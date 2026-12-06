@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from api.admin_text import AdminRoute
-from api.auth import require_workspace
+from api.auth import require_admin, require_workspace
 from api.question_set_routes import CompetitorsBody
 from diagnosis import question_review, tracking_questions, tracking_rounds, tracking_schedule, tracking_trend
 from shared import providers
@@ -26,6 +26,7 @@ from shared.db.session import session_scope
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin/workspaces/{workspace_id}/tracking", dependencies=[Depends(require_workspace)], route_class=AdminRoute)
+OWNER = [Depends(require_admin)]  # a member of the workspace may read; every change and every paid round is for owners
 
 OLD_DRAFT = "Someone changed this draft. Please reload the page and look again."
 NO_DRAFT = "There is no draft."
@@ -170,14 +171,14 @@ async def read_state(workspace_id: int) -> dict:
     return await _run(_state, workspace_id)
 
 
-@router.post("/competitors/start")
+@router.post("/competitors/start", dependencies=OWNER)
 async def start_competitors(workspace_id: int) -> dict:
     """Make the competitor list of this customer from the kept names of the kind of product. Names added by hand stay."""
     await _run(_need_workspace, workspace_id)
     return {"competitors": await _run(tracking_questions.start_competitors, workspace_id)}
 
 
-@router.put("/competitors")
+@router.put("/competitors", dependencies=OWNER)
 async def confirm_competitors(workspace_id: int, body: CompetitorsBody) -> dict:
     await _run(_need_workspace, workspace_id)
     key = tracking_questions.competitor_key(workspace_id)
@@ -191,39 +192,39 @@ async def confirm_competitors(workspace_id: int, body: CompetitorsBody) -> dict:
     return {"competitors": result}
 
 
-@router.post("/draft", status_code=201)
+@router.post("/draft", status_code=201, dependencies=OWNER)
 async def make_draft(workspace_id: int, body: WhoBody) -> dict:
     await _run(_need_workspace, workspace_id)
     return {"draft": await _run(tracking_questions.create_draft, workspace_id, body.actor.strip() or "admin")}
 
 
-@router.put("/draft/questions/{index}")
+@router.put("/draft/questions/{index}", dependencies=OWNER)
 async def edit_question(workspace_id: int, index: int, body: EditBody) -> dict:
     return {"draft": await _run(tracking_questions.edit_question, workspace_id, index, body.text, body.revision, body.actor.strip() or "admin")}
 
 
-@router.post("/draft/questions/{index}/remove")
+@router.post("/draft/questions/{index}/remove", dependencies=OWNER)
 async def remove_question(workspace_id: int, index: int, body: ChangeBody) -> dict:
     return {"draft": await _run(tracking_questions.remove_question, workspace_id, index, body.revision, body.actor.strip() or "admin")}
 
 
-@router.post("/draft/questions/{index}/regenerate")
+@router.post("/draft/questions/{index}/regenerate", dependencies=OWNER)
 async def regenerate_question(workspace_id: int, index: int, body: ChangeBody) -> dict:
     return {"draft": await _run(tracking_questions.regenerate_question, workspace_id, index, body.revision, body.actor.strip() or "admin")}
 
 
-@router.post("/draft/approve")
+@router.post("/draft/approve", dependencies=OWNER)
 async def approve_draft(workspace_id: int, body: ChangeBody) -> dict:
     locked = await _run(tracking_questions.approve, workspace_id, body.revision, body.actor.strip() or "admin")
     return {"approved_version": locked["version"]}
 
 
-@router.delete("/draft")
+@router.delete("/draft", dependencies=OWNER)
 async def throw_draft_away(workspace_id: int, actor: str = "admin") -> dict:
     return {"discarded": await _run(tracking_questions.discard, workspace_id, actor.strip() or "admin")}
 
 
-@router.post("/baseline/next", status_code=202)
+@router.post("/baseline/next", status_code=202, dependencies=OWNER)
 async def start_next_round(workspace_id: int) -> dict:
     """Start round 1 of the baseline, or round 2 when the gap has passed. Asking again returns the round that is there."""
     await _run(_need_workspace, workspace_id)
@@ -232,7 +233,7 @@ async def start_next_round(workspace_id: int) -> dict:
     return {"round": started, "created": created}
 
 
-@router.post("/rounds/{round_id}/retry", status_code=202)
+@router.post("/rounds/{round_id}/retry", status_code=202, dependencies=OWNER)
 async def retry_round(workspace_id: int, round_id: str) -> dict:
     found = await _run(repo.get_round, round_id)
     if found is None or found["workspace_id"] != workspace_id:
@@ -281,13 +282,13 @@ def _change(workspace_id: int, **values) -> dict:
     return repo.change_schedule(workspace_id, **values)
 
 
-@router.post("/weekly/start")
+@router.post("/weekly/start", dependencies=OWNER)
 async def start_weekly(workspace_id: int, body: ScheduleBody | None = None) -> dict:
     schedule = await _run(_start_weekly, workspace_id, body)
     return {"schedule": _schedule_view(schedule, True)}
 
 
-@router.put("/weekly/schedule")
+@router.put("/weekly/schedule", dependencies=OWNER)
 async def change_weekly_schedule(workspace_id: int, body: ScheduleBody) -> dict:
     await _run(tracking_schedule.check, body.weekday, body.hour, body.timezone)
     schedule = await _run(partial(_change, workspace_id, weekday=body.weekday, hour=body.hour, timezone=body.timezone))
@@ -295,21 +296,21 @@ async def change_weekly_schedule(workspace_id: int, body: ScheduleBody) -> dict:
     return {"schedule": _schedule_view(schedule, True)}
 
 
-@router.post("/weekly/pause")
+@router.post("/weekly/pause", dependencies=OWNER)
 async def pause_weekly(workspace_id: int) -> dict:
     schedule = await _run(partial(_change, workspace_id, state="paused"))
     logger.info("Workspace %s: weekly tracking paused", workspace_id)
     return {"schedule": _schedule_view(schedule, True)}
 
 
-@router.post("/weekly/resume")
+@router.post("/weekly/resume", dependencies=OWNER)
 async def resume_weekly(workspace_id: int) -> dict:
     schedule = await _run(partial(_change, workspace_id, state="active"))
     logger.info("Workspace %s: weekly tracking resumed", workspace_id)
     return {"schedule": _schedule_view(schedule, True)}
 
 
-@router.post("/weekly/run", status_code=202)
+@router.post("/weekly/run", status_code=202, dependencies=OWNER)
 async def run_weekly_now(workspace_id: int) -> dict:
     """Make the round of this week at once. The scheduler then makes no second one for the week."""
     made = await _run(tracking_schedule.run_now, workspace_id)
@@ -344,7 +345,7 @@ async def read_brand_checks(workspace_id: int) -> dict:
     return await _run(_list_checks, workspace_id)
 
 
-@router.post("/brand-check", status_code=202)
+@router.post("/brand-check", status_code=202, dependencies=OWNER)
 async def start_brand_check(workspace_id: int, body: WhoBody) -> dict:
     """Queue one brand check. A check that is queued or running is shared, so a double click makes one."""
     return await _run(_start_check, workspace_id, body.actor.strip() or "admin")

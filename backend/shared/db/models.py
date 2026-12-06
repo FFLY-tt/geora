@@ -353,6 +353,8 @@ class Approval(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
     approver: Mapped[str] = mapped_column(Text)
+    # The signed in person who decided. Empty for a decision made with the admin token and for decisions made before sign in existed.
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     decision: Mapped[str] = mapped_column(Text)
     content_seen: Mapped[dict] = mapped_column(JSONB)
     # Why a task was rejected. Required for a rejection, empty for an approval.

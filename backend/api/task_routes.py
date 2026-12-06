@@ -2,8 +2,8 @@
 Routes of the approval page: plan the tasks of a saved diagnosis, list and read tasks, ask for a draft, edit it, and
 approve or reject it. Planning and writing run in the worker (agent_jobs), so a request only adds a job and answers at once.
 
-There is no login yet (T4.1). Until then every route needs the header X-Admin-Token equal to ADMIN_TOKEN (the same
-guard as the fact routes). Nothing here sends or publishes anything outside geora: an approved task only waits for the
+Every route needs a signed in person (api/auth.py). A member of the workspace may read, decide on a draft and publish an
+approved one. Starting a draft costs money, so it is for owners only. The name of the person who decides comes from the session. Nothing here sends or publishes anything outside geora: an approved task only waits for the
 publish step, which does not exist yet (T2.6).
 """
 
@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from api.admin_text import AdminRoute
-from api.auth import require_admin, require_task, require_workspace
+from api.auth import Person, acting_person, require_admin, require_task, require_workspace
 from agent import draft_writer
 from agent.connectors import wordpress
 from shared import secret_box, task_states
@@ -29,6 +29,7 @@ router = APIRouter(prefix="/api/admin", route_class=AdminRoute)
 OWNER = [Depends(require_admin)]
 WORKSPACE = [Depends(require_workspace)]
 TASK = [Depends(require_task)]
+TASK_OWNER = [Depends(require_task), Depends(require_admin)]
 
 STATUS_NAMES = task_states.ALL_STATES
 NEED_REASON = "Please say why you reject this draft."
@@ -44,6 +45,7 @@ class PlanBody(BaseModel):
 
 class EditBody(BaseModel):
     base_version: int = Field(..., ge=1)
+    # Ignored: the name comes from the session. Kept so an old page that still sends it is not refused.
     editor: str = Field("admin", max_length=200)
     title: str | None = Field(None, max_length=300)
     description: str | None = Field(None, max_length=1000)
@@ -52,6 +54,7 @@ class EditBody(BaseModel):
 
 class ApproveBody(BaseModel):
     version: int = Field(..., ge=1)
+    # Ignored: the name comes from the session. Kept so an old page that still sends it is not refused.
     approver: str = Field("admin", max_length=200)
     confirmed_unsupported_claims: bool = False
 
@@ -192,7 +195,7 @@ async def read_task(task_id: str) -> dict:
 # -- writing --
 
 
-@router.post("/tasks/{task_id}/write", status_code=202, dependencies=TASK)
+@router.post("/tasks/{task_id}/write", status_code=202, dependencies=TASK_OWNER)
 async def request_draft(task_id: str) -> dict:
     """Ask for the draft of a proposed task. A second ask shares the job that is waiting. A task that has a draft is not written again."""
     task = await asyncio.to_thread(_task_or_404, task_id)
@@ -210,7 +213,7 @@ async def request_draft(task_id: str) -> dict:
     return {"job": _job_json(job), "created": created}
 
 
-@router.post("/tasks/{task_id}/retry", status_code=202, dependencies=TASK)
+@router.post("/tasks/{task_id}/retry", status_code=202, dependencies=TASK_OWNER)
 async def retry_task(task_id: str) -> dict:
     """Start again a task that failed while its draft was being written. Steps that were done are not done or paid for again."""
     task = await asyncio.to_thread(_task_or_404, task_id)
@@ -231,15 +234,15 @@ async def retry_task(task_id: str) -> dict:
     return await asyncio.to_thread(_detail, task_id)
 
 
-@router.put("/tasks/{task_id}/draft", dependencies=TASK)
-async def edit_draft(task_id: str, body: EditBody) -> dict:
+@router.put("/tasks/{task_id}/draft", dependencies=TASK_OWNER)
+async def edit_draft(task_id: str, body: EditBody, person: Person = Depends(acting_person)) -> dict:
     """Save the words as a new version. The old version stays. The page must send the version it edited."""
     changes = {k: v for k, v in (("title", body.title), ("description", body.description), ("body", body.body)) if v is not None}
     if not changes:
         raise HTTPException(status_code=422, detail="Please change at least one part of the draft.")
     await asyncio.to_thread(_task_or_404, task_id)
     try:
-        await asyncio.to_thread(tasks.edit_draft, task_id, body.editor.strip() or "admin", changes, body.base_version)
+        await asyncio.to_thread(tasks.edit_draft, task_id, person.name, changes, body.base_version)
     except tasks.StaleVersion:
         raise HTTPException(status_code=409, detail=OLD_VERSION) from None
     except tasks.NoDraft:
@@ -302,10 +305,10 @@ async def publish_task(task_id: str) -> dict:
 # -- deciding --
 
 
-async def _decide(task_id: str, decision: str, approver: str, version: int, reason: str | None = None) -> dict:
+async def _decide(task_id: str, decision: str, person: Person, version: int, reason: str | None = None) -> dict:
     await asyncio.to_thread(_task_or_404, task_id)
     try:
-        _, created = await asyncio.to_thread(tasks.decide, task_id, approver.strip() or "admin", decision, reason, version)
+        _, created = await asyncio.to_thread(tasks.decide, task_id, person.name, decision, reason, version, person.user_id)
     except tasks.RejectionNeedsReason:
         raise HTTPException(status_code=422, detail=NEED_REASON) from None
     except tasks.StaleVersion:
@@ -319,18 +322,18 @@ async def _decide(task_id: str, decision: str, approver: str, version: int, reas
 
 
 @router.post("/tasks/{task_id}/approve", dependencies=TASK)
-async def approve(task_id: str, body: ApproveBody) -> dict:
+async def approve(task_id: str, body: ApproveBody, person: Person = Depends(acting_person)) -> dict:
     task = await asyncio.to_thread(_task_or_404, task_id)
     draft = (task.content or {}).get("draft")
     if isinstance(draft, dict) and draft_writer.open_fact_markers(draft):
         raise HTTPException(status_code=422, detail=NEED_FACTS)
     if isinstance(draft, dict) and draft.get("unsupported_claims") and not body.confirmed_unsupported_claims:
         raise HTTPException(status_code=422, detail=NEED_CHECK)
-    return await _decide(task_id, "approved", body.approver, body.version)
+    return await _decide(task_id, "approved", person, body.version)
 
 
 @router.post("/tasks/{task_id}/reject", dependencies=TASK)
-async def reject(task_id: str, body: RejectBody) -> dict:
+async def reject(task_id: str, body: RejectBody, person: Person = Depends(acting_person)) -> dict:
     if not body.reason.strip():
         raise HTTPException(status_code=422, detail=NEED_REASON)
-    return await _decide(task_id, "rejected", body.approver, body.version, body.reason)
+    return await _decide(task_id, "rejected", person, body.version, body.reason)

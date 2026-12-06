@@ -248,7 +248,7 @@ class DecisionTests(ApprovalCase):
         status, _, edited = self.edit(1, body="A better first line.\n\nSecond paragraph.")
         self.assertEqual(status, 200)
         self.assertEqual((edited["version"], edited["draft"]["body"], edited["draft"]["edited"]), (2, "A better first line.\n\nSecond paragraph.", True))
-        self.assertEqual([(v["version"], v["created_by"]) for v in edited["versions"]], [(1, "writer"), (2, "founder")])
+        self.assertEqual([(v["version"], v["created_by"]) for v in edited["versions"]], [(1, "writer"), (2, "admin")])  # the name comes from the session, not from the request
         self.assertEqual(tasks.get_version(self.task.id, 1)["body"], original)
         self.assertEqual(edited["draft"]["title"], self.detail()["draft"]["title"])  # what was not sent stays
         self.assertEqual(self.edit(2, title="New title")[2]["version"], 3)
