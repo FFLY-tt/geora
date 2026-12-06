@@ -106,6 +106,8 @@ export const adminApi = (token) => ({
   saveCompetitors: (categoryId, parts) => call(token, 'PUT', `/question-sets/categories/${encodeURIComponent(categoryId)}/competitors`, parts),
   draft: (categoryId) => call(token, 'GET', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft`),
   makeDraft: (categoryId, actor) => call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft`, { actor }),
+  pasteDraft: (categoryId, text, revision, actor) =>
+    call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft/paste`, { text, revision, actor }),
   replaceDraft: (categoryId, revision, actor) =>
     call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft/replace`, { revision, actor }),
   discardDraft: (categoryId, actor) =>

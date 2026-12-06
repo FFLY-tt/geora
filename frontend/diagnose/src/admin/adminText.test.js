@@ -347,6 +347,34 @@ describe('the other pages', () => {
     assertClean(visibleText(sets({ competitors: null, draft: null, categoryId: 'web' })).ours, 'no competitors yet')
     assertClean(visibleText(sets({ categories: [], categoryId: '' })).ours, 'no categories')
     assertClean(visibleText(sets({ message: '有人改过这份草稿。请刷新页面再看。' })).ours, 'an error')
+    // The work in the background, its errors in the block of step two, an empty place, and the box to paste 15 questions.
+    const job = { id: 'j', kind: 'make', status: 'running', done: 7, total: 15, error: null, result: null }
+    assertClean(visibleText(sets({ draft: null, job })).ours, 'work in progress without a draft')
+    assertClean(visibleText(sets({ job })).ours, 'work in progress with a draft')
+    assertClean(visibleText(sets({ draft: null, draftMessage: '第一档有 2 道题意思重复，请点“换一道”。' })).ours, 'an error in step two')
+    const hole = draftOf({ ready: false, problems: ['第 3 题是空的。'], questions: draftOf().questions.map((item) => (item.index === 2 ? { ...item, question: '', issues: ['是空的'] } : item)) })
+    assertClean(visibleText(sets({ draft: hole })).ours, 'an empty place')
+  })
+
+  test('the work in the background shows how far it is and holds the buttons, and the errors stay in step two', () => {
+    const job = { id: 'j', kind: 'make', status: 'running', done: 7, total: 15, error: null, result: null }
+    const markup = sets({ draft: null, job })
+    assert.match(markup, /正在生成，已经有 7 道，共 15 道/)
+    assert.match(markup, /<button type="button" class="button button-main" disabled="">生成题目/)
+    assert.doesNotMatch(sets({ draft: null }), /正在生成/)
+    const failed = sets({ draft: null, draftMessage: '第一档有 2 道题意思重复，请点“换一道”。' })
+    assert.match(failed, /role="alert">第一档有 2 道题意思重复/)
+    assert.match(sets({ message: '' }), /<textarea rows="2">/)
+  })
+
+  test('15 questions can be pasted, and a draft that exists is replaced only after a second click', () => {
+    const empty = sets({ draft: null })
+    assert.match(empty, /自己写的题，一行一道，按第一档 5 道、第二档 5 道、第三档 5 道的顺序/)
+    assert.match(empty, /<button type="button" class="button" disabled="">用我写的题做草稿</)
+    assert.match(empty, /<details class="log" open="">/)
+    assert.match(sets(), /用我写的题做草稿/)
+    assert.doesNotMatch(sets(), /确定，换掉现在的草稿/)
+    assertClean(visibleText(empty).all, 'the box to paste')
   })
 
   test('a draft can be approved only when every check passed', () => {
@@ -359,9 +387,9 @@ describe('the other pages', () => {
   })
 
   test('a draft can be made only from a list of competitors that was reviewed', () => {
-    assert.match(sets({ draft: null }), /<button type="button" class="button button-main">生成题目，大约 30 秒</)
+    assert.match(sets({ draft: null }), /<button type="button" class="button button-main">生成题目，大约 1 到 2 分钟</)
     const waiting = sets({ draft: null, competitors: { ...LIST, status: 'candidates', selected: [], reviewed_by: null, reviewed_at: null } })
-    assert.match(waiting, /<button type="button" class="button button-main" disabled="">生成题目，大约 30 秒</)
+    assert.match(waiting, /<button type="button" class="button button-main" disabled="">生成题目，大约 1 到 2 分钟</)
     assert.match(waiting, /请先保存竞品名单/)
   })
 
@@ -392,7 +420,7 @@ describe('the other pages', () => {
 
   test('the questions are in three groups of five, with the kept competitors ticked, and the names of products are marked as not ours', () => {
     const markup = sets()
-    for (const title of ['第一档：大词', '第二档：具体场景', '第三档：对比和替代品']) assert.match(markup, new RegExp(title))
+    for (const title of ['第一档：问整个行业', '第二档：具体场景', '第三档：找替代品']) assert.match(markup, new RegExp(title))
     assert.equal((markup.match(/换一道/g) ?? []).length, 15)
     assert.match(markup, /<input type="checkbox" checked=""\/?>\s*<span data-external="true">Reflectiz</)
     assert.doesNotMatch(markup, /<input type="checkbox" checked=""\/?>\s*<span data-external="true">Jscrambler</)
