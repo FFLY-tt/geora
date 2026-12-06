@@ -604,6 +604,47 @@ class TrackingSet(Base):
     )
 
 
+class BrandCheck(Base):
+    """
+    One brand check of a workspace: three fixed questions that name the customer, asked once each to the answer engine, and what
+    was found in the answers (claims against the fact library, the tone, the pages the answers used). It is a queue row and its
+    result in one, like question_draft_jobs. It is kept apart from paid tracking on purpose: these answers are never counted in
+    a mention rate or a trend, and nothing in the tracking tables points at this table.
+    """
+
+    __tablename__ = "brand_checks"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    actor: Mapped[str] = mapped_column(Text, server_default="admin")
+    status: Mapped[str] = mapped_column(Text, server_default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    locked_by: Mapped[str | None] = mapped_column(Text)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # The engine that answered (ANSWER_ENGINE when the check ran).
+    engine: Mapped[str | None] = mapped_column(Text)
+    # [{question, answer_text, citations, model_version, claims: [{claim, quote, verdict, fact_field, reason}]}], one for each question.
+    answers: Mapped[list | None] = mapped_column(JSONB)
+    # positive, neutral or negative, with one plain sentence about why.
+    tone: Mapped[str | None] = mapped_column(Text)
+    tone_reason: Mapped[str | None] = mapped_column(Text)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    calls: Mapped[int | None] = mapped_column(Integer)
+    error_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("uq_brand_checks_one_active_per_workspace", "workspace_id", unique=True, postgresql_where=text("status IN ('queued', 'running')")),
+        Index("ix_brand_checks_status_run_after", "status", "run_after"),
+        Index("ix_brand_checks_workspace_id_created_at", "workspace_id", text("created_at DESC")),
+        CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
+        CheckConstraint("tone IS NULL OR tone IN ('positive', 'neutral', 'negative')", name="tone_known"),
+        CheckConstraint("attempts >= 0", name="attempts_not_negative"),
+    )
+
+
 class TrackingRound(Base):
     """
     One measurement of a tracking set: every question asked 3 times. `seq` 1 and 2 are the two rounds of the baseline. A worker
