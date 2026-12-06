@@ -541,6 +541,23 @@ visitors together (budget), one visitor (IP), and a bug in our own code (provide
 **Not chosen.** Keeping the IP itself (a privacy cost for no gain). Counting a job that only joins another (an honest double click would use up
 a place). Letting a request through when Cloudflare is down (the bots would just wait for the outage).
 
+## D35. A draft of questions is made in the background, one question at a time
+
+**Decision.** Making the draft of a question set is a job in its own table (`question_draft_jobs`), taken by the worker like the other queues.
+The page asks how far it is every two seconds, and shows "N of 15 questions kept". One job is queued or running per category (a unique index),
+so a double click shares it. The worker asks tier 1 and tier 2 as a batch of five, checks every question on its own (rules, then the model
+review), keeps the ones that pass and asks again, alone and with the kept questions in front of the model, for each one that fails. Tier 3
+is made one question at a time, each for the next competitor of the saved list, most mentioned first, so the five questions use five
+different competitors. After 2 minutes the questions that passed are stored as the draft and the places left are empty. A refused key stops
+the job at once. A failure of the service is tried once more. A name on the saved list (main name or alias) is never taken for a website.
+A person can also paste 15 questions on the page: they are saved as a draft and checked like any other. Decided 2026-12-04.
+
+**Reason.** One request that waits for two minutes breaks in the browser, repeats its cost when it is clicked again, and loses everything when
+one question out of fifteen fails. A question that fails alone should cost one more call, not fifteen.
+
+**Not chosen.** Asking the whole set again when one question fails (the cost and the time of the first design). A longer limit for the request
+(the browser still waits). Keeping the empty places out of the draft (the checks would not say what is missing).
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.

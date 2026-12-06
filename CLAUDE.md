@@ -99,6 +99,14 @@ it is true, with one sentence of why.
 - Every task list has verification steps. A task without a way to check it is not finished.
 - Change only the code the task is about. Write down what else you noticed, in the report, and do not fix it.
 - Done means the tests pass. Never say "done" for a change whose tests were not run.
+- After a pull request is open and before the report is written, ask a subagent that did not write the code to review it. Give it only
+  the diff of the pull request, the requirements it answers and this file. Ask it to look for: front and back that do not match, a file that
+  should have changed and did not, error handling, security (keys, injection, access beyond what is allowed), and tests that only test a
+  fake. Fix what it finds. What cannot be fixed goes in the report, in a section "Review findings".
+- One task is one or two pull requests, and each one stays inside one feature. When a task is too big, say in the report how to split it
+  instead of doing it all at once.
+- Every new task starts with a clean context: the owner types /clear before saying "continue". Everything that is needed is in
+  `.handoff/prompts` and in `docs`, never in an earlier conversation.
 
 ## Language
 - Exception: the /admin page is only for the founder, so its interface text is simple Chinese (short, spoken sentences,
