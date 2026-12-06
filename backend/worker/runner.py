@@ -13,7 +13,8 @@ from diagnosis.engines.citation_engine import NewCategoryWaiting
 from shared import providers
 from shared.db import DatabaseUnavailable
 from shared.db.repositories import jobs
-from worker import agent_runner, tracking_runner
+from shared.config import settings
+from worker import agent_runner, tracking_runner, watchdog
 
 logger = logging.getLogger("worker")
 
@@ -63,11 +64,18 @@ def process(job: jobs.Job, worker_id: str, stop: threading.Event, heartbeat_seco
     """
     try:
         with _Heartbeat(job.id, worker_id, heartbeat_seconds):
-            pipeline.run(job, worker_id, stop)
+            watchdog.run_watched(lambda: pipeline.run(job, worker_id, stop), job.id, settings.diagnosis_stall_seconds)
         return "done"
     except jobs.LostJob:
         logger.warning("Diagnosis %s: this worker no longer owns the job", job.id)
         return "lost"
+    except watchdog.Stalled as stalled:
+        logger.error("Diagnosis %s: stalled. %s", job.id, stalled)
+        try:
+            status = jobs.retry_later(job.id, worker_id, RETRY_DELAY * (job.attempts + 1), MAX_ATTEMPTS, pipeline.REASON_TOO_MANY_TRIES)
+        except jobs.LostJob:
+            return "lost"
+        return "failed" if status == "failed" else "retry"
     except pipeline.Stopping:
         jobs.release(job.id, worker_id)
         logger.info("Diagnosis %s: put back in the queue, the worker is stopping", job.id)

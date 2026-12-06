@@ -510,6 +510,21 @@ a change of questions. The wider range keeps the edges honest.
 **Not chosen.** Making up every missed week after a long stop (cost, and the old weeks cannot be asked again as they were). Retiring the
 old set after four weeks even without a baseline of the new set (the trend would lose its yardstick).
 
+## D33. No call stands still
+
+**Decision.** Every call to another service has a limit for all of it (waiting for a place, every try, every wait, the reading):
+240 seconds for Gemini, 300 for DeepSeek, 150 for the others (`OUTBOUND_*_CALL_LIMIT_SECONDS`). Looking up an address has a limit of 5
+seconds and getting the Google token has 30, and a token that is late is a lost answer, not a refused login. The links of one Gemini
+answer get 45 seconds in all. A watchdog (`worker/watchdog.py`) calls a diagnosis (10 minutes) or a round (30 minutes) stalled when no
+call or answer has finished for that long; it is put back in the queue like any failed try, keeps what it has stored, and the log says
+what it was waiting for. Decided 2026-12-04.
+
+**Reason.** In the real run of 2026-12-03 a round went 15 minutes and more with no log line and no new answer. The limits were per
+try, so three tries plus the waits for a place could take about 25 minutes, the lookup of an address had no limit at all, and the
+heartbeat kept the round looking alive for ever.
+
+**Not chosen.** Killing a stuck thread (it cannot be done safely in Python). Raising the number of tries (every try is paid).
+
 ## D34. How the free diagnosis is protected
 
 **Decision.** A new free diagnosis passes four checks, in this order, before any job or spend: the Turnstile token (checked with Cloudflare;
