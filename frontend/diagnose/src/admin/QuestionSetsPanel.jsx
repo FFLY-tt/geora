@@ -110,7 +110,7 @@ export function Competitors({ list, busy, onFind, onSave }) {
                         和 <External>{sameAs[item.name]}</External> 算同一个。
                       </>
                     ) : (
-                      <>AI 提到 {count} 次</>
+                      <>{item.source === 'manual' ? '手动添加' : `AI 提到 ${count} 次`}</>
                     )}
                   </span>
                   {undecided(item) && !item.suggestion.direct && item.suggestion.reason ? <span className="hint">{item.suggestion.reason}</span> : null}
