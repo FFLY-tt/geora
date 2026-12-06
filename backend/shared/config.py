@@ -220,6 +220,15 @@ class Settings:
     database_url: SecretStr | None = None
     # The token of the founder's own tools (fact library routes). Until login exists (T4.1) those routes only work with it.
     admin_token: SecretStr | None = None
+    # Sign in with Google (OAuth 2.0 and OpenID Connect). All three are needed; without them the login page says it is not set up.
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: SecretStr | None = None
+    # The one address Google sends the person back to. It is fixed here, never taken from a request.
+    oauth_redirect_url: str = ""
+    # Emails (lower case) of the founder and the team. The first login of one of them makes an owner.
+    owner_emails: tuple[str, ...] = ()
+    # How long a login lasts, in days.
+    session_days: int = 14
     # The key that encrypts the secrets kept for a workspace (the application password of a WordPress site). A Fernet key, made by the
     # owner (see shared/secret_box.py). Without it nothing is stored and the connectors refuse to work.
     secrets_key: SecretStr | None = None
@@ -227,7 +236,7 @@ class Settings:
     wordpress_allow_local: bool = False
 
     def __post_init__(self):
-        for name in ("perplexity_api_key", "deepseek_api_key", "anthropic_api_key", "database_url", "admin_token", "secrets_key"):
+        for name in ("perplexity_api_key", "deepseek_api_key", "anthropic_api_key", "database_url", "admin_token", "secrets_key", "google_oauth_client_secret"):
             value = getattr(self, name)
             if isinstance(value, str):
                 object.__setattr__(self, name, SecretStr(value))
@@ -264,6 +273,14 @@ class Settings:
     def admin_token_value(self) -> str:
         """The admin token as plain text, only to compare with the one sent. Empty when not set."""
         return self.admin_token.get_secret_value() if self.admin_token else ""
+
+    def google_secret_value(self) -> str:
+        """The Google client secret as plain text, only for the token request. Empty when not set."""
+        return self.google_oauth_client_secret.get_secret_value() if self.google_oauth_client_secret else ""
+
+    def google_login_ready(self) -> bool:
+        """True when the three Google settings are all there."""
+        return bool(self.google_oauth_client_id and self.google_secret_value() and self.oauth_redirect_url)
 
     def database_url_value(self) -> str | None:
         """The connection string as plain text, only for creating the engine. Never log it."""
@@ -433,6 +450,11 @@ def _load_settings() -> Settings:
         database_url=_secret("DATABASE_URL"),
         admin_token=_secret("ADMIN_TOKEN"),
         secrets_key=_secret("SECRETS_KEY"),
+        google_oauth_client_id=(os.getenv("GOOGLE_OAUTH_CLIENT_ID") or "").strip(),
+        google_oauth_client_secret=_secret("GOOGLE_OAUTH_CLIENT_SECRET"),
+        oauth_redirect_url=(os.getenv("OAUTH_REDIRECT_URL") or "").strip(),
+        owner_emails=tuple(e.strip().lower() for e in (os.getenv("OWNER_EMAILS") or "").split(",") if e.strip()),
+        session_days=_load_number("SESSION_DAYS", int, 14),
         wordpress_allow_local=(os.getenv("WORDPRESS_ALLOW_LOCAL") or "").strip().lower() in ("1", "true", "yes"),
         lead_per_ip_per_day=_load_number("LEAD_PER_IP_PER_DAY", int, 10),
         provider_daily_call_limits=_load_provider_limits(),
