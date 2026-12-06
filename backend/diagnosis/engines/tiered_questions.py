@@ -57,9 +57,9 @@ ANGLES = (
 _VAGUE_PHRASES = re.compile(
     r"\b(?:this|that|these|those|such)\s+(?:kind|type|sort)s?\s+of\s+(?:tools?|products?|software|platforms?|apps?|solutions?)\b"
     r"|\b(?:these|those)\s+(?:tools|products|platforms|apps|solutions)\b"
-    r"|\b(?:this|that)\s+(?:category|tool|product|platform|software)\b"
+    r"|\bthis\s+(?:category|tool|product|platform|software)(?![-\w])"
     r"|\ba\s+(?:tool|product|platform|app|software)\s+like\s+(?:this|that)\b"
-    r"|\bwhich\s+one\b|\bwhich\s+of\s+(?:these|them)\b",
+    r"|\bwhich\s+one(?![-\w])|\bwhich\s+of\s+(?:these|them)\b",
     re.IGNORECASE,
 )
 
@@ -298,7 +298,7 @@ def category_answers(domains: list[str]) -> list[str]:
 def names_category(question: str, category_terms) -> bool:
     """True when the question has one of the words of the category (whole words, any case). With no words, nothing can be judged."""
     terms = [t.strip() for t in category_terms or [] if isinstance(t, str) and t.strip()]
-    return not terms or any(re.search(rf"(?<!\w){re.escape(t)}(?!\w)", question, re.IGNORECASE) for t in terms)
+    return not terms or any(re.search(rf"(?<!\w){re.escape(t)}(?:s|es)?(?!\w)", question, re.IGNORECASE) for t in terms)
 
 
 def _tier_issues(tier: int, question: str, brand_terms: list[dict], allowed: list[str], other_names: list[str] = (), category_terms=()) -> list[str]:

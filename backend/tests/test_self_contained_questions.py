@@ -37,6 +37,20 @@ class CategoryWordTests(unittest.TestCase):
         self.assertIn("does not say what kind of product it asks about", issues(2, "What should a remote team of 10 people use to follow up?"))
 
 
+class ValidQuestionTests(unittest.TestCase):
+    def test_a_plural_of_a_category_word_counts(self):
+        self.assertEqual(issues(1, "Which CRMs are best for a small team?"), [])
+
+    def test_valid_questions_near_the_vague_phrases_pass(self):
+        for question in (
+            "What CRM is best for a team that product managers can set up fast?",
+            "Which one-person friendly CRM is the easiest to learn?",
+            "What CRM do teams that software developers run use?",
+        ):
+            with self.subTest(question):
+                self.assertEqual(issues(1, question), [])
+
+
 class VaguePhraseTests(unittest.TestCase):
     PHRASES = [
         "Which one is the easiest to learn for a CRM beginner?",

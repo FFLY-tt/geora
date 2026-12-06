@@ -97,7 +97,10 @@ def _view(category_id: str, draft: dict) -> dict:
     groups, _ranked, others = _lists(category_id)
     allowed = [n for main, aliases in groups.items() for n in (main, *aliases)]
     questions, tiers = draft["questions"], draft.get("tiers") or []
-    checks = check_set(questions, tiers, _companies(category_id), allowed, others, groups or None, competitor_lists.category_terms(category_id))
+    terms = competitor_lists.category_terms(category_id)
+    if not terms:
+        logger.warning("Category %s has no category words: questions are not checked for the product category", category_id)
+    checks = check_set(questions, tiers, _companies(category_id), allowed, others, groups or None, terms)
     return {
         "category_id": category_id, "category_name": draft["category_name"], "version": draft["version"], "revision": draft["revision"],
         "questions": [
