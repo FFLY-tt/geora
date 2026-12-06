@@ -64,22 +64,17 @@ def _take_places(workspace_id: int) -> None:
         raise HTTPException(status_code=429, detail=LIMIT_MESSAGE)
 
 
-def _give_back(workspace_id: int) -> None:
-    usage.release(SCOPE_WORKSPACE, str(workspace_id))
-    usage.release(SCOPE_TOTAL, "all")
+async def _need_workspace(workspace_id: int) -> None:
+    if not await asyncio.to_thread(_workspace_exists, workspace_id):
+        raise HTTPException(status_code=404, detail="We could not find this workspace.")
 
 
 async def _guarded(workspace_id: int, work, *args):
-    """Run `work` for the workspace after the checks. A run that fails gives its places back."""
-    if not await asyncio.to_thread(_workspace_exists, workspace_id):
-        raise HTTPException(status_code=404, detail="We could not find this workspace.")
+    """Run `work` for the workspace after the checks. A run that fails keeps its places: its paid calls may have been made already."""
+    await _need_workspace(workspace_id)
     await asyncio.to_thread(_take_places, workspace_id)
-    try:
-        with providers.workspace_scope(workspace_id):
-            return await asyncio.to_thread(work, *args)
-    except Exception:
-        await asyncio.to_thread(_give_back, workspace_id)
-        raise
+    with providers.workspace_scope(workspace_id):
+        return await asyncio.to_thread(work, *args)
 
 
 @router.post("/api/technical-package", response_model=TechnicalPackageResponse)
@@ -91,6 +86,7 @@ async def technical_package(request: TechnicalPackageRequest, workspace_id: int)
     independent of /api/answer-capsules's cache.
     """
     outbound_http.set_run_id()
+    await _need_workspace(workspace_id)
     cached = await asyncio.to_thread(get_cached, TECHNICAL_PACKAGE_CACHE, request.domain)
     if cached:
         return TechnicalPackageResponse(**cached)
@@ -113,6 +109,7 @@ async def answer_capsules(request: AnswerCapsuleRequest, workspace_id: int) -> A
     for 24 hours, independent of /api/technical-package's cache.
     """
     outbound_http.set_run_id()
+    await _need_workspace(workspace_id)
     cached = await asyncio.to_thread(get_cached, ANSWER_CAPSULE_CACHE, request.domain)
     if cached:
         return AnswerCapsuleResponse(**cached)

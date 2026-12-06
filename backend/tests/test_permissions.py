@@ -214,12 +214,46 @@ class OpenToolsTests(PermissionCase):
         with session_scope() as session:  # a refused request keeps no place
             self.assertEqual(session.scalar(select(UsageCounter.count).where(UsageCounter.scope == agent_routes.SCOPE_WORKSPACE, UsageCounter.key == str(self.two))), 1)
 
-    def test_a_run_that_fails_gives_its_places_back(self):
+    def test_a_run_that_fails_keeps_its_places_because_paid_calls_may_have_been_made(self):
         with patch.object(agent_routes, "generate_technical_package", side_effect=RuntimeError("boom")):
             with self.assertRaises(RuntimeError):
                 self.package(self.founder, self.one)
         with session_scope() as session:
-            self.assertEqual(session.scalar(select(func.coalesce(func.sum(UsageCounter.count), 0)).where(UsageCounter.scope.like("agent_tool%"))), 0)
+            self.assertEqual(session.scalar(select(func.coalesce(func.sum(UsageCounter.count), 0)).where(UsageCounter.scope.like("agent_tool%"))), 2)
+
+    def test_a_stored_answer_is_not_served_for_a_workspace_that_does_not_exist(self):
+        with patch.object(agent_routes, "generate_technical_package", lambda d, n: {"json_ld": {}, "llms_txt": {}, "robots_txt": {}}):
+            self.assertEqual(self.package(self.founder, self.one)[0], 200)
+        self.assertEqual(self.package(self.founder, 99999)[0], 404)
+
+
+class EveryChangeIsForOwnersTests(PermissionCase):
+    """Every route of these routers that changes something is closed to a member, found from the app itself so a new route is covered."""
+
+    ALLOWED_FOR_MEMBERS = {
+        ("POST", "/api/admin/tasks/{task_id}/approve"), ("POST", "/api/admin/tasks/{task_id}/reject"), ("POST", "/api/admin/tasks/{task_id}/publish"),
+        ("PUT", "/api/admin/workspaces/{workspace_id}/wordpress"), ("DELETE", "/api/admin/workspaces/{workspace_id}/wordpress"),
+    }
+    PREFIXES = ("/api/admin/workspaces/{workspace_id}/tracking", "/api/admin/workspaces/{workspace_id}/facts", "/api/admin/workspaces/{workspace_id}/brand-voice",
+                "/api/admin/workspaces/{workspace_id}/fact-check", "/api/admin/workspaces/{workspace_id}/plan", "/api/admin/tasks", "/api/admin/question-sets")
+
+    def test_a_member_gets_403_on_every_other_changing_route(self):
+        import re
+        task_id = self.waiting_task(self.one)
+        checked = 0
+        for route in api_main.app.routes:
+            path = getattr(route, "path", "")
+            if not path.startswith(self.PREFIXES):
+                continue
+            for method in getattr(route, "methods", set()) - {"GET", "HEAD", "OPTIONS"}:
+                if (method, path) in self.ALLOWED_FOR_MEMBERS:
+                    continue
+                url = re.sub(r"\{workspace_id\}", str(self.one), path)
+                url = re.sub(r"\{task_id\}", task_id, url)
+                url = re.sub(r"\{[a-z_]+\}", "1", url)
+                self.assertEqual(self.send(self.ana, method, url, {})[0], 403, f"{method} {path}")
+                checked += 1
+        self.assertGreater(checked, 30)
 
 
 class DiagnosisLinkTests(PermissionCase):
