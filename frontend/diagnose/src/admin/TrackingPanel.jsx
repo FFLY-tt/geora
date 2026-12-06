@@ -609,7 +609,7 @@ export default function TrackingPanel({ state, busy, message, shown, handlers, b
       <Rounds state={state} busy={busy} shown={shown} onNext={handlers.next} onRetry={handlers.retry} onShow={handlers.show} />
       <Weekly state={state} busy={busy} handlers={handlers} />
       <Trend trend={state.trend} />
-      <BrandCheckPanel brand={brand} busy={busy} onStart={handlers.startBrandCheck} />
+      <BrandCheckPanel brand={brand} busy={busy} onStart={handlers.startBrandCheck} onFacts={handlers.goFacts} />
     </section>
   )
 }

@@ -1,9 +1,7 @@
-import { External } from './Markdown'
+import Markdown, { External } from './Markdown'
 import { dollars, moment } from './words'
 
 const TONE_TEXT = { positive: '正面', neutral: '中性', negative: '负面' }
-const VERDICT_TEXT = { consistent: '和事实库一致', contradicts: '和事实库矛盾', not_in_library: '事实库里没有' }
-const VERDICT_CLASS = { consistent: 'notice notice-good', contradicts: 'notice notice-bad', not_in_library: 'notice' }
 const ACTIVE = ['queued', 'running']
 
 /** The pages an answer used, once each. */
@@ -21,61 +19,116 @@ function Pages({ pages }) {
   )
 }
 
-function Result({ check }) {
+/** Every claim of a check, with the question it came from. */
+const allClaims = (check) => check.answers.flatMap((answer) => answer.claims.map((claim) => ({ ...claim, question: answer.question })))
+
+/** How many claims have each verdict. */
+function counts(claims) {
+  const found = { consistent: 0, contradicts: 0, not_in_library: 0 }
+  for (const claim of claims) if (claim.verdict in found) found[claim.verdict] += 1
+  return found
+}
+
+/** The things the fact library does not cover, once each, as one sentence with a way to fill them in. */
+function Missing({ claims, onFacts }) {
+  const names = [...new Set(claims.map((claim) => claim.claim))]
+  if (names.length === 0) return null
+  return (
+    <p className="notice">
+      事实库里缺这些：
+      {names.map((name, index) => (
+        <span key={name}>
+          {index > 0 ? '、' : ''}
+          <External>{name}</External>
+        </span>
+      ))}
+      。{' '}
+      {onFacts ? (
+        <button type="button" className="link-button" onClick={onFacts}>
+          去补事实
+        </button>
+      ) : null}
+    </p>
+  )
+}
+
+function Result({ check, onFacts }) {
+  const claims = allClaims(check)
+  const found = counts(claims)
+  const wrong = claims.filter((claim) => claim.verdict === 'contradicts')
   return (
     <div>
       <p>
-        整体语气：<strong>{TONE_TEXT[check.tone] ?? '没有判断出来'}</strong>
-        {check.tone_reason ? (
-          <>
-            。<External>{check.tone_reason}</External>
-          </>
-        ) : null}
+        <strong>
+          整体语气{TONE_TEXT[check.tone] ?? '没有判断出来'}。和事实库一致 {found.consistent} 条，矛盾 {found.contradicts} 条，事实库里没有 {found.not_in_library} 条。花费 {dollars(check.cost_usd) || '不知道'}。
+        </strong>
       </p>
+      {check.tone_reason ? (
+        <p>
+          <External>{check.tone_reason}</External>
+        </p>
+      ) : null}
+      {wrong.length > 0 ? (
+        <div className="notice notice-bad" role="alert">
+          <strong>和事实库矛盾</strong>
+          <ul className="plain-list">
+            {wrong.map((claim, index) => (
+              <li key={index}>
+                <External>{claim.claim}</External>
+                {claim.reason ? (
+                  <span className="hint">
+                    {' '}
+                    <External>{claim.reason}</External>
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <Missing claims={claims.filter((claim) => claim.verdict === 'not_in_library')} onFacts={onFacts} />
       <p className="hint">
-        花费 {dollars(check.cost_usd) || '不知道'}，问了 {check.calls ?? 0} 次。
+        问了 {check.calls ?? 0} 次。
         {check.answers[0]?.model_version ? (
           <>
             {' '}回答的模型是 <External>{check.answers[0].model_version}</External>。
           </>
         ) : null}
       </p>
-      {check.answers.map((answer) => (
-        <details key={answer.question} className="log" open>
-          <summary>
-            <External>{answer.question}</External>
-          </summary>
-          <p>
-            <External>{answer.answer_text}</External>
-          </p>
-          <h4>说法对照</h4>
-          {answer.claims.length === 0 ? (
-            <p className="hint">这个回答里没有可以核对的具体说法。</p>
-          ) : (
-            <ul className="plain-list">
-              {answer.claims.map((claim, index) => (
-                <li key={index} className={VERDICT_CLASS[claim.verdict] ?? 'notice'}>
-                  <strong>{VERDICT_TEXT[claim.verdict] ?? '没有核对出来'}</strong>：<External>{claim.claim}</External>
-                  {claim.reason ? (
-                    <span className="hint">
-                      {' '}
-                      <External>{claim.reason}</External>
-                    </span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-          <h4>用到的网页</h4>
-          <Pages pages={answer.citations} />
-        </details>
-      ))}
+      {check.answers.map((answer) => {
+        const agreed = answer.claims.filter((claim) => claim.verdict === 'consistent')
+        return (
+          <details key={answer.question} className="log">
+            <summary>
+              <External>{answer.question}</External>
+            </summary>
+            <details className="log">
+              <summary>看 AI 的原话</summary>
+              <Markdown text={answer.answer_text ?? ''} />
+            </details>
+            {agreed.length > 0 ? (
+              <>
+                <h4>和事实库一致的说法</h4>
+                <ul className="plain-list">
+                  {agreed.map((claim, index) => (
+                    <li key={index} className="notice notice-good">
+                      <External>{claim.claim}</External>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            <h4>用到的网页</h4>
+            <Pages pages={answer.citations} />
+          </details>
+        )
+      })}
     </div>
   )
 }
 
 /** One check in the history: its day, its state and, when it is done, what it found. */
-function Check({ check, open }) {
+function Check({ check, open, onFacts }) {
   return (
     <li>
       <details className="log" open={open}>
@@ -86,14 +139,14 @@ function Check({ check, open }) {
         </summary>
         {ACTIVE.includes(check.status) ? <p className="hint" role="status">正在问 AI，大约要一两分钟。可以先去做别的事，回来再看。</p> : null}
         {check.status === 'failed' ? <p className="notice notice-bad">{check.error}</p> : null}
-        {check.status === 'done' ? <Result check={check} /> : null}
+        {check.status === 'done' ? <Result check={check} onFacts={onFacts} /> : null}
       </details>
     </li>
   )
 }
 
 /** The brand check of a customer: how AI describes and judges the company, and whether it is right. It is never counted in the trend. */
-export default function BrandCheckPanel({ brand, busy, onStart }) {
+export default function BrandCheckPanel({ brand, busy, onStart, onFacts }) {
   const checks = brand?.checks ?? []
   const working = checks.some((check) => ACTIVE.includes(check.status))
   return (
@@ -113,7 +166,7 @@ export default function BrandCheckPanel({ brand, busy, onStart }) {
       ) : (
         <ul className="plain-list">
           {checks.map((check, index) => (
-            <Check key={check.id} check={check} open={index === 0} />
+            <Check key={check.id} check={check} open={index === 0} onFacts={onFacts} />
           ))}
         </ul>
       )}

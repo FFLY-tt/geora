@@ -5,7 +5,7 @@ import { AdminError } from './api'
 const POLL_MS = 5000
 
 /** Loads and changes the tracking of one customer. The words of the server for a refused change are plain sentences and are shown as they are. */
-export default function TrackingPage({ api, lostToken, workspaceId }) {
+export default function TrackingPage({ api, lostToken, workspaceId, onFacts }) {
   const [state, setState] = useState(null)
   const [shown, setShown] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -81,6 +81,7 @@ export default function TrackingPage({ api, lostToken, workspaceId }) {
     saveSchedule: (parts) => act(async () => { await api.current.saveWeeklySchedule(workspaceId, parts) }),
     pauseWeekly: () => act(async () => { await api.current.pauseWeekly(workspaceId) }),
     resumeWeekly: () => act(async () => { await api.current.resumeWeekly(workspaceId) }),
+    goFacts: onFacts,
     startBrandCheck: () => act(async () => { await api.current.startBrandCheck(workspaceId, who) }),
     runWeekly: () => act(async () => { await api.current.runWeekly(workspaceId) }),
     show: (roundId) =>

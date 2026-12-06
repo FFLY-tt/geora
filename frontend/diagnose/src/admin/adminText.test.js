@@ -573,7 +573,29 @@ describe('the tracking page', () => {
       assertClean(text, `brand check: ${name}`)
     }
     const shown = visibleText(panel({}, { brand: states['a finished check and an older one'] })).ours
-    for (const word of ['做一次品牌体检', '和事实库一致', '和事实库矛盾', '事实库里没有', '整体语气', '用到的网页']) assert.ok(shown.includes(word), word)
+    for (const word of ['做一次品牌体检', '和事实库一致 1 条，矛盾 1 条，事实库里没有 1 条', '和事实库矛盾', '事实库里缺这些', '看 AI 的原话', '整体语气', '用到的网页']) assert.ok(shown.includes(word), word)
+  })
+
+  test('the brand check puts the contradictions first, sums up the missing facts and shows the raw answer as Markdown', () => {
+    const answer = (text, claims) => ({ question: 'What is Feroot Security?', answer_text: text, model_version: 'm', citations: [], claims })
+    const check = {
+      id: 'c1', status: 'done', tone: 'positive', tone_reason: 'Fine.', cost_usd: '0.01', calls: 3, error: null, created_at: '2026-12-06T10:00:00Z',
+      answers: [answer('## Overview\n\nIt is a **security** tool.', [
+        { claim: 'It was founded in 2019', verdict: 'not_in_library', reason: '' },
+        { claim: 'It has a plan called Team', verdict: 'not_in_library', reason: '' },
+        { claim: 'It has a free plan', verdict: 'contradicts', reason: 'A fact says paid only.' },
+      ])],
+    }
+    const html = renderToStaticMarkup(createElement(TrackingPanel, { state: STATE, busy: false, message: '', shown: null, handlers: { goFacts: () => {} }, brand: { checks: [check], limit_per_day: 5 } }))
+    assert.ok(!html.includes('##') && !html.includes('**'), 'the raw answer must be shown as Markdown')
+    assert.match(html, /<h3><span><span data-external="true">Overview<\/span>/)
+    assert.match(html, /<strong><span data-external="true">security<\/span><\/strong>/)
+    assert.ok(html.indexOf('和事实库矛盾') < html.indexOf('事实库里缺这些'), 'contradictions come first')
+    assert.match(html, /notice notice-bad/)
+    assert.equal((html.match(/事实库里缺这些/g) ?? []).length, 1)
+    assert.ok(html.includes('去补事实'))
+    assert.ok(html.includes('<details class="log">'), 'the raw answer is folded away')
+    assert.ok(!/<details class="log" open=""><summary>看 AI 的原话/.test(html))
   })
 
   test('every state is plain', () => {
