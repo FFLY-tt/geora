@@ -44,16 +44,16 @@ C2 = [
 ]
 C3 = [
     "What is a good alternative to Reflectiz for a retailer with a tight budget?",
-    "Source Defense vs Jscrambler for a fast growing online shop?",
+    "Source Defense is too expensive for us. What are the best alternatives?",
     "Which tool is better than Jscrambler for a bank that needs audit reports?",
     "Is there an alternative to Source Defense that needs no agent on the site?",
-    "Reflectiz vs Source Defense for a team that must meet PCI deadlines?",
+    "What is a good alternative to Cside for a team that must meet PCI deadlines?",
 ]
 CUSTOMER = C1 + C2 + C3
-NAMES = ["Jscrambler", "Reflectiz", "Source Defense"]
+NAMES = ["Jscrambler", "Reflectiz", "Source Defense", "Cside", "Harmonic"]
 DOMAIN = "feroot.com"
 # The last tier 3 question of the category names the customer: it stays in the set and is not asked.
-CATEGORY_QUESTIONS = TIER1 + TIER2 + TIER3[:4] + ["Feroot Security vs Jscrambler for PCI compliance on a checkout page?"]
+CATEGORY_QUESTIONS = TIER1 + TIER2 + TIER3[:4] + ["What is a good alternative to Feroot Security for PCI compliance on a checkout page?"]
 
 
 class TrackingCase(DatabaseTestCase):

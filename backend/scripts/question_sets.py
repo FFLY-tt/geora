@@ -40,7 +40,7 @@ _SERVICE_DIR = _BACKEND_DIR / "diagnosis"
 sys.path.insert(0, str(_BACKEND_DIR))
 
 from diagnosis.engines import _question_sets  # noqa: E402
-from diagnosis.engines import citation_engine  # noqa: E402
+from diagnosis.engines import citation_engine, tiered_questions  # noqa: E402
 from diagnosis import competitor_candidates, question_review  # noqa: E402
 from shared.db.repositories import competitor_lists  # noqa: E402
 from shared.db.repositories import question_sets as question_set_repo  # noqa: E402
@@ -127,8 +127,8 @@ def _tier(category_id: str) -> int:
     except question_set_repo.DraftExists:
         print(f"{category_id}: there is a draft already; nothing to do")
         return 0
-    except question_review.ChecksFailed as error:
-        print(f"{category_id}: no usable set; nothing was written. {error}", file=sys.stderr)
+    except tiered_questions.NothingMade as error:
+        print(f"{category_id}: no usable question; nothing was written. {error}", file=sys.stderr)
         return 1
     print(f"{category_id}: draft version {draft['version']} waits for review. Competitor names: {', '.join(draft['competitors']) or 'none'}")
     for item in draft["questions"]:
