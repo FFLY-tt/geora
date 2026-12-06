@@ -269,7 +269,7 @@ class StoredPointsTests(WeeklyCase):
 
         self.start_tracking()
         self.week(0, lambda q: q in tt.C1[:3])
-        shown = tt.tracking_questions.create_draft(self.workspace_id, "founder", ask=self.asker(), review=_pass)
+        shown = tt.tracking_questions.create_draft(self.workspace_id, "founder", **self.hooks())
         tt.tracking_questions.approve(self.workspace_id, shown["revision"], "founder")
         with session_scope() as session:
             session.execute(text("UPDATE tracking_schedules SET parallel_until = :u WHERE workspace_id = :w"), {"u": MONDAY_9 + WEEK, "w": self.workspace_id})

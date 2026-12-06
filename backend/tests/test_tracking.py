@@ -25,7 +25,7 @@ from shared.db.repositories import tracking as repo
 from shared.db.session import session_scope
 from tests._asgi import call
 from tests._db import DatabaseTestCase
-from tests.test_tiered_questions import TIER1, TIER2, TIER3, TIERS, _asker, _pass
+from tests.test_tiered_questions import TIER1, TIER2, TIER3, TIERS, _asker, _one, _pass
 from worker import tracking_runner
 
 C1 = [
@@ -39,17 +39,19 @@ C2 = [
     "Which script monitoring tool suits a regional bank with a small security team?",
     "What software lets an online travel agency prove PCI compliance to an auditor?",
     "Which privacy compliance tool works for a hospital patient portal?",
-    "What is the best tracker monitoring tool for a marketplace with many sellers?",
-    "Which platform helps a school district control tags on its public website?",
+    "How do I find a tracker monitoring tool for a marketplace with many sellers?",
+    "How can a school district keep control of the tags on its public website with a tool?",
 ]
 C3 = [
     "What is a good alternative to Reflectiz for a retailer with a tight budget?",
     "Source Defense is too expensive for us. What are the best alternatives?",
     "Which tool is better than Jscrambler for a bank that needs audit reports?",
-    "Is there an alternative to Source Defense that needs no agent on the site?",
+    "Is there an alternative to Harmonic that needs no agent on the site?",
     "What is a good alternative to Cside for a team that must meet PCI deadlines?",
 ]
 CUSTOMER = C1 + C2 + C3
+CATEGORY_WORDS = ["tool", "software", "platform", "product", "monitoring"]
+PROFILE = "Security and compliance leads at online retailers and banks that must follow PCI rules."
 NAMES = ["Jscrambler", "Reflectiz", "Source Defense", "Cside", "Harmonic"]
 DOMAIN = "feroot.com"
 # The last tier 3 question of the category names the customer: it stays in the set and is not asked.
@@ -69,8 +71,10 @@ class TrackingCase(DatabaseTestCase):
             {"questions": CATEGORY_QUESTIONS, "tiers": TIERS, "status": "frozen"},
         )
         categories.add_assignment(DOMAIN, {"category_id": self.category_id, "company_name": "Feroot Security"})
-        for field in ("what it does", "who buys it", "price"):
+        competitor_lists.set_category_terms(self.category_id, CATEGORY_WORDS)
+        for field in ("what it does", "price"):
             facts.put_fact(self.workspace_id, field, f"{field} of the product", "https://feroot.com", "founder")
+        facts.put_fact(self.workspace_id, "who_it_is_for", PROFILE, "https://feroot.com", "founder")
 
     def confirm_competitors(self, names=NAMES):
         tracking_questions.start_competitors(self.workspace_id)
@@ -80,9 +84,13 @@ class TrackingCase(DatabaseTestCase):
     def asker(self):
         return _asker({1: [C1], 2: [C2], 3: [C3]})
 
+    def hooks(self):
+        """The model calls of the draft, replaced: tiers 1 and 2 as a batch, tier 3 one by one for each competitor, every review passes."""
+        return {"ask": self.asker(), "ask_one_question": _one({1: C1, 2: C2, 3: C3}), "review": _pass}
+
     def draft(self):
         self.confirm_competitors()
-        return tracking_questions.create_draft(self.workspace_id, "founder", ask=self.asker(), review=_pass)
+        return tracking_questions.create_draft(self.workspace_id, "founder", **self.hooks())
 
     def approved(self):
         shown = self.draft()
@@ -151,7 +159,9 @@ class QuestionSetTests(TrackingCase):
         shown = self.draft()
         texts = [q["question"] for q in shown["questions"]]
         self.assertEqual(texts[:15], CATEGORY_QUESTIONS)
-        self.assertEqual(texts[15:], CUSTOMER)
+        # Tier 3 follows the order of the competitors by mentions, one question for each.
+        self.assertEqual(texts[15:25], C1 + C2)
+        self.assertEqual(sorted(texts[25:]), sorted(C3))
         self.assertEqual([q["origin"] for q in shown["questions"]], ["category"] * 15 + ["customer"] * 15)
         self.assertEqual([q["tier"] for q in shown["questions"][15:]], TIERS)
         self.assertTrue(shown["ready"], shown["problems"])
@@ -203,11 +213,11 @@ class QuestionSetTests(TrackingCase):
     def test_the_draft_needs_confirmed_competitors_facts_and_a_category_set(self):
         tracking_questions.start_competitors(self.workspace_id)
         with self.assertRaises(tracking_questions.NotReady):  # the competitors are not confirmed
-            tracking_questions.create_draft(self.workspace_id, "founder", ask=self.asker(), review=_pass)
+            tracking_questions.create_draft(self.workspace_id, "founder", **self.hooks())
         self.confirm_competitors()
         facts.delete_fact(self.workspace_id, "price")
         with self.assertRaises(tracking_questions.NotReady):
-            tracking_questions.create_draft(self.workspace_id, "founder", ask=self.asker(), review=_pass)
+            tracking_questions.create_draft(self.workspace_id, "founder", **self.hooks())
         categories.add_assignment("nowhere.com", {"category_id": "nope", "company_name": "Nowhere"})
         with session_scope() as session:
             other = Workspace(name="Nowhere", domain="never-checked.com")
@@ -240,7 +250,7 @@ class QuestionSetTests(TrackingCase):
 
     def test_a_new_version_retires_the_old_one(self):
         self.approved()
-        shown = tracking_questions.create_draft(self.workspace_id, "founder", ask=self.asker(), review=_pass)
+        shown = tracking_questions.create_draft(self.workspace_id, "founder", **self.hooks())
         locked = tracking_questions.approve(self.workspace_id, shown["revision"], "founder")
         self.assertEqual(locked["version"], 2)
         self.assertEqual(repo.get_active(self.workspace_id)["version"], 2)
@@ -251,7 +261,7 @@ class QuestionSetTests(TrackingCase):
 
         def make():
             try:
-                tracking_questions.create_draft(self.workspace_id, "x", ask=self.asker(), review=_pass)
+                tracking_questions.create_draft(self.workspace_id, "x", **self.hooks())
                 outcomes.append("made")
             except Exception as error:  # noqa: BLE001
                 outcomes.append(type(error).__name__)
@@ -593,7 +603,10 @@ class RouteTests(TrackingCase):
         self.assertEqual(self.api("POST", "/competitors/start")[0], 200)
         status, _, saved = self.api("PUT", "/competitors", {"selected": NAMES, "added": NAMES, "reviewer": "anna"})
         self.assertEqual((status, saved["competitors"]["selected"]), (200, NAMES))
-        with patch.object(tq, "_ask", side_effect=self.asker_for_routes()), patch.object(citation_engine, "_call_deepseek_for_question_review", side_effect=_pass):
+        one = _one({1: C1, 2: C2, 3: C3})
+        lenient = lambda fn: (lambda *a, examples=None, label=None, **k: fn(*a, **k))  # noqa: E731 - the fakes take no examples
+        with patch.object(tq, "_ask", side_effect=lenient(self.asker_for_routes())), patch.object(tq, "ask_one", side_effect=lenient(one)), \
+                patch.object(citation_engine, "_call_deepseek_for_question_review", side_effect=_pass):
             status, _, made = self.api("POST", "/draft", {"actor": "anna"})
         self.assertEqual(status, 201)
         draft = made["draft"]

@@ -190,16 +190,17 @@ _TIER_LINES = {
 }
 
 
-def _examples(tier: int) -> str:
-    lines = "\n".join(f"- {q}" for q in EXAMPLE_QUESTIONS[tier])
+def _examples(tier: int, examples: dict | None = None, label: str = "CRM") -> str:
+    """The examples of a tier: `examples` is {tier: [questions]} written for the category named `label`. The CRM ones by default."""
+    lines = "\n".join(f"- {q}" for q in (examples or EXAMPLE_QUESTIONS)[tier])
     return (
-        "EXAMPLES of good questions of this tier, written for the CRM category. Copy how they are built, not their words. Write the "
-        "questions for the category you are given and use its own category words, never \"CRM\" unless it is the category.\n" + lines
+        f"EXAMPLES of good questions of this tier, written for the {label} category. Copy how they are built, not their words. Write the "
+        f"questions for the category you are given and use its own category words, never \"{label}\" unless it is the category.\n" + lines
     )
 
 
-def _prompt(tier: int, count: int) -> str:
-    return _TIER_PROMPTS[tier].strip().format(rules=_SHARED_RULES.format(count=count)) + "\n\n" + _examples(tier) + "\n\n" + PLAIN_LANGUAGE_FORMAT_RULES
+def _prompt(tier: int, count: int, examples: dict | None = None, label: str = "CRM") -> str:
+    return _TIER_PROMPTS[tier].strip().format(rules=_SHARED_RULES.format(count=count)) + "\n\n" + _examples(tier, examples, label) + "\n\n" + PLAIN_LANGUAGE_FORMAT_RULES
 
 
 def _review_prompt(tier: int) -> str:
@@ -230,11 +231,26 @@ def _without(text: str, names: list[str]) -> str:
     return text
 
 
+def _listed_name_in_text(name: str, text: str) -> bool:
+    """
+    Whether a name of the saved competitor list is written in `text`. A name that a person ticked always counts, also when it is an
+    ordinary word (Sage, Wave, Close), and also at the start of the question. An ordinary word still needs a capital letter, so
+    "a wave of leads" is not the product. The rule of engine._product_name_in_text for ordinary words is for finding a company in an
+    AI answer, not for checking a question.
+    """
+    name = name.strip()
+    if not name:
+        return False
+    if name.lower() in engine._ORDINARY_WORD_PRODUCT_NAMES:
+        return any(m.group(0)[:1].isupper() for m in re.finditer(r"(?<!\w)" + re.escape(name) + r"(?!\w)", text, re.IGNORECASE))
+    return engine._product_name_in_text(name, text)
+
+
 def named_competitors(question: str, groups: dict[str, list[str]]) -> list[str]:
     """The main names of `groups` ({main name: [aliases]}) that the question names, by the main name or by an alias."""
     found = {}
     for main, aliases in groups.items():
-        forms = [n for n in write_names([main, *aliases]) if engine._product_name_in_text(n, question)]
+        forms = [n for n in write_names([main, *aliases]) if _listed_name_in_text(n, question)]
         if forms:
             found[main] = max(forms, key=len).lower()
     # "Jira Product Discovery" contains "Jira": the longer name is the one that was written.
@@ -301,13 +317,27 @@ def names_category(question: str, category_terms) -> bool:
     return not terms or any(re.search(rf"(?<!\w){re.escape(t)}(?:s|es)?(?!\w)", question, re.IGNORECASE) for t in terms)
 
 
-def _tier_issues(tier: int, question: str, brand_terms: list[dict], allowed: list[str], other_names: list[str] = (), category_terms=()) -> list[str]:
+def company_notes(tier: int, question: str, brand_terms: list[dict], own: list[dict] = ()) -> list[str]:
+    """
+    The companies of `brand_terms` that a tier 3 question names. This is a reminder and not a problem: the question is not counted
+    for that company (split_for_company), and stays in the set for the others. `own` are the companies that may never be named.
+    """
+    own_domains = {t.get("domain") for t in own}
+    return [
+        t.get("company_name") or t.get("domain")
+        for t in brand_terms
+        if tier == 3 and t.get("domain") not in own_domains and names_company(question, t.get("company_name") or "", t.get("domain") or "")
+    ]
+
+
+def _tier_issues(tier: int, question: str, brand_terms: list[dict], allowed: list[str], other_names: list[str] = (), category_terms=(), own: list[dict] = ()) -> list[str]:
     """
     The rule based problems of one question of one tier. Empty when it is fine. `allowed` are the names of the saved list of
     competitors (main names and aliases): they are never taken for a website address, and tier 3 may name them. `other_names` are
     product names found for the category that may not be named (the candidates that were not kept, and in tiers 1 and 2 every candidate).
     `category_terms` are the words of the category (like "CRM"): every question needs one, because it is sent to the AI alone. A tier 3
-    question may name a competitor of the list instead: the name already tells the AI what kind of product it is.
+    question may name a competitor of the list instead: the name already tells the AI what kind of product it is. `own` are the
+    companies that may never be named, in any tier. In tier 3 the other companies of `brand_terms` may be named (company_notes).
     """
     issues = []
     vague = _VAGUE_PHRASES.search(question)
@@ -315,7 +345,10 @@ def _tier_issues(tier: int, question: str, brand_terms: list[dict], allowed: lis
         issues.append(f"points at the product with a vague phrase: {vague.group(0).lower()!r}")
     elif not names_category(question, [*category_terms, *(write_names(allowed) if tier == 3 else [])] if category_terms else ()):
         issues.append("does not say what kind of product it asks about")
+    own_domains = {t.get("domain") for t in own}
     for term in brand_terms:
+        if tier == 3 and term.get("domain") not in own_domains:
+            continue  # a tier 3 question that names another company is only left out for that company: see company_notes
         if names_company(question, term.get("company_name") or "", term.get("domain") or ""):
             issues.append(f"contains the name of a company that uses the set: {term.get('company_name') or term.get('domain')}")
     if engine._DOMAIN_PATTERN.search(_without(question, allowed)):
@@ -370,23 +403,26 @@ def _user_text(tier: int, category_description: str, allowed: list[str]) -> str:
     return user
 
 
-def _ask(tier: int, category_description: str, allowed: list[str], feedback=()) -> list[str]:
+def _ask(tier: int, category_description: str, allowed: list[str], feedback=(), examples: dict | None = None, label: str = "CRM") -> list[str]:
     user = _user_text(tier, category_description, allowed)
     if feedback:
         user += "\n\nEARLIER QUESTIONS THAT WERE REFUSED. Write different questions that avoid these problems.\n" + "\n".join(f"- {item}" for item in feedback)
-    parsed = engine._post_deepseek_json(_prompt(tier, PER_TIER), user)
+    parsed = engine._post_deepseek_json(_prompt(tier, PER_TIER, examples, label), user)
     found = parsed.get("queries")
     if not isinstance(found, list):
         raise ValueError(f"DeepSeek response missing expected fields: {parsed!r}")
     return [" ".join(q.split()) for q in found if isinstance(q, str) and q.strip()]
 
 
-def ask_one(tier: int, category_description: str, allowed: list[str], others: list[str], refused: list[str], competitor: str | None = None) -> str:
+def ask_one(
+    tier: int, category_description: str, allowed: list[str], others: list[str], refused: list[str], competitor: str | None = None,
+    examples: dict | None = None, label: str = "CRM",
+) -> str:
     """
     One new question for a tier, different from the other questions of the set and from the ones that were refused. In tier 3,
     `competitor` is the one name the question must be about.
     """
-    prompt = _prompt(tier, 1).replace("exactly 1 questions", "exactly 1 question").replace("exactly 1 entries", "exactly 1 entry")
+    prompt = _prompt(tier, 1, examples, label).replace("exactly 1 questions", "exactly 1 question").replace("exactly 1 entries", "exactly 1 entry")
     user = _user_text(tier, category_description, [competitor] if (tier == 3 and competitor) else allowed)
     if tier == 3 and competitor:
         user += f"\n\nWrite the question about this one competitor: {plain_name(competitor)}"
@@ -464,13 +500,14 @@ class ServiceDown(Exception):
 
 def question_issues(
     tier: int, question: str, kept: list[str], brand_terms: list[dict], groups: dict[str, list[str]], other_names: list[str], used: list[str] = (), category_terms=(),
+    own: list[dict] = (),
 ) -> list[str]:
     """
     Every rule for one question of a set, given the questions already kept (`kept`, of every tier) and, for tier 3, the competitors
     that other questions of the tier already use (`used`). `groups` is the saved list: {main name: [aliases]}.
     """
     allowed = [n for main, aliases in groups.items() for n in (main, *aliases)]
-    issues = _tier_issues(tier, question, brand_terms, allowed, other_names, category_terms)
+    issues = _tier_issues(tier, question, brand_terms, allowed, other_names, category_terms, own)
     repeat = repeat_of(tier, question, kept)
     if repeat:
         issues.append(f"repeats another question: {repeat!r}")
@@ -488,6 +525,7 @@ def question_issues(
 def generate_draft(
     category_description: str, brand_terms: list[dict], groups: dict[str, list[str]], ranked: list[str], other_names: list[str],
     ask=None, ask_one_question=None, review=None, progress=None, seconds: float = DRAFT_SECONDS, clock=time.monotonic, category_terms=(),
+    own: list[dict] = (),
 ) -> dict:
     """
     Make the 15 questions of a draft, each tier on its own. Tiers 1 and 2 are asked as a batch of five. Every question is checked on
@@ -530,7 +568,7 @@ def generate_draft(
         ruled = []
         for question in questions:
             used = used_competitors()
-            issues = question_issues(tier, question, kept_all(), brand_terms, groups, other_names, used, category_terms)
+            issues = question_issues(tier, question, kept_all(), brand_terms, groups, other_names, used, category_terms, own)
             if not issues and competitor and competitor not in named_competitors(question, groups):
                 issues = [f"does not name the competitor it was written for: {competitor}"]
             if issues:

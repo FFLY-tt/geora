@@ -41,6 +41,11 @@ class CompetitorsBody(BaseModel):
     reviewer: str = Field("admin", max_length=200)
 
 
+class TermsBody(BaseModel):
+    text: str = Field(..., max_length=1000)
+    actor: str = Field("admin", max_length=200)
+
+
 class WhoBody(BaseModel):
     actor: str = Field("admin", max_length=200)
 
@@ -148,6 +153,14 @@ async def review_competitors(category_id: str, body: CompetitorsBody) -> dict:
                        None if body.merged is None else [m.model_dump() for m in body.merged])
     logger.info("Category %s: competitor list approved with %d names", category_id, len(result["selected"]))
     return {"competitors": result}
+
+
+@router.put("/categories/{category_id}/terms")
+async def save_category_terms(category_id: str, body: TermsBody) -> dict:
+    """Save the category words (like "CRM"), separated by commas. Every question needs one of them. Safe to repeat."""
+    terms = await _run(question_review.set_category_terms, category_id, body.text)
+    logger.info("Category %s: category words saved (%d) by %s", category_id, len(terms), body.actor.strip() or "admin")
+    return {"category_terms": terms, "draft": await _run(question_review.view, category_id)}
 
 
 @router.get("/categories/{category_id}/draft")

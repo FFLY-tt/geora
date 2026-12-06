@@ -291,7 +291,7 @@ class ModelChangeTests(WeeklyCase):
 
 class NewQuestionSetTests(WeeklyCase):
     def approve_new_set(self):
-        shown = tracking_questions.create_draft(self.workspace_id, "founder", ask=self.asker(), review=_pass)
+        shown = tracking_questions.create_draft(self.workspace_id, "founder", **self.hooks())
         return tracking_questions.approve(self.workspace_id, shown["revision"], "founder")
 
     def test_the_old_set_runs_on_next_to_the_new_one_for_four_weeks(self):

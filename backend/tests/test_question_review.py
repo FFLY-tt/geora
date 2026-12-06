@@ -26,6 +26,7 @@ from worker import question_runner
 from tests.test_tiered_questions import ALL, COMPETITORS, TIER1, TIER2, TIER3, TIERS, _asker, _one, _pass, hooks
 
 CATEGORY_ID = "web-script-and-tracker-compliance-monitoring"
+CATEGORY_WORDS = ["tool", "software", "platform", "monitoring", "scanner"]
 DESCRIPTION = "browser side security and privacy compliance monitoring"
 OLD = {"questions": [f"Best tool number {i} for zone{2 * i} and zone{2 * i + 1} teams?" for i in range(15)], "status": "frozen", "generation_method_version": "v4"}
 ANSWERS = [
@@ -45,6 +46,8 @@ class ReviewCase(DatabaseTestCase):
         # The name makes the id of the known list of this category.
         self.assertEqual(question_sets.create_category("Web Script and Tracker Compliance Monitoring", DESCRIPTION, dict(OLD)), CATEGORY_ID)
         categories.add_assignment("feroot.com", {"category_id": CATEGORY_ID, "company_name": "Feroot Security"})
+        # A set cannot be approved without the words of its category. These are in the fixture questions.
+        competitor_lists.set_category_terms(CATEGORY_ID, CATEGORY_WORDS)
         runs = [{"status": "ok", "answer_text": answer} for answer in ANSWERS]
         entry = {"company_name": "Feroot Security", "domain": "feroot.com", "dimensions": [{"dimension": "citation_visibility", "details": {"per_query_results": [{"runs": runs}]}}]}
         results.add_result("feroot.com", entry, timedelta(hours=1), "d-1")
@@ -447,7 +450,7 @@ class RouteTests(ReviewCase):
             ("DELETE", f"/categories/{CATEGORY_ID}/draft"), ("PUT", f"/categories/{CATEGORY_ID}/draft/questions/0"),
             ("POST", f"/categories/{CATEGORY_ID}/draft/questions/0/remove"), ("POST", f"/categories/{CATEGORY_ID}/draft/questions/0/regenerate"),
             ("POST", f"/categories/{CATEGORY_ID}/draft/approve"), ("POST", f"/categories/{CATEGORY_ID}/draft/paste"),
-            ("POST", f"/categories/{CATEGORY_ID}/draft/replace"),
+            ("POST", f"/categories/{CATEGORY_ID}/draft/replace"), ("PUT", f"/categories/{CATEGORY_ID}/terms"),
         ):
             self.assertEqual(self.api(method, path, {}, token=None)[0], 401, path)
             self.assertEqual(self.api(method, path, {}, token="wrong")[0], 401, path)
