@@ -269,6 +269,19 @@ class FlowTests(LoginCase):
 
 
 class SessionTests(LoginCase):
+    def test_a_person_taken_off_the_owner_list_loses_the_role_at_once(self):
+        cookie = self.sign_in(OWNER)
+        self.assertEqual(call(api_main.app, "GET", "/api/admin/workspaces", headers={"cookie": cookie})[0], 200)
+        with patch("api.auth.settings", configured(owner_emails=())):
+            self.assertEqual(call(api_main.app, "GET", "/api/admin/workspaces", headers={"cookie": cookie})[0], 403)
+
+    def test_too_many_logins_on_their_way_are_refused_with_a_plain_message(self):
+        with patch.object(users, "MAX_PENDING_LOGINS", 1):
+            self.assertEqual(call(api_main.app, "GET", "/api/auth/login")[0], 303)
+            status, _, body = call(api_main.app, "GET", "/api/auth/login")
+        self.assertEqual(status, 503)
+        self.assertIn("Too many", body["detail"])
+
     def test_a_request_without_a_login_is_refused(self):
         self.assertEqual(call(api_main.app, "GET", "/api/admin/workspaces")[0], 401)
 

@@ -12,6 +12,12 @@ from shared.db.models import LoginSession, OAuthLogin, User, Workspace, Workspac
 from shared.db.session import session_scope
 
 LOGIN_MINUTES = 10
+# The most logins that may be on their way at once. The login page is public, so the table needs a limit.
+MAX_PENDING_LOGINS = 2000
+
+
+class TooManyLogins(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -46,6 +52,8 @@ def begin_login(state: str, code_verifier: str, nonce: str) -> None:
     now = datetime.now(timezone.utc)
     with session_scope() as session:
         session.execute(delete(OAuthLogin).where(OAuthLogin.expires_at < now))
+        if session.scalar(select(func.count()).select_from(OAuthLogin)) >= MAX_PENDING_LOGINS:
+            raise TooManyLogins()
         session.add(OAuthLogin(state_hash=_hash(state), code_verifier=code_verifier, nonce=nonce, expires_at=now + timedelta(minutes=LOGIN_MINUTES)))
 
 

@@ -111,7 +111,7 @@ def verify_id_token(token: str, nonce: str) -> dict:
     last: Exception = ValueError("no try")
     for refresh in (False, True):  # a key that Google just rotated is fetched once more
         try:
-            claims = google_jwt.decode(token, certs=_google_keys(refresh), audience=settings.google_oauth_client_id)
+            claims = google_jwt.decode(token, certs=_google_keys(refresh), audience=settings.google_oauth_client_id, clock_skew_in_seconds=10)
             break
         except (google_exceptions.GoogleAuthError, ValueError) as error:
             last = error

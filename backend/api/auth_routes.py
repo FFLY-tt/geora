@@ -54,7 +54,10 @@ async def login() -> RedirectResponse:
     if not settings.google_login_ready():
         raise HTTPException(status_code=503, detail=NOT_SET_UP)
     values = google_login.new_login()
-    await asyncio.to_thread(users.begin_login, values["state"], values["verifier"], values["nonce"])
+    try:
+        await asyncio.to_thread(users.begin_login, values["state"], values["verifier"], values["nonce"])
+    except users.TooManyLogins:
+        raise HTTPException(status_code=503, detail="Too many people are signing in. Please try again in a few minutes.") from None
     response = RedirectResponse(google_login.authorize_url(values["state"], values["nonce"], values["challenge"]), status_code=303)
     # The cookie ties the answer of Google to this browser: someone else's login link cannot be finished here.
     response.set_cookie(STATE_COOKIE, values["state"], max_age=600, httponly=True, secure=_secure(), samesite="lax", path="/api/auth")

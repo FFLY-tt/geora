@@ -13,6 +13,7 @@ a back door for the founder's own tools on this machine; it is switched off when
 import asyncio
 import logging
 import secrets
+from dataclasses import replace
 from urllib.parse import urlsplit
 
 from fastapi import Header, HTTPException, Request
@@ -39,7 +40,8 @@ def _origin_ok(request: Request) -> bool:
     origin = request.headers.get("origin")
     if not origin:
         return True
-    allowed = settings.cors_origins(("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174", "http://127.0.0.1:5174"))
+    defaults = () if running_in_production() else ("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174", "http://127.0.0.1:5174")
+    allowed = settings.cors_origins(defaults)
     if origin in allowed:
         return True
     redirect = urlsplit(settings.oauth_redirect_url)
@@ -50,7 +52,12 @@ async def current_user(request: Request) -> users.UserView | None:
     token = request.cookies.get(SESSION_COOKIE, "")
     if not token:
         return None
-    return await asyncio.to_thread(users.user_of_session, token)
+    user = await asyncio.to_thread(users.user_of_session, token)
+    if user is None:
+        return None
+    # The owner list of the settings decides at every request, so a person taken off it loses the role at once.
+    role = "owner" if user.email in settings.owner_emails else "member"
+    return replace(user, role=role)
 
 
 async def _who(request: Request, x_admin_token: str | None):
