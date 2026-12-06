@@ -489,6 +489,8 @@ class CategoryCompetitors(Base):
     # Other ways to write the name of one competitor: {main name: [alias, ...]}. Questions use the main name. A mention of any
     # alias counts as a mention of the competitor.
     aliases: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    # The words of the category, like "CRM". Every question must have one of them, because each question is sent to the AI alone.
+    category_terms: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     status: Mapped[str] = mapped_column(Text, server_default="candidates")
     method_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     reviewed_by: Mapped[str | None] = mapped_column(Text, nullable=True)

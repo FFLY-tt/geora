@@ -71,6 +71,27 @@ def get(category_id: str) -> dict | None:
         return _view(row) if row else None
 
 
+def category_terms(category_id: str) -> list[str]:
+    """The words of the category that every question must have one of. Empty when none were set: the rule is then not applied."""
+    with session_scope() as session:
+        row = session.get(CategoryCompetitors, category_id)
+        return list(row.category_terms or []) if row else []
+
+
+def set_category_terms(category_id: str, terms: list[str]) -> list[str]:
+    """Store the words of the category (a row is made when the category has none yet) and return them."""
+    terms = clean_names(terms)
+    with session_scope() as session:
+        row = session.get(CategoryCompetitors, category_id, with_for_update=True)
+        if row is None:
+            row = CategoryCompetitors(category_id=category_id, candidates=[], selected=[], aliases={}, status="candidates", category_terms=terms)
+            session.add(row)
+        else:
+            row.category_terms, row.updated_at = terms, datetime.now(timezone.utc)
+        session.flush()
+    return terms
+
+
 def _kept_groups(aliases: dict, candidates: list[dict]) -> dict:
     """The groups whose names are all still candidates: a main name that is gone ends its group, an alias that is gone leaves it."""
     have = {c["name"].lower(): c["name"] for c in candidates}

@@ -18,6 +18,7 @@ Usage:
     python backend/scripts/question_sets.py regenerate <category_id>
     python backend/scripts/question_sets.py candidates <category_id>
     python backend/scripts/question_sets.py tier <category_id>
+    python backend/scripts/question_sets.py terms <category_id> [word ...]
 
 `candidates` reads the stored AI answers of a category and lists the products they name. A person keeps the right ones on the
 /admin page. `tier` then makes a draft set in three tiers of 5 questions (see diagnosis/engines/tiered_questions.py) and stops there:
@@ -136,6 +137,17 @@ def _tier(category_id: str) -> int:
     return 0
 
 
+def _terms(category_id: str, words: list[str]) -> int:
+    """Show the words of a category, or set them. Every question of the category must have one of them."""
+    if _question_sets.get_category(category_id) is None:
+        print(f"Unknown category: {category_id}", file=sys.stderr)
+        return 1
+    if words:
+        competitor_lists.set_category_terms(category_id, words)
+    print(f"{category_id}: {', '.join(competitor_lists.category_terms(category_id)) or 'no words set'}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Inspect or explicitly regenerate frozen buyer question sets.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -150,6 +162,9 @@ def main() -> int:
     candidates_parser.add_argument("category_id")
     tier_parser = subparsers.add_parser("tier", help="Make a draft set in three tiers for a person to review.")
     tier_parser.add_argument("category_id")
+    terms_parser = subparsers.add_parser("terms", help="Show or set the words of a category (like CRM) that every question must have one of.")
+    terms_parser.add_argument("category_id")
+    terms_parser.add_argument("words", nargs="*")
     args = parser.parse_args()
 
     if args.command == "list":
@@ -158,6 +173,8 @@ def main() -> int:
         return _show(args.category_id)
     if args.command == "candidates":
         return _candidates(args.category_id)
+    if args.command == "terms":
+        return _terms(args.category_id, args.words)
     if args.command == "tier":
         return _tier(args.category_id)
     return _regenerate(args.category_id)

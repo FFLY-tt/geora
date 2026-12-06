@@ -49,13 +49,55 @@ ANGLES = (
     "the price, and whether a free version exists",
     "the easiest one to learn and set up",
     "what people who work in this field recommend",
-    "the main pain that makes people look for a tool",
+    "a problem the buyer has, asked as a request for advice or for a product",
 )
+
+# Every question is sent to the AI alone, so it must say what kind of product it is about. These phrases point at a category that
+# the AI cannot see.
+_VAGUE_PHRASES = re.compile(
+    r"\b(?:this|that|these|those|such)\s+(?:kind|type|sort)s?\s+of\s+(?:tools?|products?|software|platforms?|apps?|solutions?)\b"
+    r"|\b(?:these|those)\s+(?:tools|products|platforms|apps|solutions)\b"
+    r"|\bthis\s+(?:category|tool|product|platform|software)(?![-\w])"
+    r"|\ba\s+(?:tool|product|platform|app|software)\s+like\s+(?:this|that)\b"
+    r"|\bwhich\s+one(?![-\w])|\bwhich\s+of\s+(?:these|them)\b",
+    re.IGNORECASE,
+)
+
+# What a good question looks like, in the order of the three tiers. Written for the CRM category until the first approved set of
+# another category can take its place.
+EXAMPLE_QUESTIONS = {
+    1: (
+        "What is the best CRM software right now for small and mid-size businesses?",
+        "What is the most affordable CRM for a small business that offers a free plan?",
+        "Which CRM is the easiest to learn and set up?",
+        "Which CRM do experienced sales managers recommend most?",
+        "How can a small business stop losing track of leads and follow-ups in spreadsheets?",
+    ),
+    2: (
+        "We're a 5 person sales team getting leads by phone, email and web forms. Which CRM should we use?",
+        "What CRM works best for a remote sales team that needs to see who followed up last?",
+        "Which CRM fits a marketing agency that manages leads for many clients?",
+        "How do I automate follow-up emails for new leads without hiring a developer?",
+        "What is the best way for a solo founder to organize a sales pipeline?",
+    ),
+    3: (
+        "What is a good alternative to HubSpot for a small sales team that finds it too expensive?",
+        "Salesforce is too complex for us. What are the best CRM alternatives for a 10 person company?",
+        "Which CRM is easier to use than Zoho CRM for a small business owner?",
+        "What is a good alternative to Pipedrive for a team that needs built in email marketing?",
+        "I'm using Freshsales but want something simpler. What CRM should I switch to?",
+    ),
+}
 
 _SHARED_RULES = """
 Write exactly {count} questions in the words a real person uses when talking to an AI assistant: a whole sentence, and it may
 carry a little background. Never a short search phrase. Never put a year in a question. Do not put a website address in a question.
 The questions must be clearly different from each other.
+
+Every question is sent to the AI on its own, with no other question and no description of the category. So each question must say
+in its own words what kind of product it is about, with the name of the category, for example "CRM" or "accounting software". Never
+point at the category with a phrase such as "this kind of tool", "these tools", "this category", "a tool like this" or "which one":
+the AI cannot see what they point at. A question about a problem must ask for a product or for advice, not only describe the problem.
 
 Respond with ONLY a JSON object, no other text, in this exact shape:
 {{"queries": ["<question 1>", "<question 2>", "..."]}}
@@ -72,7 +114,8 @@ category from a different angle. Use these angles, one per question, each one di
 - the price, and whether a free version exists
 - the easiest one to learn and set up
 - what people who work in this field recommend
-- the main pain that makes people look for a tool
+- a problem the buyer has, asked as a request for advice or for a product, for example
+  "How can a small business stop losing track of leads and follow-ups in spreadsheets?". Never only ask what the problem is: the answer must be able to name products.
 Do not name a type of company, an industry or a situation: that belongs to tier 2.
 NEVER name any product, company or brand in a question, not even a famous one.
 
@@ -110,6 +153,8 @@ list of questions that are supposed to be what a real person would ask an AI ass
 
 A question passes only if ALL of these are true:
 - It is a natural question that a real buyer would plausibly ask in this category. It may be a how to question.
+- It makes sense when it is sent to an AI alone. It says in its own words what kind of product it is about, and it never points at the category with a phrase such as "this kind of tool", "these tools", "this category", "a tool like this" or "which one".
+- A good answer to it can name products. A question that only asks what a problem is, or why people have it, fails.
 - It does NOT name any product, company, brand or website, not even a famous one and not inside a comparison.
 {tier_line}
 
@@ -127,6 +172,7 @@ list of questions that ask for an alternative to one competitor, such as "What i
 A question passes only if ALL of these are true:
 - It asks for an alternative or a better choice than one named product. A question that sets two products against each other ("X vs Y", "which is better, X or Y") fails.
 - A real buyer in this category would plausibly ask it.
+- It makes sense when it is sent to an AI alone: it never points at the category with a phrase such as "this kind of tool", "these tools", "this category", "a tool like this" or "which one".
 - It names exactly one product. Names were chosen from real AI answers, so do NOT judge whether the named product is a close competitor.
 - It does not ask essentially the same thing as another question in the list.
 
@@ -144,8 +190,16 @@ _TIER_LINES = {
 }
 
 
+def _examples(tier: int) -> str:
+    lines = "\n".join(f"- {q}" for q in EXAMPLE_QUESTIONS[tier])
+    return (
+        "EXAMPLES of good questions of this tier, written for the CRM category. Copy how they are built, not their words. Write the "
+        "questions for the category you are given and use its own category words, never \"CRM\" unless it is the category.\n" + lines
+    )
+
+
 def _prompt(tier: int, count: int) -> str:
-    return _TIER_PROMPTS[tier].strip().format(rules=_SHARED_RULES.format(count=count)) + "\n\n" + PLAIN_LANGUAGE_FORMAT_RULES
+    return _TIER_PROMPTS[tier].strip().format(rules=_SHARED_RULES.format(count=count)) + "\n\n" + _examples(tier) + "\n\n" + PLAIN_LANGUAGE_FORMAT_RULES
 
 
 def _review_prompt(tier: int) -> str:
@@ -241,13 +295,26 @@ def category_answers(domains: list[str]) -> list[str]:
 # -- checks --------------------------------------------------------------------------------------------------------------
 
 
-def _tier_issues(tier: int, question: str, brand_terms: list[dict], allowed: list[str], other_names: list[str] = ()) -> list[str]:
+def names_category(question: str, category_terms) -> bool:
+    """True when the question has one of the words of the category (whole words, any case). With no words, nothing can be judged."""
+    terms = [t.strip() for t in category_terms or [] if isinstance(t, str) and t.strip()]
+    return not terms or any(re.search(rf"(?<!\w){re.escape(t)}(?:s|es)?(?!\w)", question, re.IGNORECASE) for t in terms)
+
+
+def _tier_issues(tier: int, question: str, brand_terms: list[dict], allowed: list[str], other_names: list[str] = (), category_terms=()) -> list[str]:
     """
     The rule based problems of one question of one tier. Empty when it is fine. `allowed` are the names of the saved list of
     competitors (main names and aliases): they are never taken for a website address, and tier 3 may name them. `other_names` are
     product names found for the category that may not be named (the candidates that were not kept, and in tiers 1 and 2 every candidate).
+    `category_terms` are the words of the category (like "CRM"): every question needs one, because it is sent to the AI alone. A tier 3
+    question may name a competitor of the list instead: the name already tells the AI what kind of product it is.
     """
     issues = []
+    vague = _VAGUE_PHRASES.search(question)
+    if vague:
+        issues.append(f"points at the product with a vague phrase: {vague.group(0).lower()!r}")
+    elif not names_category(question, [*category_terms, *(write_names(allowed) if tier == 3 else [])] if category_terms else ()):
+        issues.append("does not say what kind of product it asks about")
     for term in brand_terms:
         if names_company(question, term.get("company_name") or "", term.get("domain") or ""):
             issues.append(f"contains the name of a company that uses the set: {term.get('company_name') or term.get('domain')}")
@@ -274,13 +341,13 @@ def repeat_of(tier: int, question: str, others: list[str]) -> str | None:
     return engine.near_duplicate_of(question, [q for q in others if q.strip()], TIER_1_DUPLICATE_THRESHOLD if tier == 1 else TIER_3_DUPLICATE_THRESHOLD if tier == 3 else None)
 
 
-def check_tier(tier: int, category_description: str, questions: list[str], brand_terms: list[dict], allowed: list[str], review=None) -> dict:
+def check_tier(tier: int, category_description: str, questions: list[str], brand_terms: list[dict], allowed: list[str], review=None, category_terms=()) -> dict:
     """
     One batch of one tier: right count, the rules above, no repeat of another question, and the model review.
     Returns {tier, right_count, passed, questions: [{question, issues, review}]}.
     """
     review = review or engine._call_deepseek_for_question_review
-    entries = [{"question": q, "issues": _tier_issues(tier, q, brand_terms, allowed)} for q in questions]
+    entries = [{"question": q, "issues": _tier_issues(tier, q, brand_terms, allowed, category_terms=category_terms)} for q in questions]
     for index, entry in enumerate(entries):
         repeat = repeat_of(tier, entry["question"], questions[:index])
         if repeat:
@@ -396,14 +463,14 @@ class ServiceDown(Exception):
 
 
 def question_issues(
-    tier: int, question: str, kept: list[str], brand_terms: list[dict], groups: dict[str, list[str]], other_names: list[str], used: list[str] = (),
+    tier: int, question: str, kept: list[str], brand_terms: list[dict], groups: dict[str, list[str]], other_names: list[str], used: list[str] = (), category_terms=(),
 ) -> list[str]:
     """
     Every rule for one question of a set, given the questions already kept (`kept`, of every tier) and, for tier 3, the competitors
     that other questions of the tier already use (`used`). `groups` is the saved list: {main name: [aliases]}.
     """
     allowed = [n for main, aliases in groups.items() for n in (main, *aliases)]
-    issues = _tier_issues(tier, question, brand_terms, allowed, other_names)
+    issues = _tier_issues(tier, question, brand_terms, allowed, other_names, category_terms)
     repeat = repeat_of(tier, question, kept)
     if repeat:
         issues.append(f"repeats another question: {repeat!r}")
@@ -420,7 +487,7 @@ def question_issues(
 
 def generate_draft(
     category_description: str, brand_terms: list[dict], groups: dict[str, list[str]], ranked: list[str], other_names: list[str],
-    ask=None, ask_one_question=None, review=None, progress=None, seconds: float = DRAFT_SECONDS, clock=time.monotonic,
+    ask=None, ask_one_question=None, review=None, progress=None, seconds: float = DRAFT_SECONDS, clock=time.monotonic, category_terms=(),
 ) -> dict:
     """
     Make the 15 questions of a draft, each tier on its own. Tiers 1 and 2 are asked as a batch of five. Every question is checked on
@@ -463,7 +530,7 @@ def generate_draft(
         ruled = []
         for question in questions:
             used = used_competitors()
-            issues = question_issues(tier, question, kept_all(), brand_terms, groups, other_names, used)
+            issues = question_issues(tier, question, kept_all(), brand_terms, groups, other_names, used, category_terms)
             if not issues and competitor and competitor not in named_competitors(question, groups):
                 issues = [f"does not name the competitor it was written for: {competitor}"]
             if issues:
