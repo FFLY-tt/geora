@@ -110,6 +110,18 @@ describe('the tracking of a customer', () => {
   })
 })
 
+describe('the brand check of a customer', () => {
+  const api = adminApi('secret')
+
+  test('the list and the start use the brand check routes of the customer', async () => {
+    await api.brandChecks(7)
+    await api.startBrandCheck(7, 'admin')
+    const base = '/api/admin/workspaces/7/tracking'
+    assert.deepEqual(calls.slice(-2).map((call) => [call.method, call.url]), [['GET', `${base}/brand-checks`], ['POST', `${base}/brand-check`]])
+    assert.deepEqual(calls.at(-1).body, { actor: 'admin' })
+  })
+})
+
 describe('the question sets', () => {
   const api = adminApi('secret')
 

@@ -10,6 +10,7 @@ export default function TrackingPage({ api, lostToken, workspaceId }) {
   const [shown, setShown] = useState(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [brand, setBrand] = useState(null)
 
   const fail = useCallback(
     (error) => {
@@ -25,22 +26,30 @@ export default function TrackingPage({ api, lostToken, workspaceId }) {
     } catch (error) {
       fail(error)
     }
-  }, [api, workspaceId, fail])
+    // The brand check has its own try: when it fails, the rest of the page still works.
+    try {
+      setBrand(await api.current.brandChecks(workspaceId))
+    } catch (error) {
+      if (lostToken(error)) fail(error)
+    }
+  }, [api, workspaceId, fail, lostToken])
 
   useEffect(() => {
     setState(null)
     setShown(null)
+    setBrand(null)
     setMessage('')
     load()
   }, [load])
 
   // While a round runs the page asks again by itself.
   const running = [...(state?.rounds ?? []), ...(state?.previous?.rounds ?? [])].some((round) => round.status === 'queued' || round.status === 'running')
+  const checking = (brand?.checks ?? []).some((check) => check.status === 'queued' || check.status === 'running')
   useEffect(() => {
-    if (!running) return undefined
+    if (!running && !checking) return undefined
     const timer = window.setInterval(load, POLL_MS)
     return () => window.clearInterval(timer)
-  }, [running, load])
+  }, [running, checking, load])
 
   const act = async (work) => {
     setBusy(true)
@@ -72,11 +81,12 @@ export default function TrackingPage({ api, lostToken, workspaceId }) {
     saveSchedule: (parts) => act(async () => { await api.current.saveWeeklySchedule(workspaceId, parts) }),
     pauseWeekly: () => act(async () => { await api.current.pauseWeekly(workspaceId) }),
     resumeWeekly: () => act(async () => { await api.current.resumeWeekly(workspaceId) }),
+    startBrandCheck: () => act(async () => { await api.current.startBrandCheck(workspaceId, who) }),
     runWeekly: () => act(async () => { await api.current.runWeekly(workspaceId) }),
     show: (roundId) =>
       act(async () => {
         setShown(shown?.round.id === roundId ? null : await api.current.trackingAnswers(workspaceId, roundId))
       }),
   }
-  return <TrackingPanel state={state} busy={busy} message={message} shown={shown} handlers={handlers} />
+  return <TrackingPanel state={state} busy={busy} message={message} shown={shown} handlers={handlers} brand={brand} />
 }

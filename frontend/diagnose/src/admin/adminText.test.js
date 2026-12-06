@@ -544,6 +544,38 @@ describe('the tracking page', () => {
     },
   }
 
+  test('the brand check is plain in every state', () => {
+    const done = {
+      id: 'c1', status: 'done', tone: 'neutral', tone_reason: 'The answers give facts and some limits.', cost_usd: '0.0123', calls: 7, error: null,
+      created_at: '2026-12-06T10:00:00Z', finished_at: '2026-12-06T10:01:00Z',
+      answers: [
+        {
+          question: 'What is Feroot Security and who is it for?', answer_text: 'Feroot Security is a security platform (for retailers).', model_version: 'gemini-test',
+          citations: ['https://feroot.com/pricing', 'https://feroot.com/pricing'],
+          claims: [
+            { claim: 'It was founded in 2019', quote: 'founded in 2019', verdict: 'not_in_library', fact_field: null, reason: 'No fact covers it.' },
+            { claim: 'It has a free plan', quote: 'free plan', verdict: 'contradicts', fact_field: 'pricing', reason: 'A fact says paid only.' },
+            { claim: 'It has script control', quote: 'script control', verdict: 'consistent', fact_field: 'what_it_does', reason: 'A fact says this.' },
+          ],
+        },
+        { question: 'What are the pros and cons of Feroot Security?', answer_text: 'Fine.', model_version: 'gemini-test', citations: [], claims: [] },
+      ],
+    }
+    const states = {
+      'not loaded': null,
+      'no check yet': { checks: [], limit_per_day: 5 },
+      'a check is running': { checks: [{ ...done, status: 'running', answers: [], tone: null }], limit_per_day: 5 },
+      'a failed check': { checks: [{ ...done, status: 'failed', answers: [], tone: null, error: '今天的品牌体检次数用完了。请明天再试。' }], limit_per_day: 5 },
+      'a finished check and an older one': { checks: [done, { ...done, id: 'c0', tone: 'negative' }], limit_per_day: 5 },
+    }
+    for (const [name, brand] of Object.entries(states)) {
+      const text = visibleText(panel({}, { brand })).ours
+      assertClean(text, `brand check: ${name}`)
+    }
+    const shown = visibleText(panel({}, { brand: states['a finished check and an older one'] })).ours
+    for (const word of ['做一次品牌体检', '和事实库一致', '和事实库矛盾', '事实库里没有', '整体语气', '用到的网页']) assert.ok(shown.includes(word), word)
+  })
+
   test('every state is plain', () => {
     const states = {
       'no category set': { category: { ready: false, reason: 'Run the free check for this website first, so we know its kind of product.' } },

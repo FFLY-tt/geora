@@ -19,7 +19,7 @@ from diagnosis import question_review, tracking_questions, tracking_rounds, trac
 from shared import providers
 from shared.config import settings
 from shared.db.models import Workspace
-from shared.db.repositories import competitor_lists, facts
+from shared.db.repositories import brand_checks, competitor_lists, facts
 from shared.db.repositories import tracking as repo
 from shared.db.session import session_scope
 
@@ -29,6 +29,7 @@ router = APIRouter(prefix="/api/admin/workspaces/{workspace_id}/tracking", depen
 
 OLD_DRAFT = "Someone changed this draft. Please reload the page and look again."
 NO_DRAFT = "There is no draft."
+DAILY_LIMIT = "The limit of brand checks for today is reached. Please try again tomorrow."
 UNAVAILABLE = "A service we need is not available right now. Please try again later."
 
 
@@ -71,6 +72,8 @@ def _problems(error: Exception) -> HTTPException:
         return HTTPException(status_code=422, detail=str(error))
     if isinstance(error, competitor_lists.NameUnknown):
         return HTTPException(status_code=422, detail=f"{error} is not in the list.")
+    if isinstance(error, brand_checks.DailyLimit):
+        return HTTPException(status_code=429, detail=DAILY_LIMIT)
     if isinstance(error, KeyError):
         return HTTPException(status_code=404, detail="We could not find this customer.")
     if isinstance(error, (requests.RequestException, providers.ProviderAuthError, ValueError)):
@@ -313,3 +316,35 @@ async def run_weekly_now(workspace_id: int) -> dict:
     for round_row, created in made:
         logger.info("Workspace %s: weekly round %s %s", workspace_id, round_row["id"], "made by a person" if created else "was there already")
     return {"rounds": [{"round": r, "created": c} for r, c in made]}
+
+
+def _check_view(check: brand_checks.CheckView) -> dict:
+    return {
+        "id": check.id, "status": check.status, "actor": check.actor, "engine": check.engine, "answers": check.answers or [], "tone": check.tone,
+        "tone_reason": check.tone_reason, "cost_usd": None if check.cost_usd is None else str(check.cost_usd), "calls": check.calls,
+        "error": check.error_reason, "created_at": check.created_at.isoformat(), "finished_at": check.finished_at.isoformat() if check.finished_at else None,
+    }
+
+
+def _list_checks(workspace_id: int) -> dict:
+    _need_workspace(workspace_id)
+    return {"checks": [_check_view(c) for c in brand_checks.list_for_workspace(workspace_id)], "limit_per_day": brand_checks.MAX_PER_DAY}
+
+
+def _start_check(workspace_id: int, actor: str) -> dict:
+    _need_workspace(workspace_id)
+    check, created = brand_checks.enqueue(workspace_id, actor)
+    logger.info("Workspace %s: brand check %s %s by %s", workspace_id, check.id, "queued" if created else "was there already", actor)
+    return {"check": _check_view(check), "created": created}
+
+
+@router.get("/brand-checks")
+async def read_brand_checks(workspace_id: int) -> dict:
+    """Every brand check of the customer, newest first. It is kept apart from the tracking rounds and never counted in a trend."""
+    return await _run(_list_checks, workspace_id)
+
+
+@router.post("/brand-check", status_code=202)
+async def start_brand_check(workspace_id: int, body: WhoBody) -> dict:
+    """Queue one brand check. A check that is queued or running is shared, so a double click makes one."""
+    return await _run(_start_check, workspace_id, body.actor.strip() or "admin")
