@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Competitors, QuestionRow } from './QuestionSetsPanel'
+import BrandCheckPanel from './BrandCheckPanel'
 import { External } from './Markdown'
 import { dollars, moment } from './words'
 
@@ -578,7 +579,7 @@ function Questions({ state, busy, handlers }) {
   )
 }
 
-export default function TrackingPanel({ state, busy, message, shown, handlers }) {
+export default function TrackingPanel({ state, busy, message, shown, handlers, brand = null }) {
   if (!state) return <p className="hint" role="status">Loading.</p>
   return (
     <section aria-label="追踪">
@@ -608,6 +609,7 @@ export default function TrackingPanel({ state, busy, message, shown, handlers })
       <Rounds state={state} busy={busy} shown={shown} onNext={handlers.next} onRetry={handlers.retry} onShow={handlers.show} />
       <Weekly state={state} busy={busy} handlers={handlers} />
       <Trend trend={state.trend} />
+      <BrandCheckPanel brand={brand} busy={busy} onStart={handlers.startBrandCheck} />
     </section>
   )
 }

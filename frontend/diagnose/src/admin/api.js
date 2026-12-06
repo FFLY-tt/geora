@@ -80,6 +80,8 @@ export const adminApi = (token) => ({
   disconnectWordpress: (workspaceId) => call(token, 'DELETE', `/workspaces/${workspaceId}/wordpress`),
   publish: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/publish`),
   tracking: (workspaceId) => call(token, 'GET', `/workspaces/${workspaceId}/tracking`),
+  brandChecks: (workspaceId) => call(token, 'GET', `/workspaces/${workspaceId}/tracking/brand-checks`),
+  startBrandCheck: (workspaceId, actor) => call(token, 'POST', `/workspaces/${workspaceId}/tracking/brand-check`, { actor }),
   startTrackingCompetitors: (workspaceId) => call(token, 'POST', `/workspaces/${workspaceId}/tracking/competitors/start`),
   saveTrackingCompetitors: (workspaceId, parts) => call(token, 'PUT', `/workspaces/${workspaceId}/tracking/competitors`, parts),
   makeTrackingDraft: (workspaceId, actor) => call(token, 'POST', `/workspaces/${workspaceId}/tracking/draft`, { actor }),
