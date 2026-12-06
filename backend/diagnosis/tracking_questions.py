@@ -12,11 +12,16 @@ names the customer is kept in the set but marked `skipped`: it is not asked and 
 """
 
 import logging
+import re
+from datetime import datetime, timezone
+from functools import partial
 
+from diagnosis import question_review
 from diagnosis.engines import _question_sets as question_sets
 from diagnosis.engines import citation_engine as engine
 from diagnosis.engines import tiered_questions as tq
 from diagnosis.question_review import BadQuestion, ChecksFailed, check_set
+from shared.config import settings
 from shared.db.models import Workspace
 from shared.db.repositories import categories, competitor_lists, facts
 from shared.db.repositories import tracking as repo
@@ -29,6 +34,15 @@ CUSTOMER_QUESTIONS = 15
 MIN_FACTS = 3
 MAX_QUESTION_CHARS = 300
 REGENERATE_ATTEMPTS = 3
+# The fact fields that hold the customer profile (who buys the product). Tier 2 situations come from them.
+ICP_FIELDS = ("icp", "ideal_customer_profile", "customer_profile", "ideal_customer", "target_customer", "who_it_is_for")
+NO_ICP = "Write the customer profile in the fact library first."
+NO_CATEGORY_TERMS = "This kind of product has no category words yet. Write them on the question sets page first."
+# The category whose approved questions are the examples of how to write. Until it has an approved set of 15 in three tiers, the
+# CRM examples of tiered_questions are used.
+EXAMPLE_CATEGORY = "product-management-software"
+HOW_TO = re.compile(r"^\s*how\s+(?:do|can|to|should|would|could|will|does)\b", re.IGNORECASE)
+HOW_TO_PER_SET = 2
 
 
 class NotReady(Exception):
@@ -62,9 +76,10 @@ def category_set(workspace_id: int) -> dict:
 
 
 def _brand_terms(workspace_id: int, category_id: str) -> list[dict]:
+    """The customer first, then the other real customers of the category (not old test rows)."""
     terms = [workspace_company(workspace_id)]
     seen = {terms[0]["domain"]}
-    for company in categories.list_assignments_in_category(category_id):
+    for company in categories.list_real_assignments_in_category(category_id):
         if company["domain"] not in seen:
             terms.append(company)
             seen.add(company["domain"])
@@ -73,6 +88,29 @@ def _brand_terms(workspace_id: int, category_id: str) -> list[dict]:
 
 def _facts_text(workspace_id: int) -> str:
     return "\n".join(f"- {fact.field}: {fact.value}" for fact in facts.list_facts(workspace_id))
+
+
+def customer_profile(workspace_id: int) -> str:
+    """The customer profile of the workspace from its fact library: the words of the first of ICP_FIELDS that has a fact. Empty if none."""
+    found = {fact.field: fact.value for fact in facts.list_facts(workspace_id)}
+    return next((found[field].strip() for field in ICP_FIELDS if found.get(field, "").strip()), "")
+
+
+def example_questions() -> tuple[dict | None, str]:
+    """(examples by tier, the category name they were written for): the current approved set of EXAMPLE_CATEGORY, or (None, "CRM")."""
+    current = question_sets.get_current_question_set(EXAMPLE_CATEGORY)
+    tiers = (current or {}).get("tiers") or []
+    questions = (current or {}).get("questions") or []
+    if not current or len(questions) != CATEGORY_QUESTIONS or len(tiers) != CATEGORY_QUESTIONS:
+        return None, "CRM"
+    return {tier: [q for q, t in zip(questions, tiers) if t == tier] for tier in tq.TIERS}, current.get("category_name") or EXAMPLE_CATEGORY
+
+
+def _profile_text(profile: str) -> str:
+    return (
+        "\n\nWHO BUYS THE PRODUCT (the customer profile). Every question of this tier is one situation of one buyer from this profile. "
+        "Write what that buyer would ask. Never write the name of the company.\n" + profile
+    )
 
 
 def _description(category: dict, workspace_id: int) -> str:
@@ -111,11 +149,17 @@ def _split(draft: dict) -> tuple[list[str], list[str], list[int]]:
 
 
 def _lists(workspace_id: int) -> dict:
-    found = competitor_lists.get(competitor_key(workspace_id)) or {}
-    selected = found.get("selected", []) if found.get("status") == "approved" else []
-    aliases = found.get("aliases", {})
-    allowed = [*selected, *[a for main in selected for a in aliases.get(main, [])]]
-    return {"selected": selected, "allowed": allowed, "others": [c["name"] for c in found.get("candidates", [])], "status": found.get("status")}
+    """The competitors this workspace confirmed: {selected: mains by mentions, groups: {main: [aliases]}, allowed, others, status}."""
+    key = competitor_key(workspace_id)
+    found = competitor_lists.get(key) or {}
+    groups, ranked, others = question_review._lists(key)
+    allowed = [n for main, aliases in groups.items() for n in (main, *aliases)]
+    return {"selected": ranked, "groups": groups, "allowed": allowed, "others": others, "status": found.get("status")}
+
+
+def how_to_count(customer: list[str], tiers: list[int]) -> int:
+    """How many questions of tier 2 ask how to do something."""
+    return sum(1 for text, tier in zip(customer, tiers) if tier == 2 and HOW_TO.match(text))
 
 
 def _view(draft: dict) -> dict:
@@ -123,7 +167,9 @@ def _view(draft: dict) -> dict:
     category_texts, customer, tiers = _split(draft)
     lists = _lists(workspace_id)
     terms = _brand_terms(workspace_id, draft["category_id"])
-    checks = check_set(customer, tiers, terms, lists["allowed"], lists["others"])
+    own = terms[:1]
+    category_words = competitor_lists.category_terms(draft["category_id"])
+    checks = check_set(customer, tiers, terms, lists["allowed"], lists["others"], lists["groups"] or None, category_words, own)
     by_question = {i: list(issues) for i, issues in checks["by_question"].items()}
     problems = list(checks["problems"])
     for i, text in enumerate(customer):
@@ -132,6 +178,8 @@ def _view(draft: dict) -> dict:
             if repeat:
                 by_question.setdefault(i, []).append(f"repeats a question of the category: {repeat!r}")
                 problems.append(f"Question {CATEGORY_QUESTIONS + i + 1} repeats a question of the category.")
+    if all(text.strip() for text in customer) and how_to_count(customer, tiers) < HOW_TO_PER_SET:
+        problems.append(f"Tier 2 needs {HOW_TO_PER_SET} questions that ask how to do something.")
     return {
         "workspace_id": workspace_id, "version": draft["version"], "revision": draft["revision"], "category_id": draft["category_id"],
         "category_version": draft["category_version"],
@@ -161,34 +209,64 @@ def _compose(category: dict, customer: list[str], customer_tiers: list[int], com
     return questions
 
 
-def create_draft(workspace_id: int, actor: str, ask=None, review=None) -> dict:
+def _writers(workspace_id: int, ask=None, ask_one_question=None) -> tuple:
     """
-    Write the 15 customer questions with the facts and the confirmed competitors, join them with the 15 of the category and
-    store the 30 as a draft. Raises NotReady (no category set, too few facts, competitors not confirmed), repo.DraftExists, and
-    ChecksFailed when no usable set came out.
+    The two functions that write the questions: the same as the category's (tiered_questions), with the approved questions of the
+    example category as examples, and with the customer profile added to what the writer reads for tier 2.
+    """
+    examples, label = example_questions()
+    profile = _profile_text(customer_profile(workspace_id))
+    ask = ask or partial(tq._ask, examples=examples, label=label)
+    ask_one_question = ask_one_question or partial(tq.ask_one, examples=examples, label=label)
+
+    def write(tier, description, allowed, *args, **kwargs):
+        return ask(tier, description + profile if tier == 2 else description, allowed, *args, **kwargs)
+
+    def write_one(tier, description, allowed, *args, **kwargs):
+        return ask_one_question(tier, description + profile if tier == 2 else description, allowed, *args, **kwargs)
+
+    return write, write_one
+
+
+def create_draft(workspace_id: int, actor: str, ask=None, review=None, ask_one_question=None, **hooks) -> dict:
+    """
+    Write the 15 customer questions, join them with the 15 of the category and store the 30 as a draft. The tier 2 situations come
+    from the customer profile in the fact library, and tier 3 uses only the competitors this workspace confirmed, one for each
+    question, five different. Raises NotReady (no category set, no category words, no customer profile, too few facts, competitors not
+    confirmed), repo.DraftExists, and ChecksFailed when no usable question came out. Places that no question passed for stay empty and
+    show in the checks: a person fills them with "another one".
     """
     category = category_set(workspace_id)
     competitors = _lists(workspace_id)
     if competitors["status"] != "approved":
         raise NotReady("Confirm the competitors of this customer first.")
+    if not customer_profile(workspace_id):
+        raise NotReady(NO_ICP)
     if len(facts.list_facts(workspace_id)) < MIN_FACTS:
         raise NotReady(f"Add at least {MIN_FACTS} facts about the product first.")
+    category_words = competitor_lists.category_terms(category["category_id"])
+    if not category_words:
+        raise NotReady(NO_CATEGORY_TERMS)
     if repo.get_draft(workspace_id) is not None:
         raise repo.DraftExists(workspace_id)
     company = workspace_company(workspace_id)
-    version_record, attempts = tq.generate_tiered_question_set(
-        _description(category, workspace_id), _brand_terms(workspace_id, category["category_id"]), competitors["selected"], ask=ask, review=review
-    )
-    if version_record is None:
-        problems = [f"Tier {t['tier']}: {q['issues'][0]}" for a in attempts[-1:] for t in a["tiers"] for q in t["questions"] if q["issues"]][:5]
-        raise ChecksFailed(problems or ["No usable set came out after several tries."])
-    questions = _compose(category, version_record["questions"], version_record["tiers"], company)
+    terms = _brand_terms(workspace_id, category["category_id"])
+    write, write_one = _writers(workspace_id, ask, ask_one_question)
+    try:
+        made = tq.generate_draft(
+            _description(category, workspace_id), terms, competitors["groups"], competitors["selected"], competitors["others"],
+            ask=write, ask_one_question=write_one, review=review, category_terms=category_words, own=terms[:1], **hooks,
+        )
+    except tq.NothingMade:
+        raise ChecksFailed(["No usable question came out. Please try again."]) from None
+    questions = _compose(category, made["questions"], made["tiers"], company)
     details = {
-        "generation_method_version": version_record["generation_method_version"], "model": version_record["model"],
-        "generated_on": version_record["generated_on"], "competitor_names": competitors["selected"], "auto_check": version_record["auto_check"],
+        "generation_method_version": engine.QUESTION_SET_METHOD_VERSION, "model": settings.deepseek_model,
+        "generated_on": datetime.now(timezone.utc).date().isoformat(), "competitor_names": competitors["selected"],
+        "auto_check": {"missing": made["missing"], "timed_out": made["timed_out"], "refused": made["refused"]},
     }
     repo.add_draft(workspace_id, category["category_id"], category["version"], questions, details, actor)
-    logger.info("Workspace %s: tracking set draft made with %d competitor names", workspace_id, len(competitors["selected"]))
+    logger.info("Workspace %s: tracking set draft made, %d of 15 questions, %d competitor names", workspace_id, 15 - len(made["missing"]), len(competitors["selected"]))
     return view(workspace_id)
 
 
@@ -233,26 +311,31 @@ def remove_question(workspace_id: int, index: int, revision: int, actor: str) ->
 
 
 def regenerate_question(workspace_id: int, index: int, revision: int, actor: str, ask_one=None, review=None) -> dict:
-    """A new customer question in the place of one. It must pass the rules and the model review, or nothing changes."""
+    """
+    A new customer question in the place of one. It must pass every rule and the model review, or nothing changes. In tier 3 it is
+    written for the first competitor, by mentions, that no other question of the tier uses.
+    """
     draft = _need_draft(workspace_id)
     _customer_index(draft, index)
     category = category_set(workspace_id)
     lists = _lists(workspace_id)
     terms = _brand_terms(workspace_id, draft["category_id"])
+    category_words = competitor_lists.category_terms(draft["category_id"])
     questions = [dict(q) for q in draft["questions"]]
     tier = questions[index]["tier"]
     description = _description(category, workspace_id)
     others = [q["text"] for i, q in enumerate(questions) if i != index and q["text"].strip()]
-    ask_one = ask_one or tq.ask_one
+    used = [c for i, q in enumerate(questions) if i != index and q["origin"] == "customer" and q["tier"] == 3 for c in tq.named_competitors(q["text"], lists["groups"])]
+    competitor = next((c for c in lists["selected"] if c not in used), None) if tier == 3 else None
+    _, write_one = _writers(workspace_id, None, ask_one)
     review = review or engine._call_deepseek_for_question_review
     refused = [f"{questions[index]['text']} (a person asked for a different question)"] if questions[index]["text"].strip() else []
     last = ["No new question passed the checks."]
     for _ in range(REGENERATE_ATTEMPTS):
-        candidate = _clean(ask_one(tier, description, lists["selected"], others, refused))
-        issues = tq._tier_issues(tier, candidate, terms, lists["allowed"], lists["others"])
-        repeat = engine.near_duplicate_of(candidate, others)
-        if repeat:
-            issues.append(f"repeats another question: {repeat!r}")
+        candidate = _clean(write_one(tier, description, list(lists["groups"]), others, refused, *([competitor] if competitor else [])))
+        issues = tq.question_issues(tier, candidate, others, terms, lists["groups"], lists["others"], used, category_words, terms[:1])
+        if not issues and tier == 3 and competitor and competitor not in tq.named_competitors(candidate, lists["groups"]):
+            issues.append(f"does not name the competitor it was written for: {competitor}")
         if not issues:
             verdict = review(description, [candidate], system_prompt=tq._review_prompt(tier))[0]
             if not verdict["passes"]:
