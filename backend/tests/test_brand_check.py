@@ -196,6 +196,24 @@ class RunTests(Case):
         stored = brand_checks.get(check.id)
         self.assertEqual((stored.cost_usd, stored.calls), (Decimal("0.03"), 3))
 
+    def test_a_retry_cannot_double_the_calls_of_one_check(self):
+        def ask(question):
+            for _ in range(brand_check.MAX_CALLS):
+                api_calls.add_call(provider="vertex_gemini", status="ok", diagnosis_id=outbound_http.get_run_id(), workspace_id=self.workspace_id)
+            return raw(question)
+
+        asked = []
+        check, outcome = self.process(ask=lambda q: (asked.append(q), ask(q))[1])
+        self.assertEqual((outcome, len(asked)), ("failed", 1))
+        self.assertEqual(brand_checks.get(check.id).error_reason, brand_check.REASON_TOO_MANY_CALLS)
+
+    def test_a_brand_check_leaves_the_tracking_view_as_it_was(self):
+        from diagnosis import tracking_trend
+
+        before = tracking_trend.view(self.workspace_id)
+        self.process()
+        self.assertEqual(tracking_trend.view(self.workspace_id), before)
+
     def test_an_empty_answer_fails_at_once_and_a_refused_key_too(self):
         check, outcome = self.process(ask=lambda q: {"choices": [{"message": {"content": "  "}}]})
         self.assertEqual((outcome, brand_checks.get(check.id).status), ("failed", "failed"))

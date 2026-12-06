@@ -23,11 +23,16 @@ export default function TrackingPage({ api, lostToken, workspaceId }) {
     if (!workspaceId) return
     try {
       setState(await api.current.tracking(workspaceId))
-      setBrand(await api.current.brandChecks(workspaceId))
     } catch (error) {
       fail(error)
     }
-  }, [api, workspaceId, fail])
+    // The brand check has its own try: when it fails, the rest of the page still works.
+    try {
+      setBrand(await api.current.brandChecks(workspaceId))
+    } catch (error) {
+      if (lostToken(error)) fail(error)
+    }
+  }, [api, workspaceId, fail, lostToken])
 
   useEffect(() => {
     setState(null)

@@ -79,6 +79,7 @@ EXACT = {
     "The limit of brand checks for today is reached. Please try again tomorrow.": "今天的品牌体检次数用完了。请明天再试。",
     "The brand check could not be finished after several tries. Please try again later.": "试了好几次，品牌体检还是没做完。请稍后再试。",
     "The engine gave an empty answer. Please try again later.": "AI 引擎给了空的回答。请稍后再试。",
+    "This brand check already made as many calls as one check may make. Please try again later.": "这次品牌体检已经用满了一次体检可以用的调用次数。请稍后再试。",
     "Please write the question.": "请写下这道题。",
     "This question is too long.": "这道题太长了。",
     "There is no such question.": "没有这道题。",

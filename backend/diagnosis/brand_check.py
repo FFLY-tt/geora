@@ -43,6 +43,9 @@ Give "reason": one plain sentence, in simple words, without brackets, dashes or 
 Answer with one JSON object only: {"tone": "positive|neutral|negative", "reason": "..."}"""
 
 
+REASON_TOO_MANY_CALLS = "This brand check already made as many calls as one check may make. Please try again later."
+
+
 class Stopping(Exception):
     """The worker was asked to stop. The check goes back to the queue."""
 
@@ -93,6 +96,9 @@ def run(check_id: str, workspace_id: int, brand: str, stop: threading.Event, ask
         for template in QUESTIONS:
             if stop.is_set():
                 raise Stopping()
+            # The calls of earlier tries of this check count too, so a retry cannot double the bill of one check.
+            if api_calls.run_cost(check_id)[1] >= MAX_CALLS:
+                raise CheckFailed(REASON_TOO_MANY_CALLS)
             question = template.format(brand=brand)
             text, citations, model_version = _answer_of(ask(question))
             if not text.strip():
