@@ -109,6 +109,7 @@ export default function QuestionSetsPage({ api, lostToken }) {
   const handlers = {
     find: () => act(async () => { await api.current.findCompetitors(categoryId) }),
     saveCompetitors: (parts) => act(async () => { await api.current.saveCompetitors(categoryId, { ...parts, reviewer: who }) }),
+    saveTerms: (text) => act(async () => { await api.current.saveCategoryTerms(categoryId, text, who) }, 'draft'),
     make: () => act(async () => { await api.current.makeDraft(categoryId, who) }, 'draft'),
     paste: (text) => act(async () => { await api.current.pasteDraft(categoryId, text, draft?.revision ?? null, who) }, 'draft'),
     edit: (index, text) => act(async () => { await api.current.editQuestion(categoryId, index, text, revision, who) }, 'draft'),

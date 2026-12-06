@@ -16,7 +16,7 @@ from fastapi.routing import APIRoute
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 # Keys whose text values are sentences for a person. Everything else in a response is data and is left alone.
-TEXT_KEYS = {"detail", "reason", "error", "error_reason", "problems", "issues", "write_blocked", "failure_reason", "note", "schema_note", "message"}
+TEXT_KEYS = {"detail", "reason", "error", "error_reason", "problems", "issues", "write_blocked", "failure_reason", "note", "schema_note", "message", "notes"}
 
 EXACT = {
     # the admin token
@@ -76,9 +76,15 @@ EXACT = {
     "The checks did not pass.": "检查没有通过。",
     "Please find the competitors first.": "请先找出竞品。",
     "Confirm the competitors of this customer first.": "请先保存这个客户的竞品名单。",
+    "Write the customer profile in the fact library first.": "先在事实库里写上客户画像。",
+    "This kind of product has no category words yet. Write them on the question sets page first.": "这个行业还没有品类词。请先到问题集页面填上。",
     "Please write the question.": "请写下这道题。",
     "This question is too long.": "这道题太长了。",
     "There is no such question.": "没有这道题。",
+    "Please write at least one word.": "请至少写一个品类词。",
+    "There are too many words.": "品类词太多了。",
+    "One of the words is too long.": "有一个词太长了。",
+    "This kind of product has no category words yet. Write them first.": "这个行业还没有品类词，请先填。",
     "Only the 15 questions about this customer can be changed. The first 15 come from the kind of product.": "只有为这个客户写的 15 道题可以改。前 15 道取自这个行业。",
     "The questions could not be made after several tries. Please try again later.": "试了好几次，还是没能生成题目。请稍后再试。",
     "No question passed the checks. Please try again.": "没有一道题通过检查。请再试一次。",
@@ -160,6 +166,7 @@ ISSUE_PATTERNS = [
     (re.compile(r"^contains a year$"), "里面写了年份"),
     (re.compile(r"^sets two products against each other instead of asking for an alternative$"), "把两个产品放在一起比，要改成找一个产品的替代品"),
     (re.compile(r"^does not ask for an alternative$"), "问的不是替代品"),
+    (re.compile(r"^names (?P<n>.+), so it is not counted for that company$"), "里面点名了 {n}。这道题对这家公司不计数，对别的公司照常计数"),
     (re.compile(r"^names more than one competitor$"), "里面写了不止一个竞品"),
     (re.compile(r"^does not name a competitor of the list$"), "没有写名单里的竞品"),
     (re.compile(r"^uses a competitor that another question already uses: (?P<n>.+)$"), "用了别的题已经用过的竞品：{n}"),

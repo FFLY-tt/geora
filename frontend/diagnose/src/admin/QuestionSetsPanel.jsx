@@ -181,6 +181,11 @@ export function QuestionRow({ item, busy, onEdit, onRemove, onNew }) {
           这道题有问题：<External>{item.issues[0]}</External>
         </p>
       ) : null}
+      {item.notes?.length > 0 ? (
+        <p className="notice">
+          提醒：<External>{item.notes[0]}</External>
+        </p>
+      ) : null}
       <div className="actions">
         <button type="button" className="button" disabled={busy || !changed || !text.trim()} onClick={() => onEdit(item.index, text)}>
           保存修改
@@ -193,6 +198,26 @@ export function QuestionRow({ item, busy, onEdit, onRemove, onNew }) {
         </button>
       </div>
     </li>
+  )
+}
+
+/** The words of the category, like CRM. Every question needs one of them, so a set cannot be approved without them. */
+function TermsBox({ busy, onSave }) {
+  const [text, setText] = useState('')
+  return (
+    <div className="notice notice-bad" role="alert">
+      <p>这个行业还没有品类词，请先填。</p>
+      <label>
+        品类词，用逗号分开
+        <input value={text} onChange={(event) => setText(event.target.value)} />
+      </label>
+      <p className="hint">例如：CRM, CRM software。每道题里至少要有一个。</p>
+      <div className="actions">
+        <button type="button" className="button button-main" disabled={busy || !text.trim()} onClick={() => onSave(text)}>
+          保存品类词
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -242,7 +267,7 @@ function Progress({ job }) {
   )
 }
 
-function Draft({ draft, reviews, competitors, busy, job, message, onMake, onReplace, onEdit, onRemove, onNew, onApprove, onDiscard, onPaste }) {
+function Draft({ draft, reviews, competitors, busy, job, message, onTerms, onMake, onReplace, onEdit, onRemove, onNew, onApprove, onDiscard, onPaste }) {
   const [sure, setSure] = useState(false)
   const [sureNew, setSureNew] = useState(false)
   const working = job?.status === 'queued' || job?.status === 'running'
@@ -277,6 +302,7 @@ function Draft({ draft, reviews, competitors, busy, job, message, onMake, onRepl
       {working ? <Progress job={job} /> : null}
       <PasteBox hasDraft busy={stuck} onPaste={onPaste} />
       <h3>第三步：检查题目</h3>
+      {draft.needs_category_terms ? <TermsBox busy={stuck} onSave={onTerms} /> : null}
       {draft.problems.length > 0 ? (
         <div className="notice notice-bad" role="alert">
           <p>还有 {draft.problems.length} 道题没通过。</p>
@@ -400,6 +426,7 @@ export default function QuestionSetsPanel({ categories, categoryId, onPick, comp
             job={job}
             message={draftMessage}
             onPaste={handlers.paste}
+            onTerms={handlers.saveTerms}
             onMake={handlers.make}
             onReplace={handlers.replace}
             onEdit={handlers.edit}
