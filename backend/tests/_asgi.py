@@ -4,7 +4,7 @@ import asyncio
 import json
 
 
-def call(app, method: str, path: str, body: dict | None = None, headers: dict | None = None) -> tuple[int, dict, object]:
+def call(app, method: str, path: str, body: dict | None = None, headers: dict | None = None, all_headers: list | None = None) -> tuple[int, dict, object]:
     """Send one request straight into `app`. Returns (status, response headers in lower case, parsed JSON body, the text when it is not JSON, or None)."""
     path, _, query = path.partition("?")
     payload = json.dumps(body).encode() if body is not None else b""
@@ -26,6 +26,8 @@ def call(app, method: str, path: str, body: dict | None = None, headers: dict | 
     asyncio.run(app(scope, receive, send))
     status = next(m["status"] for m in sent if m["type"] == "http.response.start")
     response_headers = {k.decode().lower(): v.decode() for m in sent if m["type"] == "http.response.start" for k, v in m["headers"]}
+    if all_headers is not None:
+        all_headers.extend((k.decode().lower(), v.decode()) for m in sent if m["type"] == "http.response.start" for k, v in m["headers"])
     data = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
     if not data:
         return status, response_headers, None

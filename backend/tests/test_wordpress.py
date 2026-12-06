@@ -122,7 +122,7 @@ class WordPressCase(DatabaseTestCase):
             patcher = patch.object(target, "settings", self.settings)
             patcher.start()
             self.addCleanup(patcher.stop)
-        patcher = patch("api.fact_routes.settings", self.settings)
+        patcher = patch("api.auth.settings", self.settings)
         patcher.start()
         self.addCleanup(patcher.stop)
         wordpress._client = None

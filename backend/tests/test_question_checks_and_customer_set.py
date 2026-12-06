@@ -112,7 +112,7 @@ class CompanyReminderTests(unittest.TestCase):
 class CategoryWordsTests(DatabaseTestCase):
     def setUp(self):
         super().setUp()
-        patcher = patch("api.fact_routes.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret"))
+        patcher = patch("api.auth.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret"))
         patcher.start()
         self.addCleanup(patcher.stop)
         self.category_id = category_sets.create_category("Accounting", "accounting software", {"questions": [f"Old question {i}?" for i in range(15)], "tiers": TIERS, "status": "frozen"})

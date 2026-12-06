@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from api.admin_text import AdminRoute
-from api.fact_routes import require_admin
+from api.auth import require_admin
 from diagnosis import competitor_candidates, question_review
 from shared import providers
 from shared.db.repositories import competitor_lists, jobs

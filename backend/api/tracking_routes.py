@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from api.admin_text import AdminRoute
-from api.fact_routes import require_admin
+from api.auth import require_workspace
 from api.question_set_routes import CompetitorsBody
 from diagnosis import question_review, tracking_questions, tracking_rounds, tracking_schedule, tracking_trend
 from shared import providers
@@ -25,7 +25,7 @@ from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/admin/workspaces/{workspace_id}/tracking", dependencies=[Depends(require_admin)], route_class=AdminRoute)
+router = APIRouter(prefix="/api/admin/workspaces/{workspace_id}/tracking", dependencies=[Depends(require_workspace)], route_class=AdminRoute)
 
 OLD_DRAFT = "Someone changed this draft. Please reload the page and look again."
 NO_DRAFT = "There is no draft."

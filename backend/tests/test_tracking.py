@@ -580,7 +580,7 @@ class BaselineTests(TrackingCase):
 class RouteTests(TrackingCase):
     def setUp(self):
         super().setUp()
-        patcher = patch("api.fact_routes.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret"))
+        patcher = patch("api.auth.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret"))
         patcher.start()
         self.addCleanup(patcher.stop)
 

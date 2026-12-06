@@ -376,8 +376,8 @@ class NoDirectModelCallsTests(unittest.TestCase):
             if re.search(r'outbound_http\.post\(|provider="(perplexity|deepseek|anthropic)"|_api_base_url|chat/completions|/v1/messages|api\.(openai|anthropic|perplexity)\.com|api\.deepseek\.com', code):
                 offenders.append(str(path.relative_to(_BACKEND_DIR)))
         # config.py holds the base urls as settings. Nothing else may name them.
-        # api/abuse.py posts to Cloudflare Turnstile, which is not a model API.
-        self.assertEqual([o for o in offenders if o not in ("shared/config.py", "api/abuse.py")], [])
+        # api/abuse.py posts to Cloudflare Turnstile and shared/google_login.py to the token address of Google. Neither is a model API.
+        self.assertEqual([o for o in offenders if o not in ("shared/config.py", "api/abuse.py", "shared/google_login.py")], [])
 
     def test_only_providers_reads_a_model_key(self):
         offenders = []
