@@ -525,6 +525,22 @@ heartbeat kept the round looking alive for ever.
 
 **Not chosen.** Killing a stuck thread (it cannot be done safely in Python). Raising the number of tries (every try is paid).
 
+## D34. How the free diagnosis is protected
+
+**Decision.** A new free diagnosis passes four checks, in this order, before any job or spend: the Turnstile token (checked with Cloudflare;
+when Cloudflare cannot be asked the answer is no), the budget of the UTC day (the free diagnoses together, summed from `api_call_log` over the
+calls that belong to a diagnosis job; at 5 dollars nothing new is queued), and the places of the IP (3 a day; a counter row per day with the
+IP as a salted hash, taken by one atomic statement and given back when the request only joins a job that exists). A stored result is returned
+without any of them: it costs nothing. Emails and review requests have their own per IP limit. As the last guard each provider has a number
+of calls per day (`usage_counters`); over it the call is not made and an ALERT is logged. Production refuses to start without real Turnstile
+keys and an IP salt. Decided 2026-12-04, with the numbers of D20.
+
+**Reason.** The free page spends money for anyone who can reach it. Each check closes a different way to waste it: a script (token), many
+visitors together (budget), one visitor (IP), and a bug in our own code (provider limit).
+
+**Not chosen.** Keeping the IP itself (a privacy cost for no gain). Counting a job that only joins another (an honest double click would use up
+a place). Letting a request through when Cloudflare is down (the bots would just wait for the outage).
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.

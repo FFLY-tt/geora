@@ -3,6 +3,10 @@
 import threading
 from urllib.parse import quote
 
+from dataclasses import replace
+from unittest.mock import patch
+
+from api import abuse
 from api import main as api_main
 from shared.db.repositories import jobs
 from tests._asgi import call
@@ -12,8 +16,9 @@ NO_STOP = threading.Event()
 
 
 def start(body: dict) -> tuple[int, dict]:
-    """POST /api/diagnoses. Returns (status code, body)."""
-    status, _, payload = call(api_main.app, "POST", "/api/diagnoses", body)
+    """POST /api/diagnoses. Returns (status code, body). The limit of places per IP is lifted: one test starts many diagnoses from one fake address."""
+    with patch.object(abuse, "settings", replace(abuse.settings, free_diagnosis_per_ip_per_day=10_000)):
+        status, _, payload = call(api_main.app, "POST", "/api/diagnoses", body)
     return status, payload
 
 

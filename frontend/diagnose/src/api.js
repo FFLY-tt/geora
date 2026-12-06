@@ -20,7 +20,7 @@ function plainDetail(errorBody) {
  * from the last 7 days exists. Returns { id, status, progress_percent, progress_text, error, result }.
  * Throws an Error with a plain message on network failure or a failed request.
  */
-export async function startDiagnosis(companyName, domain, competitors = '') {
+export async function startDiagnosis(companyName, domain, competitors = '', turnstileToken = '') {
   let response
   try {
     response = await fetch(`${API_BASE_URL}/api/diagnoses`, {
@@ -30,6 +30,7 @@ export async function startDiagnosis(companyName, domain, competitors = '') {
         company_name: companyName,
         domain,
         ...(competitors ? { competitors } : {}),
+        ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
       }),
     })
   } catch (error) {
@@ -41,8 +42,8 @@ export async function startDiagnosis(companyName, domain, competitors = '') {
     const errorBody = await response.text()
     console.error(`Diagnosis request failed (${response.status}):`, errorBody)
     // The one input problem the backend explains in plain words (e.g. too many competitors).
-    // 429: the number of checks for today is used up.
-    if (response.status === 422 || response.status === 429) {
+    // 403: the person check failed. 429: the checks for today are used up. 503: the person check could not be asked.
+    if ([403, 422, 429, 503].includes(response.status)) {
       const detail = plainDetail(errorBody)
       if (detail) throw new Error(detail)
     }

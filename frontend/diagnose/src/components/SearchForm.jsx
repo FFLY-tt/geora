@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { countCompetitors, MAX_COMPETITORS } from '../utils/competitors.js'
+import Turnstile, { turnstileEnabled } from './Turnstile.jsx'
 
 // Controlled form for entering the company name and domain to diagnose.
 export default function SearchForm({ onSubmit, loading }) {
@@ -7,6 +8,8 @@ export default function SearchForm({ onSubmit, loading }) {
   const [domain, setDomain] = useState('')
   const [competitors, setCompetitors] = useState('')
   const [error, setError] = useState('')
+  const [token, setToken] = useState('')
+  const [round, setRound] = useState(0)
 
   function handleSubmit(event) {
     event.preventDefault()
@@ -21,8 +24,15 @@ export default function SearchForm({ onSubmit, loading }) {
       return
     }
 
+    if (turnstileEnabled && !token) {
+      setError('Please confirm that you are a person first')
+      return
+    }
+
     setError('')
-    onSubmit(companyName.trim(), domain.trim(), competitors.trim())
+    onSubmit(companyName.trim(), domain.trim(), competitors.trim(), token)
+    // A token works once: the next check gets a new one.
+    setRound((value) => value + 1)
   }
 
   return (
@@ -66,6 +76,8 @@ export default function SearchForm({ onSubmit, loading }) {
       </div>
 
       {error && <p className="form-error">{error}</p>}
+
+      <Turnstile onToken={setToken} resetKey={round} />
 
       <button type="submit" className="btn-mechanical" disabled={loading}>
         {loading ? 'Running...' : 'Run diagnosis'}

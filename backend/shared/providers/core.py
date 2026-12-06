@@ -43,6 +43,17 @@ class ProviderAuthError(Exception):
         self.status_code = status_code
 
 
+class ProviderDailyLimitReached(ProviderAuthError):
+    """
+    The provider got as many calls today as PROVIDER_DAILY_CALL_LIMITS allows (the last guard after every other limit). The call was not made.
+    It stops the job at once like a used up quota, and the log shows an error so that someone looks.
+    """
+
+    def __init__(self, provider: str, limit: int):
+        super().__init__(provider, 429)
+        self.args = (f"{provider} has had its {limit} calls of today",)
+
+
 class ProviderQuotaError(ProviderAuthError):
     """
     A provider says our quota is used up (HTTP 429, RESOURCE_EXHAUSTED). It is handled like a refused key: the
@@ -186,6 +197,26 @@ def _record(**fields) -> None:
         )
 
 
+def _check_daily_calls(provider: str, model: str | None, purpose: str, diagnosis_id: str | None, workspace_id: int | None) -> None:
+    """Count this call against the day of its provider. Over the limit it is refused and an error is logged."""
+    limit = settings.provider_daily_call_limits.get(provider)
+    if limit is None:
+        return
+    from shared.db import DatabaseUnavailable
+    from shared.db.repositories import usage
+
+    try:
+        allowed = usage.consume("provider_calls", provider, limit)
+    except DatabaseUnavailable:
+        # Like the cost records: a database that is down does not stop the call. The other limits still apply.
+        logger.warning("The daily count of %s could not be kept (database unavailable)", provider)
+        return
+    if not allowed:
+        _record(provider=provider, model=model, purpose=purpose, status="refused_daily_limit", diagnosis_id=diagnosis_id, workspace_id=workspace_id)
+        logger.error("ALERT: %s has had its %d calls of today, so this call was not made (diagnosis %s)", provider, limit, diagnosis_id)
+        raise ProviderDailyLimitReached(provider, limit)
+
+
 def _check_cap(provider: str, model: str | None, purpose: str, workspace_id: int, diagnosis_id: str | None) -> None:
     cap, spent = api_calls.cap_status(workspace_id)
     if cap is not None and spent >= cap:
@@ -272,6 +303,7 @@ def _call(
     diagnosis_id = _diagnosis_id()
     if workspace_id is not None:
         _check_cap(provider, model, purpose, workspace_id, diagnosis_id)
+    _check_daily_calls(provider, model, purpose, diagnosis_id, workspace_id)
     headers = {**headers, "Content-Type": "application/json", "User-Agent": settings.http_user_agent}
     started = time.monotonic()
     called_at = datetime.now(timezone.utc)

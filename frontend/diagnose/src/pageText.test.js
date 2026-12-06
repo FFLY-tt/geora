@@ -174,13 +174,22 @@ describe('error and empty messages follow the rules too', () => {
       messages.push(await message(() => fetchDiagnosis('abc')))
       globalThis.fetch = async () => ({ ok: false, status: 422, text: async () => JSON.stringify({ detail: 'Add at most 5 competitors.' }) })
       messages.push(await message(() => startDiagnosis('A', 'a.com', 'a, b, c, d, e, f')))
+      for (const [status, detail] of [
+        [429, "We have reached today's limit for free checks. Please try again tomorrow."],
+        [429, 'You have used your free checks for today. Please try again tomorrow.'],
+        [403, 'Please confirm that you are a person, then try again.'],
+        [503, 'We could not check this just now. Please try again in a minute.'],
+      ]) {
+        globalThis.fetch = async () => ({ ok: false, status, text: async () => JSON.stringify({ detail }) })
+        messages.push(await message(() => startDiagnosis('A', 'a.com', '', 'token')))
+      }
       globalThis.fetch = async () => ({ ok: false, status: 404, text: async () => '{}' })
       messages.push(await message(() => fetchDiagnosis('abc')))
     } finally {
       globalThis.fetch = real
       console.error = realError
     }
-    assert.equal(messages.length, 6)
+    assert.equal(messages.length, 10)
     for (const text of messages) {
       assert.ok(text && text.length > 10, 'a message was produced')
       assertClean(text, 'api message')
