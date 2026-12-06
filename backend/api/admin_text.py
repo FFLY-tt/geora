@@ -22,6 +22,9 @@ EXACT = {
     # the admin token
     "This is not turned on.": "这个功能还没有打开。",
     "The admin token is wrong.": "口令不对。",
+    "Please sign in.": "请先登录。",
+    "This page is only for the geora team.": "这个页面只有团队可以用。",
+    "This request does not come from our page.": "这个请求不是从我们的页面发出的。",
     # workspaces, tasks, drafts
     "We could not find this workspace.": "找不到这家公司。",
     "We could not find this task.": "找不到这个任务。",
