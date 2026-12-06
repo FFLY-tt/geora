@@ -80,6 +80,8 @@ EXACT = {
     "This question is too long.": "这道题太长了。",
     "There is no such question.": "没有这道题。",
     "Only the 15 questions about this customer can be changed. The first 15 come from the kind of product.": "只有为这个客户写的 15 道题可以改。前 15 道取自这个行业。",
+    "The questions could not be made after several tries. Please try again later.": "试了好几次，还是没能生成题目。请稍后再试。",
+    "No question passed the checks. Please try again.": "没有一道题通过检查。请再试一次。",
     # tracking
     "There is no draft.": "还没有草稿。",
     "There is a draft already. Approve it or throw it away first.": "已经有一份草稿。请先批准它，或者不要它。",
@@ -129,6 +131,7 @@ PATTERNS = [
     (re.compile(r"^The second round can start on (?P<m>\w+) (?P<d>\d+)\.$"), "第二轮可以从 {m}{d}日开始。"),
     (re.compile(r"^Tier (?P<t>\d) has (?P<a>\d+) questions and needs (?P<b>\d+)\.$"), "第 {t} 档有 {a} 道题，需要 {b} 道。"),
     (re.compile(r"^The set has the wrong number of questions\.$"), "题目的数量不对。"),
+    (re.compile(r"^We need (?P<n>\d+) questions, one on each line\. You wrote (?P<m>\d+)\.$"), "需要 {n} 道题，一行一道。你写了 {m} 道。"),
     (re.compile(r"^Question (?P<i>\d+) repeats a question of the category\.$"), "第 {i} 题和行业里的一道题重复了。"),
     (re.compile(r"^Question (?P<i>\d+) (?P<rest>.+)\.$"), "第 {i} 题{rest}。"),
     (re.compile(r"^The text is longer than (?P<n>\d+) characters$"), "文字超过了 {n} 个字符。"),
@@ -152,6 +155,12 @@ ISSUE_PATTERNS = [
     (re.compile(r"^is not a question about which product to choose$"), "问的不是该选哪个产品"),
     (re.compile(r"^names (?P<n>.+), which is not in the list of competitors$"), "里面有 {n}，它不在竞品名单里"),
     (re.compile(r"^the review failed it: (?P<r>.+)$"), "没通过复查：{r}"),
+    (re.compile(r"^contains a year$"), "里面写了年份"),
+    (re.compile(r"^sets two products against each other instead of asking for an alternative$"), "把两个产品放在一起比，要改成找一个产品的替代品"),
+    (re.compile(r"^does not ask for an alternative$"), "问的不是替代品"),
+    (re.compile(r"^names more than one competitor$"), "里面写了不止一个竞品"),
+    (re.compile(r"^does not name a competitor of the list$"), "没有写名单里的竞品"),
+    (re.compile(r"^uses a competitor that another question already uses: (?P<n>.+)$"), "用了别的题已经用过的竞品：{n}"),
 ]
 
 

@@ -22,7 +22,8 @@ from shared.db.repositories import question_sets as repo
 from shared.db.session import session_scope
 from tests._asgi import call
 from tests._db import DatabaseTestCase
-from tests.test_tiered_questions import ALL, COMPETITORS, TIER1, TIER2, TIER3, TIERS, _asker, _pass
+from worker import question_runner
+from tests.test_tiered_questions import ALL, COMPETITORS, TIER1, TIER2, TIER3, TIERS, _asker, _one, _pass, hooks
 
 CATEGORY_ID = "web-script-and-tracker-compliance-monitoring"
 DESCRIPTION = "browser side security and privacy compliance monitoring"
@@ -52,14 +53,14 @@ class ReviewCase(DatabaseTestCase):
         with patch.object(citation_engine, "_post_deepseek_json", return_value={"products": list(products)}) as model:
             return candidates.extract(CATEGORY_ID), model
 
-    def approve_names(self, names=("Jscrambler", "Reflectiz", "Source Defense")):
+    def approve_names(self, names=tuple(COMPETITORS)):
         self.find()
-        return competitor_lists.review(CATEGORY_ID, list(names), [], [], "founder")
+        # Cside and Harmonic are not in the stored answers: they are added by hand, as a person does.
+        return competitor_lists.review(CATEGORY_ID, list(names), [n for n in names if n in ("Cside", "Harmonic")], [], "founder")
 
     def draft(self, **batches):
         self.approve_names()
-        ask = _asker({1: [TIER1], 2: [TIER2], 3: [TIER3], **batches})
-        return review_module.create_draft(CATEGORY_ID, "founder", ask=ask, review=_pass)
+        return review_module.create_draft(CATEGORY_ID, "founder", **hooks(**batches))
 
 
 class CandidateTests(ReviewCase):
@@ -129,7 +130,7 @@ class CompetitorListTests(ReviewCase):
     def test_a_set_cannot_be_made_from_a_list_that_was_not_reviewed(self):
         self.find()
         with self.assertRaises(competitor_lists.NotApproved):
-            review_module.create_draft(CATEGORY_ID, "founder", ask=_asker({1: [TIER1], 2: [TIER2], 3: [TIER3]}), review=_pass)
+            review_module.create_draft(CATEGORY_ID, "founder", **hooks())
         self.assertIsNone(repo.get_draft(CATEGORY_ID))
 
     def test_an_approved_list_with_no_names_is_fine(self):
@@ -173,15 +174,12 @@ class AliasTests(ReviewCase):
         self.assertEqual(done["selected"], ["Jscrambler", "Reflectiz", "Source Defense"])
         self.assertEqual(competitor_lists.approved_names(CATEGORY_ID), ["Jscrambler", "Reflectiz", "Source Defense"])
         self.assertEqual(competitor_lists.approved_names_with_aliases(CATEGORY_ID), ["Jscrambler", "Reflectiz", "Source Defense", "Scrambler Labs"])
-        seen = []
-        ask = _asker({1: [TIER1], 2: [TIER2], 3: [TIER3]})
-
-        def spy(tier, description, allowed, feedback=()):
-            seen.append(list(allowed))
-            return ask(tier, description, allowed, feedback)
-
-        review_module.create_draft(CATEGORY_ID, "founder", ask=spy, review=_pass)
-        self.assertEqual(seen[0], ["Jscrambler", "Reflectiz", "Source Defense"])
+        # Cside and Harmonic complete the five competitors that tier 3 needs.
+        competitor_lists.review(CATEGORY_ID, ["Jscrambler", "Scrambler Labs", "Reflectiz", "Source Defense", "Cside", "Harmonic"], ["Cside", "Harmonic"], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Scrambler Labs"]}])
+        ask_one = _one()
+        review_module.create_draft(CATEGORY_ID, "founder", ask=_asker({1: [TIER1], 2: [TIER2]}), ask_one_question=ask_one, review=_pass)
+        # Each tier 3 question is written for the main name, never for an alias, and the most mentioned competitor comes first.
+        self.assertEqual([c for tier, c in ask_one.calls if tier == 3], ["Jscrambler", "Reflectiz", "Source Defense", "Cside", "Harmonic"])
 
     def test_the_main_name_of_a_group_is_kept_even_when_it_was_not_ticked(self):
         self.found()
@@ -190,8 +188,8 @@ class AliasTests(ReviewCase):
 
     def test_a_question_that_names_an_alias_of_a_kept_competitor_passes_the_checks_and_a_stranger_does_not(self):
         self.found()
-        competitor_lists.review(CATEGORY_ID, ["Jscrambler", "Reflectiz", "Source Defense"], [], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Scrambler Labs"]}])
-        shown = review_module.create_draft(CATEGORY_ID, "founder", ask=_asker({1: [TIER1], 2: [TIER2], 3: [TIER3]}), review=_pass)
+        competitor_lists.review(CATEGORY_ID, ["Jscrambler", "Reflectiz", "Source Defense", "Cside", "Harmonic"], ["Cside", "Harmonic"], [], "founder", merged=[{"name": "Jscrambler", "aliases": ["Scrambler Labs"]}])
+        shown = review_module.create_draft(CATEGORY_ID, "founder", **hooks())
         edited = review_module.edit_question(CATEGORY_ID, 10, "What is a good alternative to Scrambler Labs for a bank?", shown["revision"], "founder")
         self.assertTrue(edited["ready"], edited["problems"])
         tier1 = review_module.edit_question(CATEGORY_ID, 0, "Is Scrambler Labs the best tool for a shop?", edited["revision"], "founder")
@@ -264,7 +262,7 @@ class DraftTests(ReviewCase):
     def test_one_draft_at_a_time(self):
         self.draft()
         with self.assertRaises(repo.DraftExists):
-            review_module.create_draft(CATEGORY_ID, "founder", ask=_asker({1: [TIER1], 2: [TIER2], 3: [TIER3]}), review=_pass)
+            review_module.create_draft(CATEGORY_ID, "founder", **hooks())
         self.assertEqual(review_module.discard(CATEGORY_ID, "founder"), 2)
         self.assertIsNone(repo.get_draft(CATEGORY_ID))
         self.assertEqual(question_sets.get_current_question_set(CATEGORY_ID)["version"], 1)
@@ -273,10 +271,9 @@ class DraftTests(ReviewCase):
         self.draft()
         edited = review_module.edit_question(CATEGORY_ID, 0, "What is the best tool for finding every script on a site?", 0, "anna")
         # The list of competitors changed after the first draft: a name is added and kept.
-        competitor_lists.review(CATEGORY_ID, ["Jscrambler", "Reflectiz", "Source Defense", "Acme Guard"], [], [], "founder")
+        competitor_lists.review(CATEGORY_ID, ["Jscrambler", "Reflectiz", "Acme Guard", "Cside", "Harmonic"], [], [], "founder")
         tier3 = [q.replace("Source Defense", "Acme Guard") for q in TIER3]
-        asked = _asker({1: [TIER1], 2: [TIER2], 3: [tier3]})
-        shown = review_module.remake_draft(CATEGORY_ID, edited["revision"], "founder", ask=asked, review=_pass)
+        shown = review_module.remake_draft(CATEGORY_ID, edited["revision"], "founder", ask=_asker({1: [TIER1], 2: [TIER2]}), ask_one_question=_one({1: TIER1, 2: TIER2, 3: tier3}), review=_pass)
         self.assertEqual((shown["revision"], shown["version"], shown["ready"]), (2, 2, True))
         self.assertEqual(shown["questions"][0]["question"], TIER1[0])  # the edit of the old draft is gone
         self.assertIn("Acme Guard", shown["competitors"])
@@ -287,10 +284,10 @@ class DraftTests(ReviewCase):
     def test_the_old_draft_stays_when_the_new_one_cannot_be_made_or_the_page_is_old(self):
         self.draft()
         with self.assertRaises(repo.StaleDraft):
-            review_module.remake_draft(CATEGORY_ID, 5, "founder", ask=_asker({1: [TIER1], 2: [TIER2], 3: [TIER3]}), review=_pass)
+            review_module.remake_draft(CATEGORY_ID, 5, "founder", **hooks())
         never = lambda description, questions, existing_questions=(), system_prompt=None: [{"passes": False, "reason": "No."} for _ in questions]  # noqa: E731
-        with self.assertRaises(review_module.ChecksFailed):
-            review_module.remake_draft(CATEGORY_ID, 0, "founder", ask=_asker({1: [TIER1] * 9, 2: [TIER2] * 9, 3: [TIER3] * 9}), review=never)
+        with self.assertRaises(tq.NothingMade):
+            review_module.remake_draft(CATEGORY_ID, 0, "founder", ask=_asker({1: [TIER1] * 9, 2: [TIER2] * 9}), ask_one_question=_one(), review=never)
         self.assertEqual(repo.get_draft(CATEGORY_ID)["revision"], 0)
         self.assertEqual([r["action"] for r in repo.list_reviews(CATEGORY_ID) if not r["action"].startswith("competitors_")], ["draft_created"])
 
@@ -310,7 +307,7 @@ class DraftTests(ReviewCase):
 
         def go(name):
             try:
-                review_module.remake_draft(CATEGORY_ID, 0, name, ask=_asker({1: [TIER1], 2: [TIER2], 3: [TIER3]}), review=_pass)
+                review_module.remake_draft(CATEGORY_ID, 0, name, **hooks())
                 outcomes.append("made")
             except Exception as error:  # noqa: BLE001
                 outcomes.append(type(error).__name__)
@@ -341,7 +338,7 @@ class DraftTests(ReviewCase):
         self.assertFalse(own["ready"])
         other = review_module.edit_question(CATEGORY_ID, 10, "What is a good alternative to Cookiebot for a bank?", own["revision"], "founder")
         self.assertFalse(other["ready"])  # Cookiebot is not on the kept list
-        kept = review_module.edit_question(CATEGORY_ID, 10, "What is a good alternative to Reflectiz for a bank that must pass an audit?", other["revision"], "founder")
+        kept = review_module.edit_question(CATEGORY_ID, 10, "What is a good alternative to Jscrambler for a bank that must pass an audit?", other["revision"], "founder")
         self.assertTrue(kept["ready"])
 
     def test_a_removed_question_leaves_the_tier_short_until_it_is_filled(self):
@@ -437,13 +434,20 @@ class RouteTests(ReviewCase):
     def api(self, method, path, body=None, token="secret"):
         return call(api_main.app, method, f"/api/admin/question-sets{path}", body, {"X-Admin-Token": token} if token is not None else None)
 
+    def work(self):
+        """The worker takes the draft job and does it, with the model calls replaced."""
+        with patch.object(tq, "_ask", side_effect=_asker({1: [TIER1], 2: [TIER2]})), patch.object(tq, "ask_one", side_effect=_one()), \
+             patch.object(citation_engine, "_call_deepseek_for_question_review", side_effect=_pass):
+            return question_runner.run_once("worker-1")
+
     def test_every_route_is_closed_without_the_token(self):
         for method, path in (
             ("GET", "/categories"), ("GET", f"/categories/{CATEGORY_ID}/competitors"), ("POST", f"/categories/{CATEGORY_ID}/competitors/find"),
             ("PUT", f"/categories/{CATEGORY_ID}/competitors"), ("GET", f"/categories/{CATEGORY_ID}/draft"), ("POST", f"/categories/{CATEGORY_ID}/draft"),
             ("DELETE", f"/categories/{CATEGORY_ID}/draft"), ("PUT", f"/categories/{CATEGORY_ID}/draft/questions/0"),
             ("POST", f"/categories/{CATEGORY_ID}/draft/questions/0/remove"), ("POST", f"/categories/{CATEGORY_ID}/draft/questions/0/regenerate"),
-            ("POST", f"/categories/{CATEGORY_ID}/draft/approve"),
+            ("POST", f"/categories/{CATEGORY_ID}/draft/approve"), ("POST", f"/categories/{CATEGORY_ID}/draft/paste"),
+            ("POST", f"/categories/{CATEGORY_ID}/draft/replace"),
         ):
             self.assertEqual(self.api(method, path, {}, token=None)[0], 401, path)
             self.assertEqual(self.api(method, path, {}, token="wrong")[0], 401, path)
@@ -457,14 +461,18 @@ class RouteTests(ReviewCase):
         status, _, body = self.api("POST", f"/categories/{CATEGORY_ID}/draft", {"actor": "founder"})
         self.assertEqual((status, body["detail"]), (409, "竞品名单还没保存过。请先保存。"))
 
-        status, _, kept = self.api("PUT", f"/categories/{CATEGORY_ID}/competitors", {"selected": ["Jscrambler", "Reflectiz", "Source Defense"], "reviewer": "founder"})
+        status, _, kept = self.api("PUT", f"/categories/{CATEGORY_ID}/competitors", {"selected": ["Jscrambler", "Reflectiz", "Source Defense", "Cside", "Harmonic"], "added": ["Cside", "Harmonic"], "reviewer": "founder"})
         self.assertEqual((status, kept["competitors"]["status"]), (200, "approved"))
         self.assertEqual(self.api("PUT", f"/categories/{CATEGORY_ID}/competitors", {"selected": ["Nobody"]})[0], 422)
 
-        with patch.object(tq, "_ask", side_effect=_asker({1: [TIER1], 2: [TIER2], 3: [TIER3]})), patch.object(citation_engine, "_call_deepseek_for_question_review", side_effect=_pass):
-            status, _, made = self.api("POST", f"/categories/{CATEGORY_ID}/draft", {"actor": "founder"})
-        self.assertEqual(status, 201)
-        draft = made["draft"]
+        status, _, queued = self.api("POST", f"/categories/{CATEGORY_ID}/draft", {"actor": "founder"})
+        self.assertEqual((status, queued["job"]["status"]), (202, "queued"))
+        # A second click shares the job that is waiting.
+        self.assertEqual(self.api("POST", f"/categories/{CATEGORY_ID}/draft", {"actor": "founder"})[2]["job"]["id"], queued["job"]["id"])
+        self.assertEqual(self.work(), "done")
+        status, _, shown = self.api("GET", f"/categories/{CATEGORY_ID}/draft")
+        self.assertEqual((shown["job"]["status"], shown["job"]["done"], shown["job"]["result"]["missing"]), ("done", 15, 0))
+        draft = shown["draft"]
         self.assertTrue(draft["ready"])
 
         status, _, listing = self.api("GET", "/categories")
@@ -501,11 +509,15 @@ class RouteTests(ReviewCase):
 
     def test_the_new_draft_route(self):
         self.approve_names()
-        with patch.object(tq, "_ask", side_effect=_asker({1: [TIER1], 2: [TIER2], 3: [TIER3]})), patch.object(citation_engine, "_call_deepseek_for_question_review", side_effect=_pass):
-            _, _, made = self.api("POST", f"/categories/{CATEGORY_ID}/draft", {"actor": "founder"})
-            status, _, again = self.api("POST", f"/categories/{CATEGORY_ID}/draft/replace", {"revision": made["draft"]["revision"], "actor": "founder"})
-            self.assertEqual((status, again["draft"]["ready"]), (200, True))
-            status, _, stale = self.api("POST", f"/categories/{CATEGORY_ID}/draft/replace", {"revision": 7, "actor": "founder"})
+        self.api("POST", f"/categories/{CATEGORY_ID}/draft", {"actor": "founder"})
+        self.work()
+        made = self.api("GET", f"/categories/{CATEGORY_ID}/draft")[2]
+        status, _, queued = self.api("POST", f"/categories/{CATEGORY_ID}/draft/replace", {"revision": made["draft"]["revision"], "actor": "founder"})
+        self.assertEqual((status, queued["job"]["kind"]), (202, "remake"))
+        self.assertEqual(self.work(), "done")
+        again = self.api("GET", f"/categories/{CATEGORY_ID}/draft")[2]
+        self.assertEqual((again["draft"]["revision"], again["draft"]["ready"]), (1, True))
+        status, _, stale = self.api("POST", f"/categories/{CATEGORY_ID}/draft/replace", {"revision": 7, "actor": "founder"})
         self.assertEqual((status, stale["detail"]), (409, "有人改过这份草稿。请刷新页面再看。"))
         self.assertEqual(self.api("POST", f"/categories/{CATEGORY_ID}/draft/replace", {"revision": 0}, token=None)[0], 401)
 

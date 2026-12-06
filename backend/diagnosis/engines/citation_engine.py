@@ -754,13 +754,14 @@ def _content_words(question: str) -> frozenset:
     return frozenset(w for w in words if w not in _FILLER_WORDS)
 
 
-def near_duplicate_of(question: str, others: list[str]) -> str | None:
+def near_duplicate_of(question: str, others: list[str], threshold: float | None = None) -> str | None:
     """
     The first question in `others` that `question` repeats or only rewords: the
     same text after normalizing, or a content-word overlap (Jaccard) of at
-    least DUPLICATE_SIMILARITY_THRESHOLD. None if it is clearly different from
-    all of them.
+    least `threshold` (DUPLICATE_SIMILARITY_THRESHOLD when not given). None if
+    it is clearly different from all of them.
     """
+    threshold = DUPLICATE_SIMILARITY_THRESHOLD if threshold is None else threshold
     mine = _content_words(question)
     normalized = " ".join(re.findall(r"[a-z0-9]+", question.lower()))
     for other in others:
@@ -768,7 +769,7 @@ def near_duplicate_of(question: str, others: list[str]) -> str | None:
             return other
         theirs = _content_words(other)
         union = mine | theirs
-        if union and len(mine & theirs) / len(union) >= DUPLICATE_SIMILARITY_THRESHOLD:
+        if union and len(mine & theirs) / len(union) >= threshold:
             return other
     return None
 

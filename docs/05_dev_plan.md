@@ -251,6 +251,9 @@ and model. If the date is at risk, tasks of Week 3 marked stretch move first. T4
 - **Also.** The approval page `/admin` has no login until T4.1 is done (it only needs the admin token). It must not be
   deployed to the public internet before then. The deployment files leave `/admin` and the `/api/admin` routes out by
   default: the Caddy file passes through only the customer page and the diagnosis routes. Decided 2026-11-30.
+- **Also.** Before the first real visitor (decided 2026-12-04): create the Turnstile site in Cloudflare and put the real site key, secret key and
+  IP_HASH_SALT in the production environment; set VITE_TURNSTILE_SITE_KEY for the frontend. Production refuses to start without them.
+  Behind a proxy set TRUST_FORWARDED_FOR=true, or every visitor looks like the same IP and they use up each other's places.
 - **Cost.** Build: M. Run: the VPS, about 5 to 10 euro a month [ASSUMPTION].
 - **Depends on.** T1.4, T1.5.
 

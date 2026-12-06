@@ -16,7 +16,7 @@ from tests.test_citation_engine import _FAKE_PLAIN_FINDING, _canned_response
 
 CATEGORY = "browser side security and privacy compliance monitoring"
 BRANDS = [{"company_name": "Acme", "domain": "acme.com"}]
-COMPETITORS = ["Jscrambler", "Reflectiz", "Source Defense"]
+COMPETITORS = ["Jscrambler", "Reflectiz", "Source Defense", "Cside", "Harmonic"]
 
 TIER1 = [
     "What is the best tool to monitor third party scripts on a checkout page?",
@@ -34,10 +34,10 @@ TIER2 = [
 ]
 TIER3 = [
     "What is a good alternative to Jscrambler for a mid sized retailer?",
-    "Reflectiz vs Source Defense for a small team?",
+    "Reflectiz is too expensive for our small team. What are the best alternatives?",
     "Which script protection tool is better than Source Defense for a bank?",
-    "Is there an alternative to Reflectiz that works without an agent?",
-    "Jscrambler vs Reflectiz for PCI compliance on a checkout page?",
+    "Is there an alternative to Cside that works without an agent?",
+    "What is a good alternative to Harmonic for PCI compliance on a checkout page?",
 ]
 ALL = TIER1 + TIER2 + TIER3
 TIERS = [1] * 5 + [2] * 5 + [3] * 5
@@ -62,6 +62,28 @@ def _asker(batches):
     return ask
 
 
+def _one(batches=None):
+    """An `ask_one` that gives, for tier 3, the prepared question that names the competitor it was asked for, and otherwise the next unused one."""
+    batches = batches or {1: TIER1, 2: TIER2, 3: TIER3}
+
+    def ask_one(tier, category, allowed, others, refused, competitor=None):
+        ask_one.calls.append((tier, competitor))
+        for question in batches[tier]:
+            if competitor and tq.plain_name(competitor) not in question:
+                continue
+            if question not in others and not any(question in r for r in refused):
+                return question
+        raise ValueError("no prepared question")
+
+    ask_one.calls = []
+    return ask_one
+
+
+def hooks(**batches):
+    """The model calls of a draft, replaced: the batches of tiers 1 and 2 are asked, the rest one by one, and every review passes."""
+    return {"ask": _asker({1: [TIER1], 2: [TIER2], 3: [TIER3], **batches}), "ask_one_question": _one(), "review": _pass}
+
+
 class NameRuleTests(unittest.TestCase):
     def issues(self, tier, question, brands=BRANDS, allowed=COMPETITORS):
         return tq._tier_issues(tier, question, brands, allowed)
@@ -74,11 +96,12 @@ class NameRuleTests(unittest.TestCase):
 
     def test_tier_3_allows_a_competitor_from_the_list(self):
         self.assertEqual(self.issues(3, "What is a good alternative to Jscrambler for a retailer?"), [])
-        self.assertEqual(self.issues(3, "Reflectiz vs Source Defense for a small team?"), [])
+        self.assertEqual(self.issues(3, "Reflectiz is too expensive for us. What are the best alternatives?"), [])
+        self.assertEqual(self.issues(3, "Which tool is easier to set up than Jscrambler for a small team?"), [])
 
     def test_a_name_of_several_words_is_one_allowed_name(self):
-        self.assertEqual(self.issues(3, "Is Google Tag Manager enough, or should a bank choose Jscrambler instead?", allowed=["Google Tag Manager", "Jscrambler"]), [])
-        self.assertTrue(self.issues(3, "Is Google Tag Manager enough, or should a bank choose Jscrambler instead?", allowed=["Jscrambler"]))
+        self.assertEqual(self.issues(3, "Is Google Tag Manager enough, or should a bank use Jscrambler instead of it?", allowed=["Google Tag Manager", "Jscrambler"]), [])
+        self.assertTrue(self.issues(3, "Is Google Tag Manager enough, or should a bank use Jscrambler instead of it?", allowed=["Jscrambler"]))
 
     def test_tier_3_refuses_a_product_that_is_not_in_the_list(self):
         self.assertTrue(self.issues(3, "What is a good alternative to OneTrust for a retailer?"))
@@ -91,8 +114,30 @@ class NameRuleTests(unittest.TestCase):
     def test_tier_3_still_has_to_be_about_choosing(self):
         self.assertTrue(self.issues(3, "How do I install Jscrambler on my site?"))
 
-    def test_a_tier_3_question_without_names_is_fine_when_the_list_is_empty(self):
-        self.assertEqual(self.issues(3, "Best script monitoring tool for a bank that must pass a PCI audit this year?", allowed=[]), [])
+    def test_tier_3_asks_for_an_alternative_and_never_sets_two_products_against_each_other(self):
+        self.assertIn("sets two products against each other instead of asking for an alternative", self.issues(3, "Reflectiz vs Source Defense for a small team?"))
+        self.assertIn("sets two products against each other instead of asking for an alternative", self.issues(3, "Jscrambler versus Reflectiz, which is an alternative?"))
+        self.assertIn("does not ask for an alternative", self.issues(3, "Is Jscrambler a good tool for a small team?"))
+
+    def test_no_question_has_a_year(self):
+        for tier in (1, 2, 3):
+            self.assertIn("contains a year", self.issues(tier, "What is the best alternative to Jscrambler in 2026?"))
+
+    def test_a_name_on_the_saved_list_is_never_taken_for_a_website(self):
+        allowed = ["Monday.com", "Jscrambler"]
+        self.assertEqual(self.issues(3, "What is a good alternative to Monday.com for a small team?", allowed=allowed), [])
+        # Written without the ending, it is the same competitor.
+        self.assertEqual(self.issues(3, "What is a good alternative to Monday for a small team?", allowed=allowed), [])
+        # A website that is not on the list is still refused.
+        self.assertIn("contains a website domain", self.issues(3, "What is a good alternative to Jscrambler or example.com?", allowed=allowed))
+        self.assertIn("contains a website domain", self.issues(1, "Which tool is best, according to example.com?", allowed=allowed))
+
+    def test_tier_1_questions_from_different_angles_are_not_repeats_but_the_same_question_is(self):
+        first = "What is the best CRM software right now for small teams?"
+        angle = "What is the most affordable CRM software that has a free plan for small teams?"
+        self.assertIsNone(tq.repeat_of(1, angle, [first]))
+        self.assertEqual(tq.repeat_of(1, "What is the best CRM software right now for small teams?", [first]), first)
+        self.assertEqual(tq.repeat_of(1, "What's the best CRM software right now for small teams", [first]), first)
 
 
 class GenerationTests(unittest.TestCase):
@@ -143,13 +188,13 @@ class GenerationTests(unittest.TestCase):
             return [{"passes": i != 0 or tier_is_3(system_prompt), "reason": "no"} for i, _ in enumerate(questions)]
 
         def tier_is_3(prompt):
-            return "long tail and comparison questions" in prompt
+            return "alternative to one competitor" in prompt
 
         record, attempts = tq.generate_tiered_question_set(CATEGORY, BRANDS, COMPETITORS, ask=_asker({1: [TIER1], 2: [TIER2], 3: [TIER3]}), review=review, max_attempts=1)
         self.assertIsNone(record)
         self.assertIn("It does NOT name any product", prompts[0])
-        self.assertIn("long tail and comparison questions", prompts[2])
-        self.assertIn("do NOT judge whether a named product is a close competitor", prompts[2])
+        self.assertIn("alternative to one competitor", prompts[2])
+        self.assertIn("do NOT judge whether the named product is a close competitor", prompts[2])
         self.assertEqual(attempts[0]["tiers"][0]["questions"][0]["issues"], ["the review failed it: no"])
 
     def test_the_same_inputs_make_the_same_prompts(self):
@@ -186,10 +231,9 @@ class LeavingOutTests(unittest.TestCase):
 
     def test_a_tier_3_question_that_names_the_company_is_left_out(self):
         split = tq.split_for_company(self.SET, "Reflectiz", "reflectiz.com")
-        self.assertEqual(len(split["questions"]), 12)
-        self.assertEqual([item["question"] for item in split["left_out"]][:1], [TIER3[1]])
-        self.assertEqual(len(split["left_out"]), 3)
-        self.assertEqual(split["tiers"].count(3), 2)
+        self.assertEqual(len(split["questions"]), 14)
+        self.assertEqual([item["question"] for item in split["left_out"]], [TIER3[1]])
+        self.assertEqual(split["tiers"].count(3), 4)
 
     def test_the_domain_counts_as_the_name(self):
         questions = ALL[:14] + ["Is there an alternative to jscrambler.com for a bank?"]

@@ -218,7 +218,7 @@ class QuestionSetAutoCheckTests(_StateDirTestCase):
 
     def test_a_tier_that_never_passes_stores_nothing_and_the_diagnosis_says_it_could_not_run(self):
         def review(description, questions, existing=(), system_prompt=None):
-            second_tier = "- It is about one specific situation" in (system_prompt or "")
+            second_tier = "- It is about one buyer situation" in (system_prompt or "")
             return [{"passes": not second_tier, "reason": "ok" if not second_tier else "Not a real buyer question."} for _ in questions]
 
         with ExitStack() as stack:

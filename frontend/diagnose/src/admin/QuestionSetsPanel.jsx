@@ -3,10 +3,12 @@ import { External } from './Markdown'
 import { moment } from './words'
 
 const GROUPS = {
-  1: { title: '第一档：大词，比如“最好的 CRM 软件”', hint: '问整个行业的短问题。题里不写任何产品名。' },
-  2: { title: '第二档：具体场景，比如“适合牙科诊所的 CRM”', hint: '每道题只有一个场景，比如某种公司或某个需求。题里不写任何产品名。' },
-  3: { title: '第三档：对比和替代品，比如“HubSpot 的替代品”', hint: '拿产品做对比，或者找替代品。题里可以写你勾上的竞品名。' },
+  1: { title: '第一档：问整个行业', hint: '像真人对 AI 说话，一句完整的话。5 道题从不同角度问：最好的、价格和免费版、最容易上手、业内人推荐什么、最大的痛点。题里不写任何产品名。' },
+  2: { title: '第二档：具体场景', hint: '每道题只写一个买家场景，比如小团队、远程团队或代理公司。其中 2 道是“怎么做”的问题。题里不写任何产品名。' },
+  3: { title: '第三档：找替代品', hint: '每道题找一个竞品的替代品，5 道题用 5 个不同的竞品。不用“A 和 B 哪个好”的写法。竞品名取自你勾上的名单。' },
 }
+
+const PASTE_LABEL = '自己写的题，一行一道，按第一档 5 道、第二档 5 道、第三档 5 道的顺序'
 
 const ACTION_TEXT = {
   draft_created: '生成了草稿',
@@ -17,7 +19,7 @@ const ACTION_TEXT = {
   discarded: '不要这份草稿了',
   competitors_suggested: 'AI 的建议：预先选好了竞品名单',
   competitors_decided: '你的决定：保存了竞品名单',
-  draft_replaced: '丢掉旧草稿，重新生成了一份',
+  draft_replaced: '丢掉旧草稿，换了一份新的',
   diagnoses_released: '放行了在等的诊断',
 }
 
@@ -172,7 +174,9 @@ export function QuestionRow({ item, busy, onEdit, onRemove, onNew }) {
         <span className="hint">第 {item.index + 1} 题</span>
         <textarea rows={2} value={text} onChange={(event) => setText(event.target.value)} />
       </label>
-      {item.issues.length > 0 ? (
+      {!item.question.trim() ? (
+        <p className="notice notice-bad">这里还空着。点“换一道”补上，或者自己写一道。</p>
+      ) : item.issues.length > 0 ? (
         <p className="notice notice-bad">
           这道题有问题：<External>{item.issues[0]}</External>
         </p>
@@ -192,20 +196,76 @@ export function QuestionRow({ item, busy, onEdit, onRemove, onNew }) {
   )
 }
 
-function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, onRemove, onNew, onApprove, onDiscard }) {
+/** The box to paste 15 questions that a person wrote. With a draft in place, the new draft takes its place after a second click. */
+function PasteBox({ hasDraft, busy, onPaste }) {
+  const [text, setText] = useState('')
+  const [sure, setSure] = useState(false)
+  const lines = text.split('\n').filter((line) => line.trim()).length
+  const send = () => {
+    setSure(false)
+    onPaste(text)
+  }
+  return (
+    <details className="log" open={!hasDraft}>
+      <summary>自己写 15 道题</summary>
+      <label>
+        {PASTE_LABEL}
+        <textarea rows={10} value={text} onChange={(event) => setText(event.target.value)} />
+      </label>
+      <p className="hint">现在写了 {lines} 道。要正好 15 道。保存成草稿以后，会照常检查每一道题。</p>
+      <div className="actions">
+        {hasDraft && sure ? (
+          <>
+            <button type="button" className="button button-bad" disabled={busy || lines === 0} onClick={send}>
+              确定，换掉现在的草稿
+            </button>
+            <button type="button" className="button" onClick={() => setSure(false)}>
+              先不换
+            </button>
+          </>
+        ) : (
+          <button type="button" className="button" disabled={busy || lines === 0} onClick={hasDraft ? () => setSure(true) : send}>
+            用我写的题做草稿
+          </button>
+        )}
+      </div>
+    </details>
+  )
+}
+
+/** What the work in the background is doing, in plain words. */
+function Progress({ job }) {
+  return (
+    <p className="notice" role="status">
+      正在生成，已经有 {job.done} 道，共 {job.total} 道。可以先去做别的事，回来再看。
+    </p>
+  )
+}
+
+function Draft({ draft, reviews, competitors, busy, job, message, onMake, onReplace, onEdit, onRemove, onNew, onApprove, onDiscard, onPaste }) {
   const [sure, setSure] = useState(false)
   const [sureNew, setSureNew] = useState(false)
+  const working = job?.status === 'queued' || job?.status === 'running'
+  const stuck = busy || working
+  const problem = message ? (
+    <p className="notice notice-bad" role="alert">
+      {message}
+    </p>
+  ) : null
   if (!draft) {
     return (
       <section className="panel" aria-label="草稿">
         <h3>第二步：生成 15 道题</h3>
         <p className="hint">还没有草稿。你检查并批准以后，免费诊断才会用这套题。</p>
+        {problem}
+        {working ? <Progress job={job} /> : null}
         <div className="actions">
-          <button type="button" className="button button-main" disabled={busy || competitors?.status !== 'approved'} onClick={onMake}>
-            生成题目，大约 30 秒
+          <button type="button" className="button button-main" disabled={stuck || competitors?.status !== 'approved'} onClick={onMake}>
+            生成题目，大约 1 到 2 分钟
           </button>
           {competitors?.status !== 'approved' ? <span className="hint">请先保存竞品名单。</span> : null}
         </div>
+        <PasteBox hasDraft={false} busy={stuck} onPaste={onPaste} />
       </section>
     )
   }
@@ -213,14 +273,17 @@ function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, o
     <section className="panel" aria-label="草稿">
       <h3>第二步：生成 15 道题</h3>
       <p className="hint">这是第 {draft.version} 份草稿。你批准以前，免费诊断不会用它。批准以后它就锁死，不能再改。</p>
+      {problem}
+      {working ? <Progress job={job} /> : null}
+      <PasteBox hasDraft busy={stuck} onPaste={onPaste} />
       <h3>第三步：检查题目</h3>
       {draft.problems.length > 0 ? (
         <div className="notice notice-bad" role="alert">
           <p>还有 {draft.problems.length} 道题没通过。</p>
           <ul className="plain-list">
-            {draft.problems.map((problem, index) => (
+            {draft.problems.map((problemLine, index) => (
               <li key={index}>
-                <External>{problem}</External>
+                <External>{problemLine}</External>
               </li>
             ))}
           </ul>
@@ -238,18 +301,18 @@ function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, o
             {draft.questions
               .filter((item) => item.tier === group)
               .map((item) => (
-                <QuestionRow key={`${item.index}-${item.question}`} item={item} busy={busy} onEdit={onEdit} onRemove={onRemove} onNew={onNew} />
+                <QuestionRow key={`${item.index}-${item.question}`} item={item} busy={stuck} onEdit={onEdit} onRemove={onRemove} onNew={onNew} />
               ))}
           </ul>
         </div>
       ))}
       <div className="actions">
-        <button type="button" className="button button-main" disabled={busy || !draft.ready} onClick={onApprove}>
+        <button type="button" className="button button-main" disabled={stuck || !draft.ready} onClick={onApprove}>
           批准并锁定
         </button>
         {sureNew ? (
           <>
-            <button type="button" className="button button-bad" disabled={busy || competitors?.status !== 'approved'} onClick={() => { setSureNew(false); onReplace() }}>
+            <button type="button" className="button button-bad" disabled={stuck || competitors?.status !== 'approved'} onClick={() => { setSureNew(false); onReplace() }}>
               确定，重新生成
             </button>
             <button type="button" className="button" onClick={() => setSureNew(false)}>
@@ -257,13 +320,13 @@ function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, o
             </button>
           </>
         ) : (
-          <button type="button" className="button" disabled={busy || competitors?.status !== 'approved'} onClick={() => setSureNew(true)}>
+          <button type="button" className="button" disabled={stuck || competitors?.status !== 'approved'} onClick={() => setSureNew(true)}>
             按新的竞品名单重新生成
           </button>
         )}
         {sure ? (
           <>
-            <button type="button" className="button button-bad" disabled={busy} onClick={() => { setSure(false); onDiscard() }}>
+            <button type="button" className="button button-bad" disabled={stuck} onClick={() => { setSure(false); onDiscard() }}>
               确定，不要了
             </button>
             <button type="button" className="button" onClick={() => setSure(false)}>
@@ -271,7 +334,7 @@ function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, o
             </button>
           </>
         ) : (
-          <button type="button" className="button" disabled={busy} onClick={() => setSure(true)}>
+          <button type="button" className="button" disabled={stuck} onClick={() => setSure(true)}>
             不要这份草稿
           </button>
         )}
@@ -293,7 +356,7 @@ function Draft({ draft, reviews, competitors, busy, onMake, onReplace, onEdit, o
 }
 
 /** The review of question sets: pick a kind of product, keep its competitors, then check the questions of the next set. */
-export default function QuestionSetsPanel({ categories, categoryId, onPick, competitors, draft, reviews, busy, message, handlers }) {
+export default function QuestionSetsPanel({ categories, categoryId, onPick, competitors, draft, reviews, busy, message, handlers, job = null, draftMessage = '' }) {
   const chosen = categories.find((item) => item.category_id === categoryId)
   return (
     <section className="panel" aria-label="问题集">
@@ -334,6 +397,9 @@ export default function QuestionSetsPanel({ categories, categoryId, onPick, comp
             reviews={reviews}
             competitors={competitors}
             busy={busy}
+            job={job}
+            message={draftMessage}
+            onPaste={handlers.paste}
             onMake={handlers.make}
             onReplace={handlers.replace}
             onEdit={handlers.edit}

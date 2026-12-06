@@ -37,11 +37,13 @@ Before building our own log reader, check what Cloudflare already offers for AI 
 ### 3.1 Question sets
 - **Free diagnosis:** 15 questions in three tiers of 5, asked once each. It is one snapshot.
 - **Paid tracking:** 30 questions per customer: the 15 tiered category questions plus 15 questions written for the customer's own use cases, confirmed by the customer, then locked.
-- **Tiers:**
-  1. Category head terms (for example "best CRM software"). Small brands are expected to be absent. Shows the gap.
-  2. Specific use cases (for example "CRM for dental clinics"). Main target.
-  3. Long tail and comparison ("alternative to X", "X vs Y"). Easiest to win.
-- **Names in questions:** the customer's own name never appears in any question. Competitor names may appear only in tier 3. Tiers 1 and 2 contain no product or company names. (This changes the earlier rule that no question names any product.)
+- **How a question is written:** the way a real person talks to an AI assistant. A whole sentence, sometimes with a little background. Never a short search term. No year in a question.
+- **Tiers** (rules decided 2026-12-04):
+  1. Category questions. 5 questions, no product names, no kind of company and no industry. Each one looks at the category from a different angle: the best, the price and the free version, the easiest to learn, what people in the field recommend, the main pain. Small brands are expected to be absent. Shows the gap.
+  2. Specific situations. 5 questions, no product names, one buyer situation in each. 2 of them are how to questions, for example "How do I connect customer feedback to my roadmap?". The situations are the most common buyers of the kind of product (small teams, remote teams, non technical founders, agencies with many clients), never rare ones like healthcare, banking or a very large company. The 15 questions of a paying customer take the situations from the customer profile in the fact library. Main target.
+  3. Alternatives. 5 questions that ask for an alternative to one competitor, like "What is a good alternative to X for ..." or "X is too expensive for us, what are the best alternatives?". Never "X vs Y" and never "which is better, X or Y". Each question names one competitor and the five questions use five different competitors. The names come only from the saved list of competitors (the main name that was ticked), the most mentioned in AI answers first. Easiest to win.
+- **Names in questions:** the customer's own name never appears in any question. Competitor names may appear only in tier 3. Tiers 1 and 2 contain no product or company names. A name on the saved list is never taken for a website address, and it is written without an ending like ".com" in a question.
+- **Repeats:** in tier 1 two questions repeat only when meaning and angle are almost the same. Questions from different angles are all fine.
 - **Versions:** a question set is never edited after it is locked. When it must change (the product or the market changed), the new set runs next to the old one for 4 weeks so the trend can be joined.
 
 ### 3.2 Samples
