@@ -138,8 +138,13 @@ class OneByOneTests(unittest.TestCase):
         bad = ["What is a good alternative to Acme?"] + TIER3[1:]
         made = make(ask_one_question=_one({1: TIER1, 2: TIER2, 3: [bad[0].replace("Acme", "Jscrambler")] + TIER3[1:]}))
         self.assertFalse(any("acme" in q.lower() for q in made["questions"]))
-        issues = tq.question_issues(3, "What is a good alternative to Acme?", [], BRANDS, GROUPS, [])
-        self.assertTrue(any("company that uses the set" in i for i in issues))
+        # A tier 3 question that names a company that uses the set is not refused: it is left out for that company only, and a
+        # reminder is shown. The company a set is made for may never be named in any tier.
+        question = "What is a good alternative to Acme?"
+        self.assertFalse(any("company that uses the set" in i for i in tq.question_issues(3, question, [], BRANDS, GROUPS, [])))
+        self.assertEqual(tq.company_notes(3, question, BRANDS), ["Acme"])
+        self.assertTrue(any("company that uses the set" in i for i in tq.question_issues(3, question, [], BRANDS, GROUPS, [], own=BRANDS)))
+        self.assertTrue(any("company that uses the set" in i for i in tq.question_issues(1, "What is better than Acme?", [], BRANDS, GROUPS, [])))
 
     def test_tier_3_gives_up_a_competitor_it_cannot_write_for_and_goes_on_with_the_next(self):
         def one(tier, category, allowed, others, refused, competitor=None):

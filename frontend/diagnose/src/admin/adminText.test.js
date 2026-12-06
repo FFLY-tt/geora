@@ -333,7 +333,7 @@ describe('the other pages', () => {
   const sets = (props = {}) =>
     renderToStaticMarkup(createElement(QuestionSetsPanel, {
       categories: CATEGORIES, categoryId: 'crm', onPick: noop, competitors: LIST, draft: draftOf(), reviews: REVIEWS, busy: false, message: '',
-      handlers: { find: noop, saveCompetitors: noop, make: noop, edit: noop, remove: noop, regenerate: noop, approve: noop, discard: noop }, ...props,
+      handlers: { find: noop, saveCompetitors: noop, saveTerms: noop, make: noop, edit: noop, remove: noop, regenerate: noop, approve: noop, discard: noop }, ...props,
     }))
 
   test('the question set page is plain in every state', () => {
@@ -354,6 +354,13 @@ describe('the other pages', () => {
     assertClean(visibleText(sets({ draft: null, draftMessage: '第一档有 2 道题意思重复，请点“换一道”。' })).ours, 'an error in step two')
     const hole = draftOf({ ready: false, problems: ['第 3 题是空的。'], questions: draftOf().questions.map((item) => (item.index === 2 ? { ...item, question: '', issues: ['是空的'] } : item)) })
     assertClean(visibleText(sets({ draft: hole })).ours, 'an empty place')
+    // A kind of product with no category words needs them first, and a tier 3 question that names a company shows a reminder.
+    const noTerms = draftOf({ ready: false, needs_category_terms: true, category_terms: [], problems: ['这个行业还没有品类词，请先填。'] })
+    const html = sets({ draft: noTerms })
+    assertClean(visibleText(html).ours, 'no category words')
+    assert.ok(visibleText(html).ours.includes('这个行业还没有品类词，请先填。'))
+    const reminded = draftOf({ questions: draftOf().questions.map((item) => (item.index === 12 ? { ...item, notes: ['里面点名了 Vidyard。这道题对这家公司不计数，对别的公司照常计数'] } : item)) })
+    assertClean(visibleText(sets({ draft: reminded })).ours, 'a reminder')
   })
 
   test('the work in the background shows how far it is and holds the buttons, and the errors stay in step two', () => {

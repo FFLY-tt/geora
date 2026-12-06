@@ -1,9 +1,9 @@
 """Which category each company belongs to."""
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
-from shared.db.models import CompanyCategory
+from shared.db.models import CompanyCategory, DiagnosisJob, DiagnosisResult, Workspace
 from shared.db.session import session_scope
 
 
@@ -21,6 +21,24 @@ def list_assignments_in_category(category_id: str) -> list[dict]:
             select(CompanyCategory.domain, CompanyCategory.company_name)
             .where(CompanyCategory.category_id == category_id)
             .order_by(CompanyCategory.domain)
+        ).all()
+        return [{"domain": domain, "company_name": name} for domain, name in rows]
+
+
+def list_real_assignments_in_category(category_id: str) -> list[dict]:
+    """
+    [{domain, company_name}] for the companies of `category_id` that are real: a workspace of a customer, or a website that was
+    submitted to the free diagnosis (it has a job or a stored result). Rows that only came from an old local file or a test are
+    not counted, so a name from them is never taken for a customer.
+    """
+    with session_scope() as session:
+        real = or_(
+            exists().where(DiagnosisJob.domain == CompanyCategory.domain),
+            exists().where(DiagnosisResult.domain == CompanyCategory.domain),
+            exists().where(Workspace.domain == CompanyCategory.domain),
+        )
+        rows = session.execute(
+            select(CompanyCategory.domain, CompanyCategory.company_name).where(CompanyCategory.category_id == category_id, real).order_by(CompanyCategory.domain)
         ).all()
         return [{"domain": domain, "company_name": name} for domain, name in rows]
 

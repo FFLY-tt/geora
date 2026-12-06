@@ -20,6 +20,9 @@ from shared.db.repositories import question_sets as repo
 logger = logging.getLogger(__name__)
 
 MAX_QUESTION_CHARS = 300
+NO_TERMS = "This kind of product has no category words yet. Write them first."
+MAX_CATEGORY_WORDS = 12
+MAX_CATEGORY_WORD_CHARS = 60
 REGENERATE_ATTEMPTS = 3
 
 
@@ -38,19 +41,23 @@ class BadQuestion(ValueError):
 
 
 def _companies(category_id: str) -> list[dict]:
-    return categories.list_assignments_in_category(category_id)
+    """The customers of the category: workspaces and websites really submitted to the free diagnosis, not old test rows."""
+    return categories.list_real_assignments_in_category(category_id)
 
 
 def check_set(
     questions: list[str], tiers: list[int], brand_terms: list[dict], allowed: list[str], other_names: list[str] = (), groups: dict[str, list[str]] | None = None, category_terms=(),
+    own: list[dict] = (),
 ) -> dict:
     """
     The rules for a whole set. Returns {problems: [sentence], by_question: {index: [issue]}, counts: {tier: n}, ready: bool}.
-    No model call. The model review runs when a question is made, not on every change. With `groups` (the saved list of
+    A tier 3 question that names a company that uses the set is not a problem: it is listed in `notes` and is not counted for that
+    company. No model call. The model review runs when a question is made, not on every change. With `groups` (the saved list of
     competitors, {main name: [aliases]}) every tier 3 question must name exactly one of them and no two may name the same one.
     """
     problems: list[str] = []
     by_question: dict[int, list[str]] = {}
+    notes: dict[int, list[str]] = {}
     counts = {tier: 0 for tier in tq.TIERS}
     used: list[str] = []
     for index, (question, tier) in enumerate(zip(questions, tiers)):
@@ -58,7 +65,10 @@ def check_set(
             by_question[index] = ["is empty"]
             continue
         counts[tier] = counts.get(tier, 0) + 1
-        issues = tq._tier_issues(tier, question, brand_terms, allowed, other_names, category_terms)
+        issues = tq._tier_issues(tier, question, brand_terms, allowed, other_names, category_terms, own)
+        named = tq.company_notes(tier, question, brand_terms, own)
+        if named:
+            notes[index] = [f"names {', '.join(named)}, so it is not counted for that company"]
         repeat = tq.repeat_of(tier, question, questions[:index])
         if repeat:
             issues.append(f"repeats another question: {repeat!r}")
@@ -80,7 +90,7 @@ def check_set(
         problems.append("The set has the wrong number of questions.")
     for index, issues in sorted(by_question.items()):
         problems.append(f"Question {index + 1} {issues[0]}.")
-    return {"problems": problems, "by_question": by_question, "counts": counts, "ready": not problems}
+    return {"problems": problems, "by_question": by_question, "notes": notes, "counts": counts, "ready": not problems}
 
 
 def _lists(category_id: str) -> tuple[dict[str, list[str]], list[str], list[str]]:
@@ -101,15 +111,35 @@ def _view(category_id: str, draft: dict) -> dict:
     if not terms:
         logger.warning("Category %s has no category words: questions are not checked for the product category", category_id)
     checks = check_set(questions, tiers, _companies(category_id), allowed, others, groups or None, terms)
+    problems = list(checks["problems"])
     return {
         "category_id": category_id, "category_name": draft["category_name"], "version": draft["version"], "revision": draft["revision"],
         "questions": [
-            {"index": i, "tier": tiers[i] if i < len(tiers) else None, "question": q, "issues": checks["by_question"].get(i, [])}
+            {"index": i, "tier": tiers[i] if i < len(tiers) else None, "question": q, "issues": checks["by_question"].get(i, []), "notes": checks["notes"].get(i, [])}
             for i, q in enumerate(questions)
         ],
-        "counts": {str(k): v for k, v in checks["counts"].items()}, "problems": checks["problems"], "ready": checks["ready"],
+        "counts": {str(k): v for k, v in checks["counts"].items()}, "problems": problems, "ready": not problems and bool(terms), "category_terms": terms, "needs_category_terms": not terms,
         "competitors": allowed, "generated_on": draft.get("generated_on"),
     }
+
+
+def set_category_terms(category_id: str, text: str) -> list[str]:
+    """Save the category words (like "CRM") from a text where they are separated by commas. At least one word is needed."""
+    if repo.get_category(category_id) is None:
+        raise NoCategory(category_id)
+    words = [w for w in (_clean_word(part) for part in re.split(r"[,\n]", text or "")) if w]
+    if not words:
+        raise BadQuestion("Please write at least one word.")
+    if len(words) > MAX_CATEGORY_WORDS:
+        raise BadQuestion("There are too many words.")
+    return competitor_lists.set_category_terms(category_id, words)
+
+
+def _clean_word(part: str) -> str:
+    word = " ".join(part.split())
+    if len(word) > MAX_CATEGORY_WORD_CHARS:
+        raise BadQuestion("One of the words is too long.")
+    return word
 
 
 def view(category_id: str) -> dict | None:
@@ -294,7 +324,7 @@ def approve(category_id: str, revision: int, actor: str) -> int:
         raise repo.StaleDraft(category_id)
     shown = _view(category_id, draft)
     if not shown["ready"]:
-        raise ChecksFailed(shown["problems"])
+        raise ChecksFailed([*shown["problems"], *([NO_TERMS] if shown["needs_category_terms"] else [])])
     version = repo.approve_draft(category_id, revision, actor)
     logger.info("Category %s: question set version %s approved by %s", category_id, version, actor)
     return version
