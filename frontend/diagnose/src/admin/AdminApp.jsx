@@ -231,7 +231,7 @@ export default function AdminApp() {
               ))}
             </select>
           </label>
-          <TrackingPage api={api} lostToken={lostToken} workspaceId={workspaceId} />
+          <TrackingPage api={api} lostToken={lostToken} workspaceId={workspaceId} onFacts={() => setPage('tasks')} />
         </>
       ) : null}
       {page !== 'tasks' ? null : message && !openId ? (

@@ -80,8 +80,8 @@ def get_current_question_set(category_id: str) -> dict | None:
 
 
 def get_companies_in_category(category_id: str) -> list[dict]:
-    """[{domain, company_name}] for every company assigned to `category_id`, sorted by domain."""
-    return categories.list_assignments_in_category(category_id)
+    """[{domain, company_name}] for the real companies of `category_id` (customers and free diagnosis sites), sorted by domain."""
+    return categories.list_real_assignments_in_category(category_id)
 
 
 def save_company_assignment(domain: str, assignment: dict) -> None:
