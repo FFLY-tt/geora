@@ -282,6 +282,11 @@ class SessionTests(LoginCase):
         self.assertEqual(status, 503)
         self.assertIn("Too many", body["detail"])
 
+    def test_the_status_says_whether_the_page_may_show_the_token_field(self):
+        self.assertTrue(call(api_main.app, "GET", "/api/auth/status")[2]["token_login"])
+        with patch("api.auth_routes.running_in_production", return_value=True):
+            self.assertFalse(call(api_main.app, "GET", "/api/auth/status")[2]["token_login"])
+
     def test_a_request_without_a_login_is_refused(self):
         self.assertEqual(call(api_main.app, "GET", "/api/admin/workspaces")[0], 401)
 

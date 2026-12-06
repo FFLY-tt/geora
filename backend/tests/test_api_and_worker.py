@@ -116,7 +116,7 @@ class AgentCacheTests(DatabaseTestCase):
 
         cache_store.save_cached("technical_package", DOMAIN, {"domain": DOMAIN, "company_name": "Acme", "json_ld": {}, "llms_txt": {}, "robots_txt": {}})
         with patch.object(agent_routes, "generate_technical_package", side_effect=AssertionError("must not run")):
-            response = asyncio.run(agent_routes.technical_package(TechnicalPackageRequest(domain=DOMAIN, company_name="Acme")))
+            response = asyncio.run(agent_routes.technical_package(TechnicalPackageRequest(domain=DOMAIN, company_name="Acme"), workspace_id=1))
         self.assertEqual(response.domain, DOMAIN)
 
     def test_a_database_that_is_down_answers_503(self):
