@@ -42,7 +42,7 @@ def _companies(category_id: str) -> list[dict]:
 
 
 def check_set(
-    questions: list[str], tiers: list[int], brand_terms: list[dict], allowed: list[str], other_names: list[str] = (), groups: dict[str, list[str]] | None = None,
+    questions: list[str], tiers: list[int], brand_terms: list[dict], allowed: list[str], other_names: list[str] = (), groups: dict[str, list[str]] | None = None, category_terms=(),
 ) -> dict:
     """
     The rules for a whole set. Returns {problems: [sentence], by_question: {index: [issue]}, counts: {tier: n}, ready: bool}.
@@ -58,7 +58,7 @@ def check_set(
             by_question[index] = ["is empty"]
             continue
         counts[tier] = counts.get(tier, 0) + 1
-        issues = tq._tier_issues(tier, question, brand_terms, allowed, other_names)
+        issues = tq._tier_issues(tier, question, brand_terms, allowed, other_names, category_terms)
         repeat = tq.repeat_of(tier, question, questions[:index])
         if repeat:
             issues.append(f"repeats another question: {repeat!r}")
@@ -97,7 +97,7 @@ def _view(category_id: str, draft: dict) -> dict:
     groups, _ranked, others = _lists(category_id)
     allowed = [n for main, aliases in groups.items() for n in (main, *aliases)]
     questions, tiers = draft["questions"], draft.get("tiers") or []
-    checks = check_set(questions, tiers, _companies(category_id), allowed, others, groups or None)
+    checks = check_set(questions, tiers, _companies(category_id), allowed, others, groups or None, competitor_lists.category_terms(category_id))
     return {
         "category_id": category_id, "category_name": draft["category_name"], "version": draft["version"], "revision": draft["revision"],
         "questions": [
@@ -149,7 +149,7 @@ def make_draft(category_id: str, kind: str, revision: int | None, actor: str, pr
     check_start(category_id, kind, revision)
     record = repo.get_category(category_id)
     groups, ranked, others = _lists(category_id)
-    made = tq.generate_draft(record["category_description"], _companies(category_id), groups, ranked, others, progress=progress, **hooks)
+    made = tq.generate_draft(record["category_description"], _companies(category_id), groups, ranked, others, progress=progress, category_terms=competitor_lists.category_terms(category_id), **hooks)
     version_record = _version_record(made, groups, settings.deepseek_model)
     if kind == "make":
         repo.add_draft(category_id, version_record, actor)
@@ -270,7 +270,7 @@ def regenerate_question(category_id: str, index: int, revision: int, actor: str,
     last = ["No new question passed the checks."]
     for _ in range(REGENERATE_ATTEMPTS):
         candidate = _clean_text(ask_one(tier, description, list(groups), others, refused, *([competitor] if competitor else [])))
-        issues = tq.question_issues(tier, candidate, others, companies, groups, others_named, used)
+        issues = tq.question_issues(tier, candidate, others, companies, groups, others_named, used, competitor_lists.category_terms(category_id))
         if not issues:
             verdict = review(description, [candidate], system_prompt=tq._review_prompt(tier))[0]
             if not verdict["passes"]:
