@@ -1,12 +1,27 @@
 import { useState } from 'react'
 
 /** Asks for the admin token once. It is kept only for this browser session. */
-export default function TokenGate({ onToken, error, checking }) {
+export default function TokenGate({ onToken, error, checking, login = null }) {
   const [value, setValue] = useState('')
   return (
     <main className="page narrow">
       <h1>后台</h1>
-      <p className="hint">这个页面只给 geora 团队用。请输入后台口令。关掉这个标签页以后，口令就不会留着了。</p>
+      <p className="hint">这个页面只给 geora 团队用。</p>
+      {error ? (
+        <p className="notice notice-bad" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {login === null ? null : login.configured ? (
+        <div className="actions">
+          <a className="button button-main" href="/api/auth/login">
+            用 Google 账号登录
+          </a>
+        </div>
+      ) : (
+        <p className="notice" role="status">登录还没设置好。</p>
+      )}
+      <p className="hint">在自己的电脑上，也可以用后台口令。关掉这个标签页以后，口令就不会留着了。</p>
       <form
         className="edit-form"
         onSubmit={(event) => {
@@ -18,11 +33,6 @@ export default function TokenGate({ onToken, error, checking }) {
           后台口令
           <input type="password" value={value} autoComplete="off" onChange={(event) => setValue(event.target.value)} />
         </label>
-        {error ? (
-          <p className="notice notice-bad" role="alert">
-            {error}
-          </p>
-        ) : null}
         <div className="actions">
           <button type="submit" className="button button-main" disabled={checking || !value.trim()}>
             进入

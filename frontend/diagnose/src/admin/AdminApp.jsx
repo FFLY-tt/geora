@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AdminError, adminApi, saveToken, savedToken } from './api'
+import { AdminError, SESSION, adminApi, authStatus, saveToken, savedToken, signOut } from './api'
 import TaskList from './TaskList'
 import TaskPage from './TaskPage'
 import QuestionSetsPage from './QuestionSetsPage'
@@ -16,6 +16,11 @@ const taskIdFromAddress = () => new URLSearchParams(window.location.hash.slice(1
 
 function putTaskInAddress(id) {
   window.history.replaceState(null, '', id ? `#task=${encodeURIComponent(id)}` : window.location.pathname)
+}
+
+const LOGIN_REFUSALS = {
+  not_invited: '这个邮箱还没有被邀请。请找团队要邀请。',
+  again: '登录没有成功。请再试一次。',
 }
 
 const isActive = (job) => job && (job.status === 'queued' || job.status === 'running')
@@ -40,6 +45,8 @@ export default function AdminApp() {
   const [busy, setBusy] = useState(false)
   // How many new kinds of product have a diagnosis that waits for approved questions.
   const [waitingKinds, setWaitingKinds] = useState(0)
+  // What the server says about the login: whether it is set up, and whether this browser is signed in.
+  const [login, setLogin] = useState(null)
   const api = useRef(adminApi(token))
   api.current = adminApi(token)
 
@@ -47,11 +54,30 @@ export default function AdminApp() {
     if (error instanceof AdminError && error.status === 401) {
       saveToken('')
       setToken('')
-      setGateError('口令不对。')
+      setGateError(error.message)
       return true
     }
     return false
   }, [])
+
+  // Without a token, ask who is signed in. An owner goes straight in. The page also explains a refused login.
+  useEffect(() => {
+    if (token) return
+    let stale = false
+    const reason = new URLSearchParams(window.location.hash.slice(1)).get('login')
+    authStatus().then((status) => {
+      if (stale) return
+      setLogin(status)
+      if (reason) {
+        setGateError(LOGIN_REFUSALS[reason] ?? LOGIN_REFUSALS.again)
+        window.history.replaceState(null, '', window.location.pathname)
+      } else if (status.signed_in && status.role === 'owner') setToken(SESSION)
+      else if (status.signed_in) setGateError('这个账号不能用后台。')
+    })
+    return () => {
+      stale = true
+    }
+  }, [token])
 
   const enter = async (value) => {
     setChecking(true)
@@ -181,7 +207,7 @@ export default function AdminApp() {
     setOpenId(id)
   }
 
-  if (!token) return <TokenGate onToken={enter} error={gateError} checking={checking} />
+  if (!token) return <TokenGate onToken={enter} error={gateError} checking={checking} login={login} />
 
   const workspace = workspaces.find((item) => String(item.id) === String(workspaceId))
   return (
@@ -191,7 +217,8 @@ export default function AdminApp() {
         <button
           type="button"
           className="link-button"
-          onClick={() => {
+          onClick={async () => {
+            if (token === SESSION) await signOut()
             saveToken('')
             setToken('')
           }}

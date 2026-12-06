@@ -26,12 +26,34 @@ export function saveToken(token) {
   }
 }
 
+// A signed in browser has no token: the cookie of the login does the work. This word stands in for it.
+export const SESSION = 'session'
+
+/** Who is signed in, and whether the login is set up at all. */
+export async function authStatus() {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/auth/status`)
+    if (!response.ok) return { configured: false, signed_in: false }
+    return await response.json()
+  } catch {
+    return { configured: false, signed_in: false }
+  }
+}
+
+export async function signOut() {
+  try {
+    await fetch(`${API_BASE_URL}/api/auth/logout`, { method: 'POST' })
+  } catch {
+    // The cookie ends by itself when it is old.
+  }
+}
+
 async function call(token, method, path, body) {
   let response
   try {
     response = await fetch(`${API_BASE_URL}/api/admin${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+      headers: { 'Content-Type': 'application/json', ...(token === SESSION ? {} : { 'X-Admin-Token': token }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
   } catch {
@@ -45,7 +67,7 @@ async function call(token, method, path, body) {
   }
   if (!response.ok) {
     const detail = typeof data?.detail === 'string' ? data.detail : '出错了。请再试一次。'
-    throw new AdminError(response.status === 401 ? '口令不对。' : detail, response.status)
+    throw new AdminError(response.status === 401 ? (token === SESSION ? '登录已经过期。请再登录一次。' : '口令不对。') : response.status === 403 ? '这个账号不能用后台。' : detail, response.status)
   }
   return data
 }
