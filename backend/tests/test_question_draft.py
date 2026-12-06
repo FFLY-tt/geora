@@ -119,6 +119,16 @@ class OneByOneTests(unittest.TestCase):
         self.assertEqual(made["questions"][5:], [""] * 10)
         self.assertEqual(made["missing"], list(range(5, 15)))
 
+    def test_a_service_that_is_down_is_not_called_a_refusal_and_tier_3_questions_with_one_pattern_are_not_repeats(self):
+        def down(*args, **kwargs):
+            raise ConnectionError("down")
+
+        with self.assertRaises(tq.ServiceDown):
+            make(ask=down, ask_one_question=down)
+        a = "What is a good alternative to Jscrambler for a small team?"
+        b = "What is a good alternative to Reflectiz for a small team?"
+        self.assertIsNone(tq.repeat_of(3, b, [a]))
+
     def test_nothing_made_is_an_error_and_not_an_empty_draft(self):
         never = lambda description, questions, existing_questions=(), system_prompt=None: [{"passes": False, "reason": "No."} for _ in questions]  # noqa: E731
         with self.assertRaises(tq.NothingMade):

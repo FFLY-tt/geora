@@ -41,7 +41,9 @@ _YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
 _DOMAIN_ENDING = re.compile(r"\.(?:com|io|ai|app|co|net|org|dev|so|xyz|tech|cloud)$", re.IGNORECASE)
 
 # Tier 1 questions differ by angle. Only two questions that mean the same and come from the same angle are repeats.
+# Tier 3 questions share the words of "a good alternative to X for a small team": only the name and the need tell them apart.
 TIER_1_DUPLICATE_THRESHOLD = 0.8
+TIER_3_DUPLICATE_THRESHOLD = 0.8
 ANGLES = (
     "the best option right now",
     "the price, and whether a free version exists",
@@ -269,7 +271,7 @@ def _tier_issues(tier: int, question: str, brand_terms: list[dict], allowed: lis
 
 def repeat_of(tier: int, question: str, others: list[str]) -> str | None:
     """The question of `others` that `question` repeats. Tier 1 questions only repeat when meaning and angle are nearly the same."""
-    return engine.near_duplicate_of(question, [q for q in others if q.strip()], TIER_1_DUPLICATE_THRESHOLD if tier == 1 else None)
+    return engine.near_duplicate_of(question, [q for q in others if q.strip()], TIER_1_DUPLICATE_THRESHOLD if tier == 1 else TIER_3_DUPLICATE_THRESHOLD if tier == 3 else None)
 
 
 def check_tier(tier: int, category_description: str, questions: list[str], brand_terms: list[dict], allowed: list[str], review=None) -> dict:
@@ -386,7 +388,11 @@ MIN_SECONDS_FOR_A_CALL = 5.0
 
 
 class NothingMade(Exception):
-    """Not one question could be made: the service did not answer, or every try was refused."""
+    """Not one question could be made: every try was refused."""
+
+
+class ServiceDown(Exception):
+    """Not one question could be made, and every call to the model failed: the service is not answering. The job is tried again."""
 
 
 def question_issues(
@@ -547,6 +553,8 @@ def generate_draft(
 
     questions = [q for tier in TIERS for q in slots[tier] + [""] * (PER_TIER - len(slots[tier]))]
     if not any(questions):
+        if state["calls"] and state["failures"] >= state["calls"]:
+            raise ServiceDown("every call failed")
         raise NothingMade("no question passed")
     missing = [i for i, q in enumerate(questions) if not q]
     logger.info("Question draft: %d of %d questions kept, %d model calls, %d failed, timed out: %s", len(questions) - len(missing), len(questions), state["calls"], state["failures"], state["timed_out"])

@@ -57,7 +57,7 @@ def run_job(job: jobs.DraftJobView, worker_id: str) -> dict:
         raise JobFailed(REASON_NO_DRAFT) from None
     except repo.StaleDraft:
         raise JobFailed(REASON_OLD_DRAFT) from None
-    except KeyError:
+    except question_review.NoCategory:
         raise JobFailed(REASON_NO_CATEGORY) from None
     except tiered_questions.NothingMade:
         raise JobFailed(REASON_NOTHING) from None

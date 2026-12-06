@@ -29,6 +29,10 @@ class ChecksFailed(Exception):
         self.problems = problems
 
 
+class NoCategory(KeyError):
+    """The category does not exist."""
+
+
 class BadQuestion(ValueError):
     """The new words of a question cannot be used. The message is safe to show."""
 
@@ -113,7 +117,7 @@ def view(category_id: str) -> dict | None:
 def check_start(category_id: str, kind: str, revision: int | None = None) -> None:
     """The checks before a draft is made, so the answer comes at once and not after the work: raises the same errors as the work."""
     if repo.get_category(category_id) is None:
-        raise KeyError(category_id)
+        raise NoCategory(category_id)
     competitor_lists.approved_names(category_id)
     draft = repo.get_draft(category_id)
     if kind == "make" and draft is not None:
