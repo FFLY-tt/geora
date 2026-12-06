@@ -314,7 +314,7 @@ function Draft({ draft, reviews, competitors, busy, job, message, onTerms, onMak
             ))}
           </ul>
         </div>
-      ) : (
+      ) : draft.needs_category_terms ? null : (
         <p className="notice notice-good">全部通过，可以批准</p>
       )}
       {[1, 2, 3].map((group) => (

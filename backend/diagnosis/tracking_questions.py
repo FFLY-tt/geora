@@ -178,6 +178,10 @@ def _view(draft: dict) -> dict:
             if repeat:
                 by_question.setdefault(i, []).append(f"repeats a question of the category: {repeat!r}")
                 problems.append(f"Question {CATEGORY_QUESTIONS + i + 1} repeats a question of the category.")
+    if not customer_profile(workspace_id):
+        problems.append(NO_ICP)
+    if not category_words:
+        problems.append(NO_CATEGORY_TERMS)
     if all(text.strip() for text in customer) and how_to_count(customer, tiers) < HOW_TO_PER_SET:
         problems.append(f"Tier 2 needs {HOW_TO_PER_SET} questions that ask how to do something.")
     return {
@@ -317,6 +321,10 @@ def regenerate_question(workspace_id: int, index: int, revision: int, actor: str
     """
     draft = _need_draft(workspace_id)
     _customer_index(draft, index)
+    if not customer_profile(workspace_id):
+        raise NotReady(NO_ICP)
+    if not competitor_lists.category_terms(draft["category_id"]):
+        raise NotReady(NO_CATEGORY_TERMS)
     category = category_set(workspace_id)
     lists = _lists(workspace_id)
     terms = _brand_terms(workspace_id, draft["category_id"])

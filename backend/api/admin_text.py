@@ -81,6 +81,8 @@ EXACT = {
     "Please write the question.": "请写下这道题。",
     "This question is too long.": "这道题太长了。",
     "There is no such question.": "没有这道题。",
+    "Tier 2 needs 2 questions that ask how to do something.": "第二档需要 2 道“怎么做”的题。",
+    "No usable question came out. Please try again.": "没有生成出能用的题。请再试一次。",
     "Please write at least one word.": "请至少写一个品类词。",
     "There are too many words.": "品类词太多了。",
     "One of the words is too long.": "有一个词太长了。",

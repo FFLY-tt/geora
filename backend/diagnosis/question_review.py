@@ -20,6 +20,7 @@ from shared.db.repositories import question_sets as repo
 logger = logging.getLogger(__name__)
 
 MAX_QUESTION_CHARS = 300
+NO_TERMS = "This kind of product has no category words yet. Write them first."
 MAX_CATEGORY_WORDS = 12
 MAX_CATEGORY_WORD_CHARS = 60
 REGENERATE_ATTEMPTS = 3
@@ -111,15 +112,13 @@ def _view(category_id: str, draft: dict) -> dict:
         logger.warning("Category %s has no category words: questions are not checked for the product category", category_id)
     checks = check_set(questions, tiers, _companies(category_id), allowed, others, groups or None, terms)
     problems = list(checks["problems"])
-    if not terms:
-        problems.append("This kind of product has no category words yet. Write them first.")
     return {
         "category_id": category_id, "category_name": draft["category_name"], "version": draft["version"], "revision": draft["revision"],
         "questions": [
             {"index": i, "tier": tiers[i] if i < len(tiers) else None, "question": q, "issues": checks["by_question"].get(i, []), "notes": checks["notes"].get(i, [])}
             for i, q in enumerate(questions)
         ],
-        "counts": {str(k): v for k, v in checks["counts"].items()}, "problems": problems, "ready": not problems, "category_terms": terms, "needs_category_terms": not terms,
+        "counts": {str(k): v for k, v in checks["counts"].items()}, "problems": problems, "ready": not problems and bool(terms), "category_terms": terms, "needs_category_terms": not terms,
         "competitors": allowed, "generated_on": draft.get("generated_on"),
     }
 
@@ -325,7 +324,7 @@ def approve(category_id: str, revision: int, actor: str) -> int:
         raise repo.StaleDraft(category_id)
     shown = _view(category_id, draft)
     if not shown["ready"]:
-        raise ChecksFailed(shown["problems"])
+        raise ChecksFailed([*shown["problems"], *([NO_TERMS] if shown["needs_category_terms"] else [])])
     version = repo.approve_draft(category_id, revision, actor)
     logger.info("Category %s: question set version %s approved by %s", category_id, version, actor)
     return version

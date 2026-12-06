@@ -130,9 +130,10 @@ class CategoryWordsTests(DatabaseTestCase):
         shown = question_review.view(self.category_id)
         self.assertTrue(shown["needs_category_terms"])
         self.assertFalse(shown["ready"])
-        self.assertIn("This kind of product has no category words yet. Write them first.", shown["problems"])
-        with self.assertRaises(question_review.ChecksFailed):
+        self.assertNotIn(question_review.NO_TERMS, shown["problems"])  # it is not a question that failed
+        with self.assertRaises(question_review.ChecksFailed) as refused:
             question_review.approve(self.category_id, shown["revision"], "founder")
+        self.assertIn(question_review.NO_TERMS, refused.exception.problems)
 
     def test_the_words_are_saved_from_a_comma_list_and_a_bad_list_is_refused(self):
         self.assertEqual(question_review.set_category_terms(self.category_id, " accounting software, bookkeeping ,, accounting "), ["accounting software", "bookkeeping", "accounting"])
@@ -268,7 +269,25 @@ class CustomerQuestionTests(TrackingCase):
         self.assertIn("Tier 2 needs 2 questions that ask how to do something.", changed["problems"])
         from api.admin_text import zh
 
-        self.assertTrue(zh("Tier 2 needs 2 questions that ask how to do something."))
+        self.assertEqual(zh("Tier 2 needs 2 questions that ask how to do something."), "第二档需要 2 道“怎么做”的题。")
+        self.assertEqual(zh("No usable question came out. Please try again."), "没有生成出能用的题。请再试一次。")
+
+    def test_a_saved_draft_and_a_new_question_need_the_profile_and_the_words_too(self):
+        self.confirm_competitors()
+        _, shown = self.make()
+        facts.delete_fact(self.workspace_id, "who_it_is_for")
+        self.assertIn(tracking_questions.NO_ICP, tracking_questions.view(self.workspace_id)["problems"])
+        self.assertFalse(tracking_questions.view(self.workspace_id)["ready"])
+        with self.assertRaises(tracking_questions.NotReady):
+            tracking_questions.regenerate_question(self.workspace_id, 16, shown["revision"], "anna", ask_one=lambda *a: "x", review=lambda *a, **k: [])
+        facts.put_fact(self.workspace_id, "who_it_is_for", PROFILE, "https://feroot.com", "founder")
+        with session_scope() as session:
+            from shared.db.models import CategoryCompetitors
+
+            session.get(CategoryCompetitors, self.category_id).category_terms = []
+        self.assertIn(tracking_questions.NO_CATEGORY_TERMS, tracking_questions.view(self.workspace_id)["problems"])
+        with self.assertRaises(tracking_questions.NotReady):
+            tracking_questions.regenerate_question(self.workspace_id, 16, shown["revision"], "anna", ask_one=lambda *a: "x", review=lambda *a, **k: [])
 
     def test_the_kind_of_product_needs_category_words(self):
         self.confirm_competitors()
