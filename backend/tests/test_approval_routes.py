@@ -34,7 +34,7 @@ FEROOT = json.loads((Path(__file__).parent / "fixtures" / "feroot_diagnosis.json
 class ApprovalCase(DraftCase):
     def setUp(self):
         super().setUp()
-        patcher = patch("api.fact_routes.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret"))
+        patcher = patch("api.auth.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret"))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -78,7 +78,7 @@ class GuardTests(ApprovalCase):
             self.assertEqual(self.api(method, path, {}, token="wrong")[0], 401, path)
 
     def test_every_route_is_off_when_no_admin_token_is_set(self):
-        with patch("api.fact_routes.settings", Settings(perplexity_api_key=None, deepseek_api_key=None)):
+        with patch("api.auth.settings", Settings(perplexity_api_key=None, deepseek_api_key=None)):
             for method, path in self.ROUTES:
                 self.assertEqual(self.api(method, path, {})[0], 503, path)
 

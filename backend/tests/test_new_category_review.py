@@ -233,7 +233,7 @@ class LeaveAnEmailTests(DatabaseTestCase):
 
 class AdminCountTests(DatabaseTestCase):
     def test_the_question_set_list_has_the_number_of_new_categories_that_wait(self):
-        with patch("api.fact_routes.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret")):
+        with patch("api.auth.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret")):
             _, _, body = call(api_main.app, "GET", "/api/admin/question-sets/categories", None, {"X-Admin-Token": "secret"})
         self.assertEqual(body["waiting_new_categories"], 0)
 

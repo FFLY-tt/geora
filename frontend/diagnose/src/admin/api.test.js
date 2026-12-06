@@ -1,7 +1,7 @@
 // The calls of the admin page. A fake fetch stands in for the server, so nothing leaves the machine.
 import { afterEach, beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AdminError, adminApi } from './api.js'
+import { AdminError, SESSION, adminApi, authStatus } from './api.js'
 
 let calls
 let reply
@@ -157,5 +157,28 @@ describe('the question sets', () => {
   test('a draft that someone else changed gives the words of the server and is not hidden', async () => {
     reply = () => ({ ok: false, status: 409, json: async () => ({ detail: 'Someone changed this draft. Please reload the page and look again.' }) })
     await assert.rejects(adminApi('secret').approveDraft('crm', 1, 'admin'), (error) => error.status === 409 && /Someone changed this draft/.test(error.message))
+  })
+})
+
+describe('a signed in browser', () => {
+  test('sends no token and lets the cookie work', async () => {
+    await adminApi(SESSION).facts(3)
+    assert.equal(calls[0].headers['X-Admin-Token'], undefined)
+  })
+
+  test('an ended login and a refused account are said in plain words', async () => {
+    reply = () => ({ ok: false, status: 401, json: async () => ({ detail: 'x' }) })
+    await assert.rejects(adminApi(SESSION).facts(3), (error) => error instanceof AdminError && error.message.includes('登录已经过期'))
+    reply = () => ({ ok: false, status: 403, json: async () => ({ detail: 'x' }) })
+    await assert.rejects(adminApi(SESSION).facts(3), (error) => error.message.includes('不能用后台'))
+  })
+
+  test('the status of the login is read, and a server that is down means not set up', async () => {
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ configured: true, signed_in: true, role: 'owner' }) })
+    assert.equal((await authStatus()).role, 'owner')
+    globalThis.fetch = async () => {
+      throw new Error('down')
+    }
+    assert.deepEqual(await authStatus(), { configured: false, signed_in: false })
   })
 })

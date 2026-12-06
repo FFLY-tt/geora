@@ -1,21 +1,18 @@
 """
 Routes of the fact library and the brand voice of a workspace, and the check of a draft against the facts.
 
-There is no login yet (T4.1). Until then these routes only work with the header X-Admin-Token equal to ADMIN_TOKEN
-in the environment. Without ADMIN_TOKEN they answer 503, so a new install is closed by default. The front end form
-comes with the approval page (T2.5).
+Who may use them is decided in api/auth.py: an owner, or a member of this workspace. Anyone else gets 404.
 """
 
 import asyncio
 import logging
-import secrets
 
 from api.admin_text import AdminRoute
-from fastapi import APIRouter, Depends, Header, HTTPException
+from api.auth import require_workspace
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from agent import fact_check
-from shared.config import settings
 from shared.db.models import Workspace
 from shared.db.repositories import facts
 from shared.db.session import session_scope
@@ -24,15 +21,7 @@ from shared import providers
 logger = logging.getLogger(__name__)
 
 
-def require_admin(x_admin_token: str | None = Header(default=None)) -> None:
-    expected = settings.admin_token_value()
-    if not expected:
-        raise HTTPException(status_code=503, detail="This is not turned on.")
-    if not x_admin_token or not secrets.compare_digest(x_admin_token.encode(), expected.encode()):
-        raise HTTPException(status_code=401, detail="The admin token is wrong.")
-
-
-router = APIRouter(prefix="/api/admin/workspaces/{workspace_id}", dependencies=[Depends(require_admin)], route_class=AdminRoute)
+router = APIRouter(prefix="/api/admin/workspaces/{workspace_id}", dependencies=[Depends(require_workspace)], route_class=AdminRoute)
 
 
 def _workspace_exists(workspace_id: int) -> bool:

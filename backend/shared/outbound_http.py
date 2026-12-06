@@ -311,6 +311,10 @@ def _blocked_address_error(error: BaseException | None) -> BlockedAddressError |
     return None
 
 
+class FormBody(dict):
+    """Pass one as `json` to send it as a form (application/x-www-form-urlencoded), as the token address of Google wants."""
+
+
 # --- the client -----------------------------------------------------------------------------
 
 
@@ -471,8 +475,9 @@ class OutboundClient:
         try:
             for _hop in range(self.settings.max_redirects + 1):
                 self._check_url(current_url)
+                body = {"data": dict(current_json)} if isinstance(current_json, FormBody) else {"json": current_json}
                 response = session.request(
-                    current_method, current_url, headers=current_headers, json=current_json,
+                    current_method, current_url, headers=current_headers, **body,
                     timeout=(self.settings.connect_timeout_seconds, read_timeout),
                     allow_redirects=False, stream=True,
                 )

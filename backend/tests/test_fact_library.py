@@ -237,7 +237,7 @@ class FactRoutesTests(FactCase):
 
     def setUp(self):
         super().setUp()
-        patcher = patch("api.fact_routes.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret"))
+        patcher = patch("api.auth.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret"))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -245,7 +245,7 @@ class FactRoutesTests(FactCase):
         base = f"/api/admin/workspaces/{self.workspace}/facts"
         self.assertEqual(self._call("GET", base, token=None)[0], 401)
         self.assertEqual(self._call("GET", base, token="wrong")[0], 401)
-        with patch("api.fact_routes.settings", Settings(perplexity_api_key=None, deepseek_api_key=None)):
+        with patch("api.auth.settings", Settings(perplexity_api_key=None, deepseek_api_key=None)):
             self.assertEqual(self._call("GET", base)[0], 503)  # not turned on at all
         self.assertEqual(self._call("GET", base)[0], 200)
 

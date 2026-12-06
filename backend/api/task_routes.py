@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from api.admin_text import AdminRoute
-from api.fact_routes import require_admin
+from api.auth import require_admin, require_task, require_workspace
 from agent import draft_writer
 from agent.connectors import wordpress
 from shared import secret_box, task_states
@@ -25,7 +25,10 @@ from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)], route_class=AdminRoute)
+router = APIRouter(prefix="/api/admin", route_class=AdminRoute)
+OWNER = [Depends(require_admin)]
+WORKSPACE = [Depends(require_workspace)]
+TASK = [Depends(require_task)]
 
 STATUS_NAMES = task_states.ALL_STATES
 NEED_REASON = "Please say why you reject this draft."
@@ -140,7 +143,7 @@ def _detail(task_id: str) -> dict:
 # -- what the page needs to pick from --
 
 
-@router.get("/workspaces")
+@router.get("/workspaces", dependencies=OWNER)
 async def list_workspaces() -> dict:
     def read() -> list[dict]:
         with session_scope() as session:
@@ -150,7 +153,7 @@ async def list_workspaces() -> dict:
     return {"workspaces": await asyncio.to_thread(read)}
 
 
-@router.get("/diagnoses")
+@router.get("/diagnoses", dependencies=OWNER)
 async def recent_diagnoses(limit: int = 20) -> dict:
     return {"diagnoses": await asyncio.to_thread(results.recent, max(1, min(limit, 100)))}
 
@@ -158,7 +161,7 @@ async def recent_diagnoses(limit: int = 20) -> dict:
 # -- planning --
 
 
-@router.post("/workspaces/{workspace_id}/plan", status_code=202)
+@router.post("/workspaces/{workspace_id}/plan", status_code=202, dependencies=OWNER)
 async def plan_diagnosis(workspace_id: int, body: PlanBody) -> dict:
     """Plan the tasks of a saved diagnosis. Asking again for the same diagnosis shares the job that is waiting, or adds no task."""
     await _need_workspace(workspace_id)
@@ -171,7 +174,7 @@ async def plan_diagnosis(workspace_id: int, body: PlanBody) -> dict:
     return {"job": _job_json(job), "created": created}
 
 
-@router.get("/workspaces/{workspace_id}/tasks")
+@router.get("/workspaces/{workspace_id}/tasks", dependencies=WORKSPACE)
 async def list_tasks(workspace_id: int, status: str | None = None) -> dict:
     await _need_workspace(workspace_id)
     if status and status not in STATUS_NAMES:
@@ -181,7 +184,7 @@ async def list_tasks(workspace_id: int, status: str | None = None) -> dict:
     return {"tasks": [_summary(t) for t in found], "jobs": [_job_json(j) for j in jobs], "states": list(STATUS_NAMES)}
 
 
-@router.get("/tasks/{task_id}")
+@router.get("/tasks/{task_id}", dependencies=TASK)
 async def read_task(task_id: str) -> dict:
     return await asyncio.to_thread(_detail, task_id)
 
@@ -189,7 +192,7 @@ async def read_task(task_id: str) -> dict:
 # -- writing --
 
 
-@router.post("/tasks/{task_id}/write", status_code=202)
+@router.post("/tasks/{task_id}/write", status_code=202, dependencies=TASK)
 async def request_draft(task_id: str) -> dict:
     """Ask for the draft of a proposed task. A second ask shares the job that is waiting. A task that has a draft is not written again."""
     task = await asyncio.to_thread(_task_or_404, task_id)
@@ -207,7 +210,7 @@ async def request_draft(task_id: str) -> dict:
     return {"job": _job_json(job), "created": created}
 
 
-@router.post("/tasks/{task_id}/retry", status_code=202)
+@router.post("/tasks/{task_id}/retry", status_code=202, dependencies=TASK)
 async def retry_task(task_id: str) -> dict:
     """Start again a task that failed while its draft was being written. Steps that were done are not done or paid for again."""
     task = await asyncio.to_thread(_task_or_404, task_id)
@@ -228,7 +231,7 @@ async def retry_task(task_id: str) -> dict:
     return await asyncio.to_thread(_detail, task_id)
 
 
-@router.put("/tasks/{task_id}/draft")
+@router.put("/tasks/{task_id}/draft", dependencies=TASK)
 async def edit_draft(task_id: str, body: EditBody) -> dict:
     """Save the words as a new version. The old version stays. The page must send the version it edited."""
     changes = {k: v for k, v in (("title", body.title), ("description", body.description), ("body", body.body)) if v is not None}
@@ -249,14 +252,14 @@ async def edit_draft(task_id: str, body: EditBody) -> dict:
 # -- WordPress --
 
 
-@router.get("/workspaces/{workspace_id}/wordpress")
+@router.get("/workspaces/{workspace_id}/wordpress", dependencies=WORKSPACE)
 async def read_wordpress(workspace_id: int) -> dict:
     await _need_workspace(workspace_id)
     site = await asyncio.to_thread(wordpress_repo.get_public, workspace_id)
     return {"wordpress": site.as_dict() if site else None}
 
 
-@router.put("/workspaces/{workspace_id}/wordpress")
+@router.put("/workspaces/{workspace_id}/wordpress", dependencies=WORKSPACE)
 async def connect_wordpress(workspace_id: int, body: WordpressBody) -> dict:
     """Save the WordPress site of a company. The application password is encrypted and never returned."""
     await _need_workspace(workspace_id)
@@ -273,7 +276,7 @@ async def connect_wordpress(workspace_id: int, body: WordpressBody) -> dict:
     return {"wordpress": saved.as_dict()}
 
 
-@router.delete("/workspaces/{workspace_id}/wordpress")
+@router.delete("/workspaces/{workspace_id}/wordpress", dependencies=WORKSPACE)
 async def disconnect_wordpress(workspace_id: int) -> dict:
     await _need_workspace(workspace_id)
     if not await asyncio.to_thread(wordpress_repo.delete, workspace_id):
@@ -281,7 +284,7 @@ async def disconnect_wordpress(workspace_id: int) -> dict:
     return {"wordpress": None}
 
 
-@router.post("/tasks/{task_id}/publish", status_code=202)
+@router.post("/tasks/{task_id}/publish", status_code=202, dependencies=TASK)
 async def publish_task(task_id: str) -> dict:
     """Publish an approved task to the WordPress site of its company. Pressing twice shares one job. Nothing else can publish."""
     task = await asyncio.to_thread(_task_or_404, task_id)
@@ -315,7 +318,7 @@ async def _decide(task_id: str, decision: str, approver: str, version: int, reas
     return await asyncio.to_thread(_detail, task_id)
 
 
-@router.post("/tasks/{task_id}/approve")
+@router.post("/tasks/{task_id}/approve", dependencies=TASK)
 async def approve(task_id: str, body: ApproveBody) -> dict:
     task = await asyncio.to_thread(_task_or_404, task_id)
     draft = (task.content or {}).get("draft")
@@ -326,7 +329,7 @@ async def approve(task_id: str, body: ApproveBody) -> dict:
     return await _decide(task_id, "approved", body.approver, body.version)
 
 
-@router.post("/tasks/{task_id}/reject")
+@router.post("/tasks/{task_id}/reject", dependencies=TASK)
 async def reject(task_id: str, body: RejectBody) -> dict:
     if not body.reason.strip():
         raise HTTPException(status_code=422, detail=NEED_REASON)

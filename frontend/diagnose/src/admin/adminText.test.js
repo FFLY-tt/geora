@@ -234,6 +234,18 @@ describe('the other pages', () => {
   test('the token page and a bare draft are plain', () => {
     assertClean(visibleText(renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: '', checking: false }))).ours, 'token page')
     assertClean(visibleText(renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: '口令不对。', checking: false }))).ours, 'token error')
+    const gates = {
+      'login is set up': { configured: true, signed_in: false },
+      'login is not set up': { configured: false, signed_in: false },
+    }
+    for (const [name, login] of Object.entries(gates)) {
+      const text = visibleText(renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: '这个邮箱还没有被邀请。请找团队要邀请。', checking: false, login }))).ours
+      assertClean(text, `token page, ${name}`)
+    }
+    const set = renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: '', checking: false, login: gates['login is set up'] }))
+    assert.ok(set.includes('href="/api/auth/login"') && set.includes('用 Google 账号登录'))
+    const notSet = renderToStaticMarkup(createElement(TokenGate, { onToken: noop, error: '', checking: false, login: gates['login is not set up'] }))
+    assert.ok(notSet.includes('登录还没设置好') && !notSet.includes('/api/auth/login'))
     assert.match(renderToStaticMarkup(createElement(Markdown, { text: '## Hi', claims: [] })), /<h3>/)
   })
 

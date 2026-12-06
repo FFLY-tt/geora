@@ -768,3 +768,69 @@ class UsageCounter(Base):
     count: Mapped[int] = mapped_column(Integer, server_default="0")
 
     __table_args__ = (CheckConstraint("count >= 0", name="count_not_negative"),)
+
+
+class User(Base):
+    """A person who can sign in. `owner` is the founder or the team (they open /admin); `member` is a customer."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    # Lower case. One user for each email.
+    email: Mapped[str] = mapped_column(Text, unique=True)
+    name: Mapped[str] = mapped_column(Text, server_default="")
+    # The id Google gives the person ("sub"). Set at the first login and checked at every next one.
+    google_sub: Mapped[str | None] = mapped_column(Text, unique=True)
+    role: Mapped[str] = mapped_column(Text, server_default="member")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("role IN ('owner', 'member')", name="role_known"),
+        CheckConstraint("email = lower(btrim(email)) AND email <> ''", name="email_clean"),
+    )
+
+
+class WorkspaceMember(Base):
+    """An invitation and a membership in one: this email may sign in and see this workspace. One user can be in many workspaces."""
+
+    __tablename__ = "workspace_members"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    email: Mapped[str] = mapped_column(Text)
+    invited_by: Mapped[str] = mapped_column(Text, server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "email", name="uq_workspace_members_workspace_id_email"),
+        Index("ix_workspace_members_email", "email"),
+        CheckConstraint("email = lower(btrim(email)) AND email <> ''", name="email_clean"),
+    )
+
+
+class LoginSession(Base):
+    """A signed in browser. The cookie holds a random token; only its hash is kept here, so a copy of the table cannot sign anyone in."""
+
+    __tablename__ = "login_sessions"
+
+    token_hash: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_login_sessions_user_id", "user_id"), Index("ix_login_sessions_expires_at", "expires_at"))
+
+
+class OAuthLogin(Base):
+    """One login that has started and not come back yet. It is used once: the callback deletes the row."""
+
+    __tablename__ = "oauth_logins"
+
+    state_hash: Mapped[str] = mapped_column(Text, primary_key=True)
+    code_verifier: Mapped[str] = mapped_column(Text)
+    nonce: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_oauth_logins_expires_at", "expires_at"),)

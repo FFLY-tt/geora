@@ -253,7 +253,7 @@ class StoredPointsTests(WeeklyCase):
         from api import main as api_main
         from tests._asgi import call
 
-        with patch("api.fact_routes.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret")):
+        with patch("api.auth.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, admin_token="secret")):
             self.start_tracking()
             self.week(0, lambda q: False)
             status, _, state = call(api_main.app, "GET", f"/api/admin/workspaces/{self.workspace_id}/tracking", None, {"X-Admin-Token": "secret"})
