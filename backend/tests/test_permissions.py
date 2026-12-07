@@ -39,7 +39,7 @@ class PermissionCase(LoginCase):
         return call(api_main.app, method, path, body, headers={"cookie": cookie} if cookie else None)
 
     def waiting_task(self, workspace_id: int) -> str:
-        draft = {"title": "A good title", "description": "About it.", "body": "A body with no open fact.", "unsupported_claims": []}
+        draft = {"title": "A good title", "description": "About it.", "body": "A body with no open fact.", "unsupported_claims": [], "claims_checked": 2}
         task = tasks.create("blog_post", workspace_id, "Task", {"draft": draft})
         tasks.move(task.id, task_states.DRAFTED)
         tasks.move(task.id, task_states.AWAITING_APPROVAL)
@@ -80,63 +80,59 @@ class SpendingIsForOwnersTests(PermissionCase):
         for method, path, body in self.paid_routes(self.one, task_id):
             self.assertNotEqual(self.send(self.founder, method, path, body)[0], 403, f"{method} {path}")
 
-    def test_a_member_of_another_workspace_still_gets_404_and_not_a_hint(self):
+    def test_a_member_gets_403_and_not_a_hint_about_another_workspace(self):
         task_id = self.waiting_task(self.two)
-        self.assertEqual(self.send(self.ana, "POST", f"/api/admin/workspaces/{self.two}/tracking/brand-check", {"actor": "x"})[0], 404)
-        self.assertEqual(self.send(self.ana, "POST", f"/api/admin/tasks/{task_id}/write")[0], 404)
+        self.assertEqual(self.send(self.ana, "POST", f"/api/admin/workspaces/{self.two}/tracking/brand-check", {"actor": "x"})[0], 403)
+        self.assertEqual(self.send(self.ana, "POST", f"/api/admin/tasks/{task_id}/write")[0], 403)
 
-    def test_a_member_still_reads_their_own_workspace(self):
+    def test_a_member_does_not_read_the_admin_routes_of_their_own_workspace_either(self):
         task_id = self.waiting_task(self.one)
         for path in (f"/api/admin/workspaces/{self.one}/tasks", f"/api/admin/tasks/{task_id}", f"/api/admin/workspaces/{self.one}/tracking",
                      f"/api/admin/workspaces/{self.one}/tracking/brand-checks", f"/api/admin/workspaces/{self.one}/facts"):
-            self.assertEqual(self.send(self.ana, "GET", path)[0], 200, path)
+            self.assertEqual(self.send(self.ana, "GET", path)[0], 403, path)
+            self.assertEqual(self.send(self.founder, "GET", path)[0], 200, path)
 
 
 class DecisionTests(PermissionCase):
-    def test_a_member_approves_and_the_name_is_the_signed_in_one_whatever_the_request_says(self):
+    def test_a_member_cannot_decide_or_publish_through_the_admin_routes(self):
         task_id = self.waiting_task(self.one)
-        status, _, _ = self.send(self.ana, "POST", f"/api/admin/tasks/{task_id}/approve", {"version": 1, "approver": "The Founder"})
-        self.assertEqual(status, 200)
-        approval = tasks.get_approval(task_id)
-        self.assertEqual((approval.approver, approval.decision), ("ana@acme.example", "approved"))
-        with session_scope() as session:
-            ana = session.scalar(select(User).where(User.email == "ana@acme.example"))
-            self.assertEqual(session.scalar(select(Approval.user_id).where(Approval.task_id == task_id)), ana.id)
+        for path, body in ((f"/api/admin/tasks/{task_id}/approve", {"version": 1}), (f"/api/admin/tasks/{task_id}/reject", {"version": 1, "reason": "No."}),
+                           (f"/api/admin/tasks/{task_id}/publish", None)):
+            self.assertEqual(self.send(self.ana, "POST", path, body)[0], 403, path)
+        self.assertIsNone(tasks.get_approval(task_id))
+        self.assertEqual(tasks.get(task_id).status, task_states.AWAITING_APPROVAL)
 
-    def test_a_member_rejects_with_a_reason_under_their_own_name(self):
-        task_id = self.waiting_task(self.one)
-        status, _, _ = self.send(self.ana, "POST", f"/api/admin/tasks/{task_id}/reject", {"version": 1, "approver": "Someone Else", "reason": "Too long."})
-        self.assertEqual(status, 200)
-        approval = tasks.get_approval(task_id)
-        self.assertEqual((approval.approver, approval.reason, approval.decision), ("ana@acme.example", "Too long.", "rejected"))
-
-    def test_the_name_of_an_owner_is_the_signed_in_owner_too(self):
+    def test_the_name_of_an_owner_is_the_signed_in_owner_whatever_the_request_says(self):
         task_id = self.waiting_task(self.one)
         self.send(self.founder, "POST", f"/api/admin/tasks/{task_id}/approve", {"version": 1, "approver": "Ana"})
-        self.assertEqual(tasks.get_approval(task_id).approver, OWNER)
+        self.assertEqual(tasks.get_approval(task_id).approver, "A Person")
+
+    def test_the_name_shown_is_the_google_name_and_the_email_when_there_is_none(self):
+        with session_scope() as session:
+            session.execute(User.__table__.update().where(User.email == "ana@acme.example").values(name="Ana Demo"))
+            session.execute(User.__table__.update().where(User.email == "ben@other.example").values(name=""))
+        task_id = self.waiting_task(self.one)
+        self.assertEqual(self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/approve", {"version": 1})[0], 200)
+        approval = tasks.get_approval(task_id)
+        self.assertEqual(approval.approver, "Ana Demo")
+        with session_scope() as session:
+            self.assertEqual(session.scalar(select(Approval.user_id).where(Approval.task_id == task_id)), session.scalar(select(User.id).where(User.email == "ana@acme.example")))
+        other = self.waiting_task(self.two)
+        self.send(self.ben, "POST", f"/api/workspaces/{self.two}/drafts/{other}/approve", {"version": 1})
+        self.assertEqual(tasks.get_approval(other).approver, "ben@other.example")
 
     def test_the_admin_token_decides_as_admin_with_no_user(self):
         task_id = self.waiting_task(self.one)
-        status, _, _ = call(api_main.app, "POST", f"/api/admin/tasks/{task_id}/approve", {"version": 1, "approver": "Ana"}, headers={"X-Admin-Token": "secret"})
+        status, _, _ = call(api_main.app, "POST", f"/api/admin/tasks/{task_id}/approve", {"version": 1}, headers={"X-Admin-Token": "secret"})
         self.assertEqual(status, 200)
         approval = tasks.get_approval(task_id)
         self.assertEqual((approval.approver, approval.user_id), ("admin", None))
 
     def test_the_editor_of_a_draft_is_the_signed_in_owner(self):
         task_id = self.waiting_task(self.one)
-        status, _, body = self.send(self.founder, "PUT", f"/api/admin/tasks/{task_id}/draft", {"base_version": 1, "editor": "Ana", "body": "New words."})
+        status, _, body = self.send(self.founder, "PUT", f"/api/admin/tasks/{task_id}/draft", {"base_version": 1, "body": "New words."})
         self.assertEqual(status, 200)
-        self.assertEqual([v["created_by"] for v in body["versions"]][-1], OWNER)
-
-    def test_a_member_cannot_decide_on_the_task_of_another_workspace(self):
-        task_id = self.waiting_task(self.two)
-        self.assertEqual(self.send(self.ana, "POST", f"/api/admin/tasks/{task_id}/approve", {"version": 1})[0], 404)
-        self.assertEqual(tasks.get(task_id).status, task_states.AWAITING_APPROVAL)
-
-    def test_a_member_may_publish_but_only_an_approved_draft(self):
-        task_id = self.waiting_task(self.one)
-        status, _, _ = self.send(self.ana, "POST", f"/api/admin/tasks/{task_id}/publish")
-        self.assertEqual(status, 409)  # not a 403: the permission is there, the draft is not approved yet
+        self.assertEqual([v["created_by"] for v in body["versions"]][-1], "A Person")  # the name of the Google account, not the email
 
 
 class OpenToolsTests(PermissionCase):
@@ -227,33 +223,28 @@ class OpenToolsTests(PermissionCase):
         self.assertEqual(self.package(self.founder, 99999)[0], 404)
 
 
-class EveryChangeIsForOwnersTests(PermissionCase):
-    """Every route of these routers that changes something is closed to a member, found from the app itself so a new route is covered."""
+class EveryAdminRouteIsForOwnersTests(PermissionCase):
+    """Every route under /api/admin, read or change, is closed to a member. The routes are found from the app itself, so a new route is covered."""
 
-    ALLOWED_FOR_MEMBERS = {
-        ("POST", "/api/admin/tasks/{task_id}/approve"), ("POST", "/api/admin/tasks/{task_id}/reject"), ("POST", "/api/admin/tasks/{task_id}/publish"),
-        ("PUT", "/api/admin/workspaces/{workspace_id}/wordpress"), ("DELETE", "/api/admin/workspaces/{workspace_id}/wordpress"),
-    }
-    PREFIXES = ("/api/admin/workspaces/{workspace_id}/tracking", "/api/admin/workspaces/{workspace_id}/facts", "/api/admin/workspaces/{workspace_id}/brand-voice",
-                "/api/admin/workspaces/{workspace_id}/fact-check", "/api/admin/workspaces/{workspace_id}/plan", "/api/admin/tasks", "/api/admin/question-sets")
-
-    def test_a_member_gets_403_on_every_other_changing_route(self):
+    def test_a_member_gets_403_on_every_admin_route(self):
         import re
         task_id = self.waiting_task(self.one)
         checked = 0
         for route in api_main.app.routes:
             path = getattr(route, "path", "")
-            if not path.startswith(self.PREFIXES):
+            if not path.startswith("/api/admin"):
                 continue
-            for method in getattr(route, "methods", set()) - {"GET", "HEAD", "OPTIONS"}:
-                if (method, path) in self.ALLOWED_FOR_MEMBERS:
-                    continue
+            for method in getattr(route, "methods", set()) - {"HEAD", "OPTIONS"}:
                 url = re.sub(r"\{workspace_id\}", str(self.one), path)
                 url = re.sub(r"\{task_id\}", task_id, url)
                 url = re.sub(r"\{[a-z_]+\}", "1", url)
                 self.assertEqual(self.send(self.ana, method, url, {})[0], 403, f"{method} {path}")
                 checked += 1
-        self.assertGreater(checked, 30)
+        self.assertGreater(checked, 50)
+
+    def test_nobody_signed_out_reaches_an_admin_route(self):
+        for path in (f"/api/admin/workspaces/{self.one}/facts", "/api/admin/workspaces", "/api/admin/question-sets/categories"):
+            self.assertIn(self.send(None, "GET", path)[0], (401, 503), path)
 
 
 class DiagnosisLinkTests(PermissionCase):

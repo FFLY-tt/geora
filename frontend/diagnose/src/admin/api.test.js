@@ -67,9 +67,9 @@ describe('the facts of a company', () => {
 describe('the decision', () => {
   test('the approval says whether the person checked the claims, and never by accident', async () => {
     const api = adminApi('secret')
-    await api.approve('t1', 2, 'founder', true)
-    await api.approve('t1', 2, 'founder')
-    assert.deepEqual(calls[0].body, { version: 2, approver: 'founder', confirmed_unsupported_claims: true })
+    await api.approve('t1', 2, true)
+    await api.approve('t1', 2)
+    assert.deepEqual(calls[0].body, { version: 2, confirmed_unsupported_claims: true })
     assert.equal(calls[1].body.confirmed_unsupported_claims, false)
   })
 })

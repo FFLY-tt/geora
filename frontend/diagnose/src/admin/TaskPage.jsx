@@ -25,7 +25,6 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
   const [editing, setEditing] = useState(false)
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
-  const [name, setName] = useState('admin')
   const [checked, setChecked] = useState(false)
   const [parts, setParts] = useState({ title: draft?.title ?? '', description: draft?.description ?? '', body: draft?.body ?? '' })
   const claims = draft?.unsupported_claims ?? []
@@ -39,7 +38,7 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
     setEditing(true)
   }
   const save = async () => {
-    if (await onSave(name, parts)) setEditing(false)
+    if (await onSave(parts)) setEditing(false)
   }
 
   return (
@@ -183,10 +182,6 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
                 正文
                 <textarea rows={22} value={parts.body} onChange={(event) => setParts({ ...parts, body: event.target.value })} />
               </label>
-              <label>
-                你的名字
-                <input value={name} onChange={(event) => setName(event.target.value)} />
-              </label>
               <div className="actions">
                 <button type="submit" className="button button-main" disabled={busy}>
                   存成新的一份
@@ -281,7 +276,7 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
                   className="edit-form"
                   onSubmit={(event) => {
                     event.preventDefault()
-                    onReject(name, reason)
+                    onReject(reason)
                   }}
                 >
                   <label>
@@ -305,7 +300,7 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
                     </label>
                   ) : null}
                   {hasMarker ? <span className="notice notice-bad">批准以前，请把缺的事实补上，或者把标记删掉。</span> : null}
-                  <button type="button" className="button button-main" disabled={busy || hasMarker || (claims.length > 0 && !checked)} onClick={() => onApprove(name, claims.length > 0 && checked)}>
+                  <button type="button" className="button button-main" disabled={busy || hasMarker || (claims.length > 0 && !checked)} onClick={() => onApprove(claims.length > 0 && checked)}>
                     批准这份稿子
                   </button>
                   <button type="button" className="button" disabled={busy} onClick={() => setRejecting(true)}>

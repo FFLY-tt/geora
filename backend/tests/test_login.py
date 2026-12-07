@@ -343,6 +343,8 @@ class MembersScriptTests(LoginCase):
 
 
 class IsolationTests(LoginCase):
+    """A member never reaches /api/admin. The walls between two customers are tested on the customer routes (test_customer_routes.py)."""
+
     def setUp(self):
         super().setUp()
         self.one = self.new_workspace("One", "one.example")
@@ -357,45 +359,29 @@ class IsolationTests(LoginCase):
     def get(self, cookie, path):
         return call(api_main.app, "GET", path, headers={"cookie": cookie})
 
-    def test_each_sees_their_own_workspace(self):
-        for path in (f"/api/admin/workspaces/{self.one}/facts", f"/api/admin/workspaces/{self.one}/tasks", f"/api/admin/tasks/{self.task_one}",
-                     f"/api/admin/workspaces/{self.one}/tracking/brand-checks", f"/api/admin/workspaces/{self.one}/tracking"):
-            self.assertIn(self.get(self.ana, path)[0], (200,), path)
+    def test_a_member_gets_403_on_the_admin_routes_of_their_own_and_of_another_workspace(self):
+        for workspace, task in ((self.one, self.task_one), (self.two, self.task_two), (9999, self.task_one)):
+            for path in (f"/api/admin/workspaces/{workspace}/facts", f"/api/admin/workspaces/{workspace}/brand-voice", f"/api/admin/workspaces/{workspace}/tasks",
+                         f"/api/admin/tasks/{task}", f"/api/admin/workspaces/{workspace}/tracking", f"/api/admin/workspaces/{workspace}/tracking/brand-checks",
+                         f"/api/admin/workspaces/{workspace}/wordpress"):
+                self.assertEqual(self.get(self.ana, path)[0], 403, path)
+        self.assertEqual(self.get(self.ben, f"/api/admin/workspaces/{self.one}/facts")[0], 403)
 
-    def test_nobody_sees_the_workspace_of_the_other_and_the_answer_is_404(self):
-        for path in (f"/api/admin/workspaces/{self.two}/facts", f"/api/admin/workspaces/{self.two}/brand-voice", f"/api/admin/workspaces/{self.two}/tasks",
-                     f"/api/admin/tasks/{self.task_two}", f"/api/admin/workspaces/{self.two}/tracking", f"/api/admin/workspaces/{self.two}/tracking/brand-checks",
-                     f"/api/admin/workspaces/{self.two}/wordpress", f"/api/admin/workspaces/{9999}/facts"):
-            status, _, body = self.get(self.ana, path)
-            self.assertEqual(status, 404, path)
-        self.assertEqual(self.get(self.ben, f"/api/admin/workspaces/{self.one}/facts")[0], 404)
-        self.assertEqual(self.get(self.ben, f"/api/admin/tasks/{self.task_one}")[0], 404)
-
-    def test_the_answer_for_a_workspace_of_another_is_the_same_as_for_one_that_does_not_exist(self):
-        other = self.get(self.ana, f"/api/admin/workspaces/{self.two}/facts")
-        missing = self.get(self.ana, "/api/admin/workspaces/9999/facts")
-        self.assertEqual((other[0], other[2]), (missing[0], missing[2]))
-
-    def test_nobody_changes_the_workspace_of_the_other(self):
+    def test_a_member_changes_nothing_through_the_admin_routes(self):
         body = {"value": "Hacked", "source": "x", "added_by": "ana"}
-        self.assertEqual(call(api_main.app, "PUT", f"/api/admin/workspaces/{self.two}/facts/pricing", body, headers={"cookie": self.ana})[0], 404)
-        self.assertEqual(call(api_main.app, "DELETE", f"/api/admin/workspaces/{self.two}/facts/pricing", headers={"cookie": self.ana})[0], 404)
-        self.assertEqual(call(api_main.app, "POST", f"/api/admin/workspaces/{self.two}/tracking/brand-check", {"actor": "ana"}, headers={"cookie": self.ana})[0], 404)
-        self.assertEqual(call(api_main.app, "POST", f"/api/admin/tasks/{self.task_two}/approve", {"approved_by": "ana"}, headers={"cookie": self.ana})[0], 404)
-        self.assertEqual(call(api_main.app, "POST", f"/api/admin/tasks/{self.task_two}/reject", {"reason": "no", "rejected_by": "ana"}, headers={"cookie": self.ana})[0], 404)
+        self.assertEqual(call(api_main.app, "PUT", f"/api/admin/workspaces/{self.two}/facts/pricing", body, headers={"cookie": self.ana})[0], 403)
+        self.assertEqual(call(api_main.app, "DELETE", f"/api/admin/workspaces/{self.two}/facts/pricing", headers={"cookie": self.ana})[0], 403)
+        self.assertEqual(call(api_main.app, "POST", f"/api/admin/workspaces/{self.two}/tracking/brand-check", {"actor": "ana"}, headers={"cookie": self.ana})[0], 403)
+        self.assertEqual(call(api_main.app, "POST", f"/api/admin/tasks/{self.task_two}/approve", {"version": 1}, headers={"cookie": self.ana})[0], 403)
+        self.assertEqual(call(api_main.app, "POST", f"/api/admin/tasks/{self.task_two}/reject", {"version": 1, "reason": "no"}, headers={"cookie": self.ana})[0], 403)
         self.assertEqual(facts.get_fact(self.two, "pricing").value, "Paid")
         self.assertEqual(tasks.get(self.task_two).status, "proposed")
 
-    def test_a_member_of_two_workspaces_sees_both_and_the_founder_sees_all(self):
-        users.add_member(self.two, "ana@one.example", "test")
-        self.assertEqual(self.get(self.ana, f"/api/admin/workspaces/{self.two}/facts")[0], 200)
+    def test_the_founder_reads_every_workspace(self):
         founder = self.sign_in(OWNER)
         for workspace in (self.one, self.two):
             self.assertEqual(self.get(founder, f"/api/admin/workspaces/{workspace}/facts")[0], 200)
-
-    def test_a_removed_member_loses_the_workspace_at_once(self):
-        users.remove_member(self.one, "ana@one.example")
-        self.assertEqual(self.get(self.ana, f"/api/admin/workspaces/{self.one}/facts")[0], 404)
+        self.assertEqual(self.get(founder, "/api/admin/workspaces/9999/facts")[0], 404)
 
     def test_planning_is_for_the_team_only(self):
         status, _, _ = call(api_main.app, "POST", f"/api/admin/workspaces/{self.one}/plan", {"diagnosis_id": "x"}, headers={"cookie": self.ana})

@@ -2,8 +2,8 @@
 Routes of the approval page: plan the tasks of a saved diagnosis, list and read tasks, ask for a draft, edit it, and
 approve or reject it. Planning and writing run in the worker (agent_jobs), so a request only adds a job and answers at once.
 
-Every route needs a signed in person (api/auth.py). A member of the workspace may read, decide on a draft and publish an
-approved one. Starting a draft costs money, so it is for owners only. The name of the person who decides comes from the session. Nothing here sends or publishes anything outside geora: an approved task only waits for the
+Every route needs a signed in owner (api/main.py adds the check to the whole router). A customer works only through
+api/customer_routes.py. The name of the person who decides comes from the session. Nothing here sends or publishes anything outside geora: an approved task only waits for the
 publish step, which does not exist yet (T2.6).
 """
 
@@ -48,8 +48,6 @@ class PlanBody(BaseModel):
 
 class EditBody(BaseModel):
     base_version: int = Field(..., ge=1)
-    # Ignored: the name comes from the session. Kept so an old page that still sends it is not refused.
-    editor: str = Field("admin", max_length=200)
     title: str | None = Field(None, max_length=300)
     description: str | None = Field(None, max_length=1000)
     body: str | None = Field(None, max_length=60000)
@@ -57,8 +55,6 @@ class EditBody(BaseModel):
 
 class ApproveBody(BaseModel):
     version: int = Field(..., ge=1)
-    # Ignored: the name comes from the session. Kept so an old page that still sends it is not refused.
-    approver: str = Field("admin", max_length=200)
     confirmed_unsupported_claims: bool = False
 
 

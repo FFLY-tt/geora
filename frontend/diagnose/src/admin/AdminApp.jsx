@@ -284,9 +284,9 @@ export default function AdminApp() {
           onRetry={() => act(async () => setDetail(await api.current.retry(openId)))}
           onPublish={() => act(async () => setDetail(await api.current.publish(openId)))}
           onRecheck={() => act(async () => setDetail(await api.current.recheck(openId)))}
-          onSave={(name, parts) => act(async () => setDetail(await api.current.edit(openId, detail.version, name, parts)))}
-          onApprove={(name, confirmed) => act(async () => setDetail(await api.current.approve(openId, detail.version, name, confirmed)))}
-          onReject={(name, reason) => act(async () => setDetail(await api.current.reject(openId, detail.version, name, reason)))}
+          onSave={(parts) => act(async () => setDetail(await api.current.edit(openId, detail.version, parts)))}
+          onApprove={(confirmed) => act(async () => setDetail(await api.current.approve(openId, detail.version, confirmed)))}
+          onReject={(reason) => act(async () => setDetail(await api.current.reject(openId, detail.version, reason)))}
         />
       ) : openId ? (
         <p className="hint" role="status">
