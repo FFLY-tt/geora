@@ -13,7 +13,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from shared import task_states
-from shared.db.models import Approval, Task, TaskLog, TaskStep, TaskVersion
+from shared.db.models import Approval, ChangeRequest, Task, TaskLog, TaskStep, TaskVersion
 from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
@@ -40,6 +40,10 @@ class StaleVersion(Exception):
     def __init__(self, task_id: str, current: int):
         super().__init__(f"Task {task_id} is at version {current}")
         self.task_id, self.current = task_id, current
+
+
+class ChangeRequested(Exception):
+    """A customer asked for changes and the team has not answered yet, so the draft cannot be decided."""
 
 
 class NoDraft(Exception):
@@ -249,6 +253,8 @@ def decide(task_id: str, approver: str, decision: str, reason: str | None = None
             return _approval(existing), False
         if version is not None and _current_version(session, task_id) != version:
             raise StaleVersion(task_id, _current_version(session, task_id))
+        if session.scalars(select(ChangeRequest.id).where(ChangeRequest.task_id == task_id, ChangeRequest.resolved_at.is_(None))).first() is not None:
+            raise ChangeRequested(task_id)
         _move(session, row, wanted)
         approval = Approval(task_id=task_id, approver=approver, user_id=user_id, decision=decision, content_seen=dict(row.content or {}), reason=reason if decision == "rejected" else None)
         session.add(approval)

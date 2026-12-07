@@ -285,6 +285,7 @@ class DecisionTests(ApprovalCase):
     def test_approving_keeps_a_copy_of_the_version_that_was_seen_and_deciding_twice_changes_nothing(self):
         self.make_draft()
         self.edit(1, body="The words that were approved.")
+        tasks.save_check(self.task.id, 2, {"claims": 1, "unsupported": [], "check_method": "m"})
         stale = self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "approver": "founder", "confirmed_unsupported_claims": True})
         self.assertEqual(stale[0], 409)  # decided on a version that is not the newest
         self.assertEqual(self.detail()["task"]["status"], task_states.AWAITING_APPROVAL)
@@ -325,6 +326,8 @@ class DecisionTests(ApprovalCase):
         self.assertEqual(self.detail()["task"]["status"], task_states.AWAITING_APPROVAL)
         self.assertIsNone(tasks.get_approval(self.task.id))
         self.assertEqual(self.edit(1, body="Now it says 40 customers.")[0], 200)  # removing the marker opens the way
+        self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 2, "confirmed_unsupported_claims": True})[0], 422)  # but the new words need a check first
+        tasks.save_check(self.task.id, 2, {"claims": 1, "unsupported": [], "check_method": "m"})
         self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 2, "confirmed_unsupported_claims": True})[0], 200)
 
     def test_a_marker_in_the_title_the_description_or_the_schema_blocks_too(self):

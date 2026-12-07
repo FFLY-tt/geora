@@ -321,5 +321,55 @@ class DeliveredTests(CustomerCase):
         self.assertEqual(months[0]["items"][0]["id"], new)
 
 
+class ReviewFixTests(CustomerCase):
+    """The old admin routes are open to members too, so they must hold the same line as the customer routes."""
+
+    def old_approve(self, cookie, task_id, version=1, confirmed=False):
+        return self.send(cookie, "POST", f"/api/admin/tasks/{task_id}/approve", {"version": version, "confirmed_unsupported_claims": confirmed})
+
+    def test_a_member_cannot_approve_an_edited_draft_through_the_old_route(self):
+        task_id = self.waiting(self.one)
+        tasks.edit_draft(task_id, "founder@geora.test", {"body": "New words."}, 1)
+        self.assertEqual(self.old_approve(self.ana, task_id, 2)[0], 422)
+        self.assertEqual(self.old_approve(self.founder, task_id, 2)[0], 422)
+        self.assertEqual(_count(Approval), 0)
+
+    def test_a_member_cannot_confirm_claims_but_the_team_can(self):
+        claim = {"claim": "40 customers", "quote": "We have 40 customers.", "verdict": "unsupported", "reason": "No fact says so."}
+        task_id = self.waiting(self.one, {**CLEAN, "unsupported_claims": [claim]})
+        self.assertEqual(self.old_approve(self.ana, task_id, 1, True)[0], 422)
+        self.assertEqual(self.old_approve(self.founder, task_id, 1, True)[0], 200)
+
+    def test_nobody_decides_a_draft_with_an_open_change_request(self):
+        task_id = self.waiting(self.one)
+        self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/changes", {"version": 1, "reason": "Add pricing."})
+        self.assertEqual(self.old_approve(self.ana, task_id)[0], 409)
+        self.assertEqual(self.old_approve(self.founder, task_id)[0], 409)
+        self.assertEqual(self.send(self.founder, "POST", f"/api/admin/tasks/{task_id}/reject", {"version": 1, "reason": "x"})[0], 409)
+        self.assertEqual(_count(Approval), 0)
+
+    def test_a_draft_with_no_sign_of_a_check_cannot_be_approved_by_a_customer(self):
+        task_id = self.waiting(self.one, {"title": "T", "description": "D", "body": "Words."})
+        self.assertEqual(self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/approve", {"version": 1})[0], 422)
+
+    def test_a_check_of_an_unedited_draft_does_not_answer_the_request(self):
+        task_id = self.waiting(self.one)
+        self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/changes", {"version": 1, "reason": "Add pricing."})
+        self.assertEqual(self.send(self.founder, "POST", f"/api/admin/tasks/{task_id}/recheck", {})[0], 409)
+        self.assertFalse(change_requests.resolve(task_id, 1))
+        self.assertIsNotNone(change_requests.open_for(task_id))
+
+    def test_asking_after_a_decision_is_refused(self):
+        task_id = self.waiting(self.one)
+        self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/approve", {"version": 1})
+        self.assertEqual(self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/changes", {"version": 1, "reason": "Late."})[0], 409)
+        self.assertEqual(_count(ChangeRequest), 0)
+
+    def test_a_draft_the_team_has_not_handed_over_is_not_shown(self):
+        task = tasks.create("pages-for-ai", self.one, "Task", {"draft": dict(CLEAN)})
+        tasks.move(task.id, task_states.DRAFTED)
+        self.assertEqual(self.send(self.ana, "GET", f"/api/workspaces/{self.one}/drafts/{task.id}")[0], 404)
+
+
 if __name__ == "__main__":
     unittest.main()

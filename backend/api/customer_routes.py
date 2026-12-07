@@ -107,7 +107,8 @@ def _blocked(task: tasks.TaskView, asked: bool) -> str | None:
         return ASKED_TEXT
     if draft_writer.open_fact_markers(draft):
         return NEED_FACTS_TEXT
-    if draft.get("check_stale"):
+    # No sign that a check ran is the same as no check: the customer cannot approve it.
+    if draft.get("check_stale") or draft.get("claims_checked") is None:
         return STALE_CHECK_TEXT
     if draft.get("unsupported_claims"):
         return NEED_CHECK_TEXT
@@ -179,7 +180,8 @@ def _task_of(workspace_id: int, task_id: str) -> tasks.TaskView:
 def _detail(workspace_id: int, task_id: str) -> dict:
     task = _task_of(workspace_id, task_id)
     draft = _draft_of(task)
-    if not draft:
+    # A draft the team has not handed over yet is not shown.
+    if not draft or task.status in (task_states.PROPOSED, task_states.DRAFTED, task_states.FAILED):
         raise HTTPException(status_code=404, detail=NO_DRAFT_HERE)
     asked = change_requests.open_for(task_id)
     blocked = _blocked(task, asked is not None)
@@ -230,11 +232,12 @@ async def ask_for_changes(workspace_id: int, task_id: str, body: ReasonBody, per
     task = await asyncio.to_thread(_task_of, workspace_id, task_id)
     if not body.reason.strip():
         raise HTTPException(status_code=422, detail="Please say what you want us to change.")
-    if task.status != task_states.AWAITING_APPROVAL:
-        raise HTTPException(status_code=409, detail=NOT_WAITING)
-    if await asyncio.to_thread(tasks.current_version, task_id) != body.version:
-        raise HTTPException(status_code=409, detail=OLD_VERSION)
-    request, created = await asyncio.to_thread(change_requests.request, task_id, body.version, body.reason, person.name, person.user_id)
+    try:
+        request, created = await asyncio.to_thread(change_requests.request, task_id, body.version, body.reason, person.name, person.user_id)
+    except change_requests.NotWaiting:
+        raise HTTPException(status_code=409, detail=NOT_WAITING) from None
+    except change_requests.OldDraft:
+        raise HTTPException(status_code=409, detail=OLD_VERSION) from None
     tasks.log(task_id, "changes_requested", f"by {person.name}", {"version": body.version, "request": request.id, "created": created})
     logger.info("Task %s: changes %s by user %s", task_id, "asked for" if created else "were already asked for", person.user_id)
     return await asyncio.to_thread(_detail, workspace_id, task_id)

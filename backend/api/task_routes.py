@@ -10,12 +10,12 @@ publish step, which does not exist yet (T2.6).
 import asyncio
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from api.admin_text import AdminRoute
-from api.auth import Person, acting_person, require_admin, require_task, require_workspace
+from api.auth import Person, acting_person, current_user, require_admin, require_task, require_workspace, token_is_valid
 from agent import draft_writer
 from agent.connectors import wordpress
 from shared import secret_box, task_states
@@ -36,6 +36,9 @@ NEED_REASON = "Please say why you reject this draft."
 OLD_VERSION = "Someone saved a newer copy of this draft. Please reload the page and look again."
 NO_DRAFT = "This task has no draft yet."
 NEED_FACTS = "Fill in or remove every missing fact before approving."
+NEED_FRESH_CHECK = "The facts of this draft have not been checked since it was changed. Check them again first."
+ASKED_OPEN = "The customer asked for changes. Answer the request before this draft is decided."
+NEED_CHANGE_FIRST = "Change the draft first. The customer asked for changes."
 NEED_CHECK = "This draft still has claims with no fact behind them. Please confirm that you checked every one."
 
 
@@ -268,6 +271,9 @@ async def recheck_task(task_id: str) -> dict:
     if task.status not in tasks.EDITABLE_STATES or not (task.content or {}).get("draft"):
         raise HTTPException(status_code=409, detail="This draft can no longer be checked.")
     version = await asyncio.to_thread(tasks.current_version, task_id)
+    asked = await asyncio.to_thread(change_requests.open_for, task_id)
+    if asked is not None and asked.version >= version:
+        raise HTTPException(status_code=409, detail=NEED_CHANGE_FIRST)
     job, created = await asyncio.to_thread(
         agent_jobs.enqueue, "recheck_draft", task.workspace_id, f"recheck_draft:{task_id}:{version}", {"task_id": task_id, "version": version}
     )
@@ -336,6 +342,8 @@ async def _decide(task_id: str, decision: str, person: Person, version: int, rea
         raise HTTPException(status_code=422, detail=NEED_REASON) from None
     except tasks.StaleVersion:
         raise HTTPException(status_code=409, detail=OLD_VERSION) from None
+    except tasks.ChangeRequested:
+        raise HTTPException(status_code=409, detail=ASKED_OPEN) from None
     except tasks.AlreadyDecided:
         raise HTTPException(status_code=409, detail="This task already has the other decision.") from None
     except task_states.InvalidMove:
@@ -345,12 +353,17 @@ async def _decide(task_id: str, decision: str, person: Person, version: int, rea
 
 
 @router.post("/tasks/{task_id}/approve", dependencies=TASK)
-async def approve(task_id: str, body: ApproveBody, person: Person = Depends(acting_person)) -> dict:
+async def approve(task_id: str, body: ApproveBody, request: Request, person: Person = Depends(acting_person), x_admin_token: str | None = Header(default=None)) -> dict:
     task = await asyncio.to_thread(_task_or_404, task_id)
     draft = (task.content or {}).get("draft")
     if isinstance(draft, dict) and draft_writer.open_fact_markers(draft):
         raise HTTPException(status_code=422, detail=NEED_FACTS)
-    if isinstance(draft, dict) and draft.get("unsupported_claims") and not body.confirmed_unsupported_claims:
+    if isinstance(draft, dict) and draft.get("check_stale"):
+        raise HTTPException(status_code=422, detail=NEED_FRESH_CHECK)
+    # Only the team may say "I checked every claim myself". A customer cannot confirm for the team.
+    user = await current_user(request)
+    team = token_is_valid(x_admin_token) or (user is not None and user.is_owner)
+    if isinstance(draft, dict) and draft.get("unsupported_claims") and not (body.confirmed_unsupported_claims and team):
         raise HTTPException(status_code=422, detail=NEED_CHECK)
     return await _decide(task_id, "approved", person, body.version)
 

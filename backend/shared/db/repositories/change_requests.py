@@ -9,8 +9,17 @@ from datetime import datetime, timezone
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from shared.db.models import ChangeRequest
+from shared import task_states
+from shared.db.models import ChangeRequest, Task
 from shared.db.session import session_scope
+
+
+class NotWaiting(Exception):
+    """The task is not waiting for a decision, so nothing can be asked of it."""
+
+
+class OldDraft(Exception):
+    """The draft is at another version now than the one the customer looked at."""
 
 
 @dataclass(frozen=True)
@@ -35,6 +44,14 @@ def request(task_id: str, version: int, reason: str, requested_by: str, user_id:
     if not reason:
         raise ValueError("A change request needs a reason")
     with session_scope() as session:
+        # The task row is locked, so a decision and a request on the same task cannot both succeed.
+        task = session.scalars(select(Task).where(Task.id == task_id).with_for_update()).one()
+        if task.status != task_states.AWAITING_APPROVAL:
+            raise NotWaiting(task_id)
+        from shared.db.repositories import tasks as tasks_repo
+
+        if tasks_repo._current_version(session, task_id) != version:
+            raise OldDraft(task_id)
         inserted = session.scalars(
             insert(ChangeRequest)
             .values(task_id=task_id, version=version, reason=reason, requested_by=requested_by, user_id=user_id)
@@ -65,10 +82,10 @@ def history(task_id: str) -> list[ChangeRequestView]:
 
 
 def resolve(task_id: str, version: int) -> bool:
-    """Close the open request of a task with the version that answers it. False when none was open."""
+    """Close the open request of a task with the version that answers it. Only a newer version than the one the customer saw answers it. False when none was closed."""
     with session_scope() as session:
         done = session.execute(
-            update(ChangeRequest).where(ChangeRequest.task_id == task_id, ChangeRequest.resolved_at.is_(None))
+            update(ChangeRequest).where(ChangeRequest.task_id == task_id, ChangeRequest.resolved_at.is_(None), ChangeRequest.version < version)
             .values(resolved_at=datetime.now(timezone.utc), resolved_version=version)
         )
         return done.rowcount > 0
