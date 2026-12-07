@@ -334,7 +334,7 @@ class AddFactTests(CustomerCase):
         task_id = self.needing()
         status, _, body = self.add(task_id)
         self.assertEqual(status, 200)
-        fact = facts.get_fact(self.one, self.NEED)
+        fact = facts.get_fact(self.one, f"needed: {self.NEED}")
         self.assertEqual((fact.value, fact.source, fact.added_by), ("About 40.", "customer", "A Person"))
         self.assertIsNotNone(fact.checked_at)
         self.assertEqual(body["facts_given"], {self.NEED: "About 40."})
@@ -354,6 +354,15 @@ class AddFactTests(CustomerCase):
         self.assertIn("Type 2 is done.", reason)
         self.assertEqual(len(facts.list_facts(self.one)), 2)
         self.assertTrue(self.send(self.ana, "GET", f"/api/workspaces/{self.one}/drafts/{task_id}")[2]["can_add_facts"])
+
+    def test_a_fact_of_the_team_is_never_replaced_and_long_needs_do_not_share_a_name(self):
+        facts.put_fact(self.one, "pricing", "From 10 dollars.", "https://acme.example/pricing", "founder")
+        long_a, long_b = "x " * 100 + "first", "x " * 100 + "second"
+        task_id = self.waiting(self.one, {**CLEAN, "body": f"[FACT NEEDED: pricing] [FACT NEEDED: {long_a}] [FACT NEEDED: {long_b}]"})
+        for need, value in (("pricing", "Free."), (long_a, "A."), (long_b, "B.")):
+            self.assertEqual(self.add(task_id, value, need)[0], 200)
+        self.assertEqual(facts.get_fact(self.one, "pricing").value, "From 10 dollars.")
+        self.assertEqual(len(facts.list_facts(self.one)), 4)
 
     def test_only_a_fact_the_draft_asks_for_is_saved(self):
         task_id = self.needing()

@@ -417,10 +417,15 @@ def _write_step(context: StepContext) -> dict:
     }
 
 
-def _unsupported(result: dict, text: str) -> list[dict]:
+def _unsupported(result: dict, draft: dict) -> list[dict]:
     """The claims no fact supports, then the promises we never make (shared/promise_phrases.json). Both block approval the same way."""
     flagged = [{"claim": c["claim"], "quote": c["quote"], "verdict": c["verdict"], "reason": c["reason"]} for c in result["flagged"]]
-    return flagged + promise_phrases.find_in(text)
+    return flagged + promise_phrases.find_in(_promise_text(draft))
+
+
+def _promise_text(draft: dict) -> str:
+    """Every part of a draft a visitor or a search engine reads, the schema included."""
+    return "\n\n".join(str(draft[k]) for k in ("title", "description", "body", "schema") if draft.get(k))
 
 
 def _check_step(context: StepContext, written: dict) -> dict:
@@ -429,7 +434,7 @@ def _check_step(context: StepContext, written: dict) -> dict:
     # The date of the day is not a fact about the product, so a line that only says when the page was updated is not checked.
     text = "\n".join(line for line in text.splitlines() if not _LAST_UPDATED.match(line))
     result = fact_check.check_claims(context.task.workspace_id, text)
-    unsupported = _unsupported(result, text)
+    unsupported = _unsupported(result, draft)
     tasks.log(context.task.id, "draft_checked", f"{len(result['claims'])} claims, {len(unsupported)} without a fact", None)
     return {"claims": len(result["claims"]), "unsupported": unsupported, "facts_in_library": result["facts_used"], "check_method": result["method_version"]}
 
@@ -482,7 +487,7 @@ def recheck_draft(task_id: str, version: int) -> dict:
     text = "\n\n".join(x for x in (draft.get("title"), draft.get("description"), draft.get("body")) if x)
     text = "\n".join(line for line in text.splitlines() if not _LAST_UPDATED.match(line))
     result = fact_check.check_claims(task.workspace_id, text)
-    unsupported = _unsupported(result, text)
+    unsupported = _unsupported(result, draft)
     checked = {"claims": len(result["claims"]), "unsupported": unsupported, "check_method": result["method_version"]}
     stored = tasks.save_check(task_id, version, checked)
     return {**checked, "stored": stored}

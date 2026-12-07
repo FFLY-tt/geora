@@ -113,7 +113,8 @@ describe('the buttons of the draft page send the right request', () => {
   test('the save button of a fact stays off until something is written', async () => {
     drafts.t1 = needy
     const page = await open()
-    await page.click(page.find('button', 'Save this fact')[0])
+    assert.ok(page.find('button', 'Save this fact').every((button) => button.props.disabled === true))
+    await page.submit(page.find('form')[0])
     assert.deepEqual(requests, [])
   })
 

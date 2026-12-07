@@ -12,6 +12,7 @@ The words in the messages follow the customer text rules of CLAUDE.md: plain, sh
 """
 
 import asyncio
+import hashlib
 import logging
 from datetime import datetime, timezone
 
@@ -53,7 +54,7 @@ class DecisionBody(BaseModel):
 
 class FactBody(DecisionBody):
     # The words of one of the facts we still need, exactly as the draft shows them.
-    need: str = Field(..., min_length=1, max_length=300)
+    need: str = Field(..., min_length=1, max_length=2000)
     value: str = Field(..., min_length=1, max_length=2000)
 
 
@@ -74,8 +75,14 @@ async def me(request: Request) -> dict:
 
 
 def _fact_field(need: str) -> str:
-    """The name of the fact in the library: the words of the need, in one line and in lower case."""
-    return " ".join(need.split()).lower()[:200]
+    """
+    The name of the fact in the library: a fixed prefix and the words of the need, in lower case. The prefix keeps a customer's answer
+    from replacing a fact the team wrote. A long need is cut and gets a short hash, so two long needs never share a name.
+    """
+    words = " ".join(need.split()).lower()
+    if len(words) > 150:
+        words = f"{words[:150]} {hashlib.sha1(words.encode()).hexdigest()[:10]}"
+    return f"needed: {words}"
 
 
 def _facts_given(workspace_id: int, needed: list[str]) -> dict[str, str]:

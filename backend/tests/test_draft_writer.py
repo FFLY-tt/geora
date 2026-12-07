@@ -456,3 +456,7 @@ class PromiseTests(DraftCase):
         self.assertEqual(promise_phrases.find_in("Our frank talk and a grant."), [])
         self.assertEqual(len(promise_phrases.find_in("It is Guaranteed.\nFine line.\nHigh ranking pages.")), 2)
         self.assertEqual(len(promise_phrases.find_in("Exactly what you see.")), 1)
+
+    def test_a_promise_in_the_schema_is_found_too(self):
+        draft = self.run_ok([_gemini(json.dumps({**DRAFT_DATA, "schema_jsonld": '{"description": "We guarantee citations."}'})), _deepseek(CLAIMS), _deepseek(VERDICTS)])
+        self.assertTrue([c for c in draft["unsupported_claims"] if c["verdict"] == "promise"])
