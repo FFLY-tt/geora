@@ -8,7 +8,9 @@ Rules for every task (from `CLAUDE.md` and R26): one pull request does one thing
 answers the production checklist, and is merged only when CI passes. Each task has a cost estimate (R25). Numbers marked
 **[ASSUMPTION]** are guesses we have not measured.
 
-Launch target (changed 2026-12-01): 18 to 20 December. If the date is at risk, tasks marked stretch move first.
+Launch target (changed 2026-12-07): 28 to 30 December 2026. On 2026-12-06 the founder decided that the launch includes the Stripe
+subscription and the technical fix line. The links and PR line moves to after the launch. If the date is at risk, tasks marked
+stretch move first.
 
 ## 1. Done
 
@@ -27,14 +29,12 @@ One line for each task. The numbers are pull requests. Work that is not a number
 - T2.6 WordPress publish connector: #50
 - T4.1 Login and workspaces: #75, #76
 - T4.2 Abuse protection and daily caps: #66, #68, #70
-- T4.7 Choose and fund the tracking engine (cost records and caps): #33, #59, #66
 - T4.8 Tiered question sets and the names rule: #54, #55, #56, #69, #71, #72
 - T4.9 Paid tracking spec and the locked baseline: #59, #60, #73, #74
 - T4.10 The combined rate and its normal range: #62, #63
 - T4.11 Two report states and the two step milestone: #63
 - T4.12 The delivery list page and the customer page: #77
 - T4.13 The words rules in CLAUDE.md and in the text test: #22, #52
-- T4.14 The one snapshot line on the free diagnosis result: #57, #58
 
 Other merged work:
 
@@ -51,21 +51,51 @@ Other merged work:
 
 By task number. The detail of each task is below the list. Phase 3 and later is at the end of this section.
 
-- T2.7 Re-measure after a page is live. Check first whether the weekly tracking already covers it.
-- T3.1 Links and PR line, first version.
-- T3.2 Technical fix line, first version.
-- T3.3 Diagnosis share link. The prospect tool (pull request AW) builds a stronger version of it.
+Needed for the launch:
+
+- T3.2 Technical fix line, first version. Needed for the launch.
+- T3.3 Diagnosis share link. The prospect tool (T4.18) builds a stronger version of it.
 - T3.4 Shared industry answers and page cache (stretch).
 - T4.3 Privacy policy and terms.
 - T4.4 Docker and VPS deployment.
 - T4.5 Backups and the restore drill.
 - T4.6 Run geora's own site end to end.
+- T4.7 Choose and fund the tracking engine. The engine and the cost records are built. The real check with Perplexity is not done: it waits for the $10 top up.
+- T4.14 The one snapshot line on the free diagnosis result. The line is on the page. The founder still has to confirm the final words.
 - T4.15 Email the result of a check that waited for review.
 - T4.16 Guide a logged in paying customer from the free page to the weekly report.
+- T4.17 Stripe subscription: checkout, automatic renewal, the service stops when the term ends, invoices, and the price tiers (the founder decides them).
+- T4.18 Prospect tool: diagnose a batch of prospects, share links, open counts (pull request AW).
+
+After the launch:
+
+- T2.7 Re-measure after a page is live. The weekly tracking already measures the overall trend. A before and after for one page waits until
+  there are 4 weeks of data after the launch. It may only say how much the overall rate changed since the page went live and whether that is
+  more than the normal wobble. It must never say the page caused the change.
+- T3.1 Links and PR line, first version.
 - Not numbered: the customer confirms the tracking questions (T4.9, waits for the customer page), the weekly round after the
   baseline for a customer, the 4 week parallel run of a changed question set (D27).
 
-### T2.7 Re-measure after publishing (size S)
+### T4.7 Choose and fund the tracking engine (size S)
+- **Goal.** Perplexity is the tracking engine (D23). Read its current official price, write the cost of one
+  customer (baseline 2 rounds x 90 answers, then 90 answers a week) in this file, set a monthly cap for it in
+  `usage_counters`, and write down the model name the provider returns.
+- **Accept when.** The number is in this file with its date and source; a call over the cap is refused with no
+  spend; the model name and version is stored with each answer.
+- **Cost.** Build: S. Run: the engine bill. First estimate [ASSUMPTION]: about 270 answers in the first week and
+  about 360 answers a month after that, per customer; the price per answer comes from the price page when the task
+  starts.
+- **Depends on.** T1.1, T1.3.
+
+### T4.14 The one snapshot line on the free diagnosis result (size S)
+- **Goal.** The result page says it is one snapshot, with the final words approved by the owner. Draft: "This is one
+  snapshot. Weekly tracking measures 90 answers to show the real trend."
+- **Accept when.** The line is on the result page; `pageText.test.js` passes with it; the owner has approved the
+  words.
+- **Cost.** Build: S. Run: none.
+- **Depends on.** None. The words need the owner's approval first.
+
+### T2.7 Re-measure after publishing (size S, after the launch)
 - **Goal.** After a page is live, schedule a new diagnosis and record the change against the first one,
   with the normal range of change so that noise is not claimed as an effect (positioning, point 2).
 - **Accept when.** A published task moves to `measured` with a before and after and a plain sentence about
@@ -73,7 +103,7 @@ By task number. The detail of each task is below the list. Phase 3 and later is 
 - **Cost.** Build: S. Run: one diagnosis per measurement, about 0.10 to 0.40 dollars [ASSUMPTION].
 - **Depends on.** T1.5, T2.6.
 
-### T3.1 Links and PR line, first version (size L)
+### T3.1 Links and PR line, first version (size L, after the launch)
 - **Goal.** From stored AI answers, find the pages AI cites for the customer's category that do not mention
   the customer. Find the contact, with public work addresses only (R28). Write a pitch draft. No sending.
 - **Accept when.** On geora's own diagnosis you get a ranked list of pages with the reason each was chosen,
@@ -86,7 +116,7 @@ By task number. The detail of each task is below the list. Phase 3 and later is 
   filter by relevance, so it stays fixed and free; an approver can also reject an unrelated task.
 - **Depends on.** T1.5, T2.1, T2.4, and the stored answers of T3.4 for a cheap run.
 
-### T3.2 Technical fix line, first version (size M)
+### T3.2 Technical fix line, first version (size M, needed for the launch)
 - **Goal.** Produce change tickets for schema, meta tags, `llms.txt` and internal links, in plain words,
   through approval. Opening a GitHub pull request is not in this version.
 - **Accept when.** For geora's own site the tickets list each file or page, the exact change and the
@@ -178,6 +208,22 @@ By task number. The detail of each task is below the list. Phase 3 and later is 
 - **Accept when.** A test with a paying account shows the link; a visitor without an account sees the free page as before.
 - **Cost.** Build: S. Run: none.
 - **Depends on.** T4.1 and T4.9.
+
+### T4.17 Stripe subscription (size L)
+- **Goal.** A customer pays by subscription: checkout, automatic renewal, the service stops when the term ends, invoices. The price tiers are
+  decided by the founder before this starts.
+- **Accept when.** A test with Stripe test mode shows a paid workspace and an ended one; a webhook that arrives twice changes nothing; a
+  workspace whose term ended cannot start anything that costs money; no card data touches our server.
+- **Cost.** Build: L. Run: the Stripe fee on each payment.
+- **Depends on.** T4.1.
+
+### T4.18 Prospect tool (size M)
+- **Goal.** The owner pastes up to 50 websites, each with an industry that has a locked question set. They are diagnosed with the same method as the
+  free page. Each result has a share link that can be turned off, with no personal data, and the page records how often and when it was opened.
+- **Accept when.** The budget of the free page is not used; the cost is shown before the run and counted in the daily limit of the providers; a
+  closed link shows one plain sentence; the links cannot be guessed; only an owner can use it.
+- **Cost.** Build: M. Run: about 0.19 dollars for each company [ASSUMPTION, from prices.json].
+- **Depends on.** T4.1 and the free yardstick (#57).
 
 ## Phase 3 and later (not scheduled)
 
