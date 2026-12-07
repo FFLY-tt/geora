@@ -1,1 +1,1 @@
-Moved to `docs/05_dev_plan.md` (the full previous content is in its Appendix A).
+Moved to `docs/05_dev_plan.md`. The older content is in the git history of this file.
