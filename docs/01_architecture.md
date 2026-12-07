@@ -3,7 +3,8 @@
 Status: design, written 2026-10-31 and updated 2026-11-28 for the digital employee direction
 (`product_positioning.md`). Nothing in this file is built yet except where a section says "today". The
 reasons for each choice are in `02_decisions.md`. The order of the work is in `05_dev_plan.md`. The old
-pull request numbers P1 to P10 used in section 14 are mapped to the new tasks in `05_dev_plan.md`.
+pull request numbers P1 to P10 used in section 14 mean: P1 and P2 are T1.2, P3 and P4 are T1.3, P5 is T3.4, P6 and P7 are T1.5,
+P8 is T1.1 and T4.2, P9 is T1.4 and Phase 3, P10 is T4.4.
 
 Labels used in this file:
 - **[ASSUMPTION]** a number we do not know yet and guessed to size the design. Check it against real use.
@@ -95,7 +96,7 @@ Parts:
 
 There is one api and one worker. The code was two services, `diagnose_service` and `agent_service`. They were
 merged in T1.4 (decision D16), and the old Decide engine was retired (decision D19). The task planning module that
-replaces it is not built yet. The dashboard front end is paused (decision D17).
+replaces it is not built yet. The old dashboard front end is deleted (decision D17). The customer page is in `frontend/diagnose`.
 
 The folders of `backend/` after the merge:
 
@@ -526,7 +527,7 @@ Totals: High 16, Medium 15, Low 7, 38 items (G1 to G39; G34 was removed because 
    asked only to unlock the details. Do you want to ask for it earlier?
 6. **`docs/product_positioning.md`.** Resolved on 2026-11-28: the file now exists.
 7. **The other engines of `agent_service`.** Resolved in T1.4 (2026-11-28): Decide is deleted. The technical
-   package engine and the answer capsule engine are kept in `agent/`, because the paused dashboard still calls
-   their routes. Whether the answer capsule engine stays is for the owner to decide when the technical fix line is planned.
+   package engine and the answer capsule engine are kept in `agent/`, because their routes are still
+   there. The old dashboard that called them is deleted. Whether the answer capsule engine stays is for the owner to decide when the technical fix line is planned.
 8. **Open decisions** are listed at the end of `02_decisions.md`: the first CMS, and when PR emails start
    to be sent automatically.

@@ -17,8 +17,7 @@ backend/
   scripts/     # one off and research scripts
   tests/       # all backend tests
 frontend/
-  diagnose/    # the free diagnostic tool's UI — live
-  dashboard/   # agent product UI — paused (decision D17)
+  diagnose/    # the free diagnosis, the customer page at /workspace and the team page at /admin
 ```
 
 ## Running locally
@@ -31,7 +30,7 @@ python -m worker                                      # the worker
 cd frontend/diagnose && npm install && npm run dev    # http://localhost:5173
 ```
 
-The paused dashboard (`frontend/dashboard`, http://localhost:5174) expects the api on port 8001.
+The customer page is part of `frontend/diagnose`, at `/workspace` (decision D17).
 See `CLAUDE.md`, section "Mac setup", for the database, the tests and the import script.
 
 ## Data

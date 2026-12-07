@@ -291,10 +291,10 @@ and deploys. One owner can run two processes, not two products. It also matches 
 
 **Think again when.** A part needs to scale or fail on its own, or a second team works on it.
 
-## D17. The dashboard front end is paused
+## D17. The dashboard front end is deleted
 
-**Decision.** `frontend/dashboard` is not developed for now. It stays in the repository and in CI until the
-approval page makes its future clear.
+**Decision.** Deleted. `frontend/dashboard` is gone from the repository and from CI. The customer page lives in
+`frontend/diagnose/workspace`. It was paused before; the customer page made its future clear.
 
 **Reason.** The first customers need the diagnosis page and an approval page. A second front end is cost
 without a user.
