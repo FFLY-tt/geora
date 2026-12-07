@@ -9,8 +9,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   return {
     plugins: [react()],
-    // Two pages: the customer's diagnosis page, and the internal approval page at /admin/.
-    build: { rollupOptions: { input: { main: resolve(import.meta.dirname, 'index.html'), admin: resolve(import.meta.dirname, 'admin/index.html') } } },
+    // Three pages: the free diagnosis page, the customer's own pages at /workspace/, and the internal approval page at /admin/.
+    build: { rollupOptions: { input: { main: resolve(import.meta.dirname, 'index.html'), admin: resolve(import.meta.dirname, 'admin/index.html'), workspace: resolve(import.meta.dirname, 'workspace/index.html') } } },
     server: { proxy: { '/api': env.DEV_API_TARGET || 'http://127.0.0.1:8000' } },
   }
 })

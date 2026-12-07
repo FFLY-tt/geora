@@ -368,6 +368,33 @@ class Approval(Base):
     )
 
 
+class ChangeRequest(Base):
+    """
+    A customer asked for changes to a draft instead of approving it. The reason is shown to the team on the task page. The draft
+    leaves the customer's list until the team has changed it and checked it again (resolved_at). Only one request is open per task, so a
+    second click shares the first.
+    """
+
+    __tablename__ = "change_requests"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
+    # The version of the draft the customer looked at.
+    version: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(Text)
+    requested_by: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The version of the draft that answers the request.
+    resolved_version: Mapped[int | None] = mapped_column(Integer)
+
+    __table_args__ = (
+        Index("uq_change_requests_one_open", "task_id", unique=True, postgresql_where=text("resolved_at IS NULL")),
+        CheckConstraint("btrim(reason) <> ''", name="reason_not_empty"),
+    )
+
+
 class TaskVersion(Base):
     """
     One saved version of the draft of a task. Version 1 is the draft the writer made, and every edit adds the next number.
@@ -415,7 +442,7 @@ class AgentJob(Base):
         Index("uq_agent_jobs_one_active_per_key", "job_key", unique=True, postgresql_where=text("status IN ('queued', 'running')")),
         Index("ix_agent_jobs_status_run_after", "status", "run_after"),
         CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
-        CheckConstraint("kind IN ('plan', 'write_draft', 'publish_wordpress')", name="kind_known"),
+        CheckConstraint("kind IN ('plan', 'write_draft', 'publish_wordpress', 'recheck_draft')", name="kind_known"),
         CheckConstraint("attempts >= 0", name="attempts_not_negative"),
     )
 

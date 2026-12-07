@@ -17,8 +17,10 @@ function List({ items }) {
 }
 
 /** One task: what it is, the draft with its problems marked, the words to change, and the decision. */
-export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, onSave, onApprove, onReject, busy, message }) {
-  const { task, draft, approval, job, cost, published, wordpress, publish_job: publishJob } = detail
+export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, onRecheck, onSave, onApprove, onReject, busy, message }) {
+  const { task, draft, approval, job, cost, published, wordpress, publish_job: publishJob, recheck_job: recheckJob } = detail
+  const asked = (detail.change_requests ?? []).find((request) => !request.resolved)
+  const rechecking = recheckJob && (recheckJob.status === 'queued' || recheckJob.status === 'running')
   const waiting = task.status === 'awaiting_approval'
   const [editing, setEditing] = useState(false)
   const [rejecting, setRejecting] = useState(false)
@@ -97,6 +99,34 @@ export default function TaskPage({ detail, onBack, onWrite, onRetry, onPublish, 
         </div>
       ) : (
         <>
+          {asked ? (
+            <section className="callout callout-claims" aria-label="客户要求修改">
+              <h3>客户要求修改</h3>
+              <p>
+                <External>{asked.requested_by}</External> 在 {moment(asked.created_at)} 写了：
+              </p>
+              <p>
+                <External>{asked.reason}</External>
+              </p>
+              <p className="hint">先改稿，再点下面的按钮重新核对事实。核对完，稿子会自动回到客户那里。核对要花一点模型费用。</p>
+              {rechecking ? (
+                <p role="status">正在核对，{JOB_TEXT[recheckJob.status]}。这个页面会自己更新。</p>
+              ) : (
+                <>
+                  {recheckJob?.status === 'failed' ? (
+                    <p className="notice notice-bad" role="alert">
+                      上一次没成功。<External>{recheckJob.error}</External>
+                    </p>
+                  ) : null}
+                  <div className="actions">
+                    <button type="button" className="button button-main" disabled={busy || editing} onClick={onRecheck}>
+                      重新核对事实
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          ) : null}
           {needed.length > 0 ? (
             <section className="callout callout-needed" aria-label="还缺的事实">
               <h3>还缺这些事实</h3>

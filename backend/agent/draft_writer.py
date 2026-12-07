@@ -461,3 +461,21 @@ def write_draft(task_id: str, runtime: AgentRuntime | None = None) -> dict:
     checked = runtime.run_step(task_id, "check_draft", lambda c: _check_step(c, written))
     skills = (tasks.get_step(task_id, "write_draft").skills) or []
     return runtime.run_step(task_id, "save_draft", lambda c: _save_step(c, written, checked, skills))
+
+
+def recheck_draft(task_id: str, version: int) -> dict:
+    """
+    Check the facts of the draft as it is now, after a person changed it, and store the result. Returns {claims, unsupported}.
+    `stored` is False when the draft moved on while the check ran: then nothing is stored and the caller asks again.
+    """
+    task = tasks.get(task_id)
+    draft = (task.content or {}).get("draft")
+    if not isinstance(draft, dict):
+        raise DraftNotSupported("This task has no draft to check.")
+    text = "\n\n".join(x for x in (draft.get("title"), draft.get("description"), draft.get("body")) if x)
+    text = "\n".join(line for line in text.splitlines() if not _LAST_UPDATED.match(line))
+    result = fact_check.check_claims(task.workspace_id, text)
+    unsupported = [{"claim": c["claim"], "quote": c["quote"], "verdict": c["verdict"], "reason": c["reason"]} for c in result["flagged"]]
+    checked = {"claims": len(result["claims"]), "unsupported": unsupported, "check_method": result["method_version"]}
+    stored = tasks.save_check(task_id, version, checked)
+    return {**checked, "stored": stored}

@@ -14,7 +14,7 @@ from agent import draft_writer, planning
 from agent.connectors import wordpress
 from agent.runtime import StepBusy, StepFailed, ToolRefused, ToolRegistry
 from shared import providers, secret_box, task_states
-from shared.db.repositories import agent_jobs, results, tasks
+from shared.db.repositories import agent_jobs, change_requests, results, tasks
 
 logger = logging.getLogger("worker")
 
@@ -113,7 +113,28 @@ def publish_wordpress_job(job: agent_jobs.AgentJobView) -> dict:
     return published
 
 
-HANDLERS = {"plan": plan_job, "write_draft": write_draft_job, "publish_wordpress": publish_wordpress_job}
+def recheck_draft_job(job: agent_jobs.AgentJobView) -> dict:
+    """Check the facts of a changed draft again. When it is stored, the customer's request is answered and the draft goes back to the customer."""
+    task_id = str(job.payload.get("task_id") or "")
+    version = int(job.payload.get("version") or 0)
+    try:
+        task = tasks.get(task_id)
+    except tasks.TaskNotFound:
+        raise JobFailed("We could not find this task.") from None
+    if task.workspace_id != job.workspace_id:
+        raise JobFailed("This task belongs to another workspace.")
+    try:
+        checked = draft_writer.recheck_draft(task_id, version)
+    except draft_writer.DraftNotSupported as error:
+        raise JobFailed(str(error)) from None
+    if not checked["stored"]:
+        raise JobFailed("The draft was changed again while it was checked. Please check it again.")
+    change_requests.resolve(task_id, version)
+    logger.info("Task %s: checked again at version %s, %d claims without a fact", task_id, version, len(checked["unsupported"]))
+    return {"task_id": task_id, "version": version, "unsupported": len(checked["unsupported"])}
+
+
+HANDLERS = {"plan": plan_job, "write_draft": write_draft_job, "publish_wordpress": publish_wordpress_job, "recheck_draft": recheck_draft_job}
 
 
 class _Heartbeat:

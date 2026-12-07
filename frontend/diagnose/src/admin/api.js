@@ -100,6 +100,7 @@ export const adminApi = (token) => ({
   wordpress: (workspaceId) => call(token, 'GET', `/workspaces/${workspaceId}/wordpress`),
   connectWordpress: (workspaceId, parts) => call(token, 'PUT', `/workspaces/${workspaceId}/wordpress`, parts),
   disconnectWordpress: (workspaceId) => call(token, 'DELETE', `/workspaces/${workspaceId}/wordpress`),
+  recheck: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/recheck`),
   publish: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/publish`),
   tracking: (workspaceId) => call(token, 'GET', `/workspaces/${workspaceId}/tracking`),
   brandChecks: (workspaceId) => call(token, 'GET', `/workspaces/${workspaceId}/tracking/brand-checks`),

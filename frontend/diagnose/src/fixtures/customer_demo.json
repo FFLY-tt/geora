@@ -1,0 +1,38 @@
+{
+  "company": { "name": "Acme Demo", "domain": "acme.example" },
+  "mentioned": {
+    "mentioned": true, "checked_at": "2026-12-01T09:00:00+00:00", "percent": 31, "range_low": 7, "range_high": 45,
+    "start_percent": 20, "direction": "within", "first_signs": []
+  },
+  "up": { "mentioned": true, "checked_at": "2026-12-08T09:00:00+00:00", "percent": 52, "range_low": 40, "range_high": 61, "start_percent": 20, "direction": "up", "first_signs": [] },
+  "down": { "mentioned": true, "checked_at": "2026-12-15T09:00:00+00:00", "percent": 9, "range_low": 2, "range_high": 18, "start_percent": 20, "direction": "down", "first_signs": [] },
+  "not_yet": { "mentioned": false, "checked_at": "2026-12-01T09:00:00+00:00", "percent": 0, "range_low": 0, "range_high": 5, "start_percent": null, "direction": null, "first_signs": ["First seen, watching"] },
+  "not_yet_again": { "mentioned": false, "checked_at": "2026-12-08T09:00:00+00:00", "percent": 3, "range_low": 0, "range_high": 8, "start_percent": null, "direction": null, "first_signs": ["Seen again"] },
+  "waiting": [
+    { "id": "t1", "title": "How Acme Demo plans a launch week", "description": "A short page that answers one question buyers ask." },
+    { "id": "t2", "title": "Acme Demo compared with Sample Co | Acme Demo Blog", "description": "A comparison page (draft two)." }
+  ],
+  "with_us": [{ "id": "t3", "title": "What Acme Demo costs", "reason": "Please add our new pricing page." }],
+  "delivered": {
+    "count": 3,
+    "months": [
+      {
+        "month": "2026-12", "label": "December 2026",
+        "items": [
+          { "id": "d1", "title": "Plan a launch week with Acme Demo | Acme Demo", "link": "https://www.acme.example/blog/launch-week", "published_at": "2026-12-04T10:00:00+00:00", "approved_by": "ana@acme.example" },
+          { "id": "d2", "title": "", "link": "https://acme.example/compare", "published_at": "2026-12-02T10:00:00+00:00", "approved_by": "ana@acme.example" }
+        ]
+      },
+      {
+        "month": "2026-11", "label": "November 2026",
+        "items": [{ "id": "d3", "title": "Acme Demo for small teams", "link": "https://acme.example/small-teams", "published_at": "2026-11-20T10:00:00+00:00", "approved_by": "ben@acme.example" }]
+      }
+    ]
+  },
+  "draft": {
+    "id": "t1", "title": "How Acme Demo plans a launch week", "description": "A short page that answers one question buyers ask.",
+    "body": "## Plan the week\n\nAcme Demo helps a team plan a launch week in one afternoon.\n\n- Pick the goal\n- Share the plan\n\nRead more on [our site](https://acme.example).",
+    "status": "awaiting_approval", "version": 2, "facts_needed": [], "unsupported_claims": [], "claims_checked": 6,
+    "can_decide": true, "blocked_reason": null, "can_reject": true, "can_ask_for_changes": true, "asked_for_changes": null, "decision": null
+  }
+}

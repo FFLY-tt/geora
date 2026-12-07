@@ -10,17 +10,17 @@ publish step, which does not exist yet (T2.6).
 import asyncio
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from api.admin_text import AdminRoute
-from api.auth import Person, acting_person, require_admin, require_task, require_workspace
+from api.auth import Person, acting_person, current_user, require_admin, require_task, require_workspace, token_is_valid
 from agent import draft_writer
 from agent.connectors import wordpress
 from shared import secret_box, task_states
 from shared.db.models import Workspace
-from shared.db.repositories import agent_jobs, api_calls, facts, results, tasks, wordpress as wordpress_repo
+from shared.db.repositories import agent_jobs, api_calls, change_requests, facts, results, tasks, wordpress as wordpress_repo
 from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
@@ -36,6 +36,9 @@ NEED_REASON = "Please say why you reject this draft."
 OLD_VERSION = "Someone saved a newer copy of this draft. Please reload the page and look again."
 NO_DRAFT = "This task has no draft yet."
 NEED_FACTS = "Fill in or remove every missing fact before approving."
+NEED_FRESH_CHECK = "The facts of this draft have not been checked since it was changed. Check them again first."
+ASKED_OPEN = "The customer asked for changes. Answer the request before this draft is decided."
+NEED_CHANGE_FIRST = "Change the draft first. The customer asked for changes."
 NEED_CHECK = "This draft still has claims with no fact behind them. Please confirm that you checked every one."
 
 
@@ -135,6 +138,11 @@ def _detail(task_id: str) -> dict:
             "decided_at": approval.decided_at.isoformat(), "content_seen": approval.content_seen,
         },
         "job": _job_json(agent_jobs.latest_for_key(f"write_draft:{task_id}")),
+        "change_requests": [
+            {"id": r.id, "version": r.version, "reason": r.reason, "requested_by": r.requested_by, "created_at": r.created_at.isoformat(), "resolved": r.resolved_at is not None, "resolved_version": r.resolved_version}
+            for r in change_requests.history(task_id)
+        ],
+        "recheck_job": _job_json(agent_jobs.latest_for_key(f"recheck_draft:{task_id}:{tasks.current_version(task_id)}")),
         "publish_job": _job_json(agent_jobs.latest_for_key(f"publish_wordpress:{task_id}")),
         "published": content.get("published"),
         "wordpress": None if (site := wordpress_repo.get_public(task.workspace_id)) is None else site.as_dict(),
@@ -252,6 +260,27 @@ async def edit_draft(task_id: str, body: EditBody, person: Person = Depends(acti
     return await asyncio.to_thread(_detail, task_id)
 
 
+@router.post("/tasks/{task_id}/recheck", status_code=202, dependencies=TASK_OWNER)
+async def recheck_task(task_id: str) -> dict:
+    """
+    Check the facts of the draft again after it was changed. This costs model calls, so it is for owners and it runs in the worker.
+    When it is stored, the customer's change request is answered and the draft goes back to the customer. A second click shares the
+    job of the same version.
+    """
+    task = await asyncio.to_thread(_task_or_404, task_id)
+    if task.status not in tasks.EDITABLE_STATES or not (task.content or {}).get("draft"):
+        raise HTTPException(status_code=409, detail="This draft can no longer be checked.")
+    version = await asyncio.to_thread(tasks.current_version, task_id)
+    asked = await asyncio.to_thread(change_requests.open_for, task_id)
+    if asked is not None and asked.version >= version:
+        raise HTTPException(status_code=409, detail=NEED_CHANGE_FIRST)
+    job, created = await asyncio.to_thread(
+        agent_jobs.enqueue, "recheck_draft", task.workspace_id, f"recheck_draft:{task_id}:{version}", {"task_id": task_id, "version": version}
+    )
+    logger.info("Task %s: fact check again requested for version %s (job %s, %s)", task_id, version, job.id, "queued" if created else "already queued")
+    return await asyncio.to_thread(_detail, task_id)
+
+
 # -- WordPress --
 
 
@@ -313,6 +342,8 @@ async def _decide(task_id: str, decision: str, person: Person, version: int, rea
         raise HTTPException(status_code=422, detail=NEED_REASON) from None
     except tasks.StaleVersion:
         raise HTTPException(status_code=409, detail=OLD_VERSION) from None
+    except tasks.ChangeRequested:
+        raise HTTPException(status_code=409, detail=ASKED_OPEN) from None
     except tasks.AlreadyDecided:
         raise HTTPException(status_code=409, detail="This task already has the other decision.") from None
     except task_states.InvalidMove:
@@ -322,12 +353,17 @@ async def _decide(task_id: str, decision: str, person: Person, version: int, rea
 
 
 @router.post("/tasks/{task_id}/approve", dependencies=TASK)
-async def approve(task_id: str, body: ApproveBody, person: Person = Depends(acting_person)) -> dict:
+async def approve(task_id: str, body: ApproveBody, request: Request, person: Person = Depends(acting_person), x_admin_token: str | None = Header(default=None)) -> dict:
     task = await asyncio.to_thread(_task_or_404, task_id)
     draft = (task.content or {}).get("draft")
     if isinstance(draft, dict) and draft_writer.open_fact_markers(draft):
         raise HTTPException(status_code=422, detail=NEED_FACTS)
-    if isinstance(draft, dict) and draft.get("unsupported_claims") and not body.confirmed_unsupported_claims:
+    if isinstance(draft, dict) and draft.get("check_stale"):
+        raise HTTPException(status_code=422, detail=NEED_FRESH_CHECK)
+    # Only the team may say "I checked every claim myself". A customer cannot confirm for the team.
+    user = await current_user(request)
+    team = token_is_valid(x_admin_token) or (user is not None and user.is_owner)
+    if isinstance(draft, dict) and draft.get("unsupported_claims") and not (body.confirmed_unsupported_claims and team):
         raise HTTPException(status_code=422, detail=NEED_CHECK)
     return await _decide(task_id, "approved", person, body.version)
 

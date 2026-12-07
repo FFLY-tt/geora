@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api import agent_routes, auth_routes, diagnose_routes, fact_routes, question_set_routes, task_routes, tracking_routes
+from api import agent_routes, auth_routes, customer_routes, diagnose_routes, fact_routes, question_set_routes, task_routes, tracking_routes
 from api.admin_text import localize_error, zh
 from shared.config import settings
 from shared.db import DatabaseUnavailable
@@ -73,5 +73,6 @@ app.include_router(diagnose_routes.router)
 app.include_router(agent_routes.router)
 app.include_router(fact_routes.router)
 app.include_router(task_routes.router)
+app.include_router(customer_routes.router)
 app.include_router(question_set_routes.router)
 app.include_router(tracking_routes.router)
