@@ -16,7 +16,7 @@ const INTERNAL_WORDS =
   /\b(reliance|presence|gap|coverage|citations?|unknown|layers?|method|versions?|cache|cached|engine|judg(?:e)?ments?|beta|confidence interval|wilson)\b/i
 // The one list of words we never use is shared with the draft check of the backend.
 const PROMISE_LIST = JSON.parse(readFileSync(new URL('../../../../backend/shared/promise_phrases.json', import.meta.url), 'utf8'))
-const PROMISES = new RegExp(`\\b(${PROMISE_LIST.patterns.join('|')})\\b`, 'i')
+const PROMISES = new RegExp(`\\b(${PROMISE_LIST.ui.join('|')})\\b`, 'i')
 
 const demo = JSON.parse(readFileSync(new URL('../fixtures/customer_demo.json', import.meta.url), 'utf8'))
 const NAME = demo.company.name

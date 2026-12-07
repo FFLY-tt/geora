@@ -1,6 +1,6 @@
 {
-  "note": "The one list of words we never use, because they promise what we cannot promise (CLAUDE.md, Customer-facing UI, rule 8). The page text tests and the draft check both read this file. Each pattern is a regular expression that works in Python and in JavaScript, matched on whole words and without regard to case.",
-  "patterns": [
+  "note": "The one list of words we never use, because they promise what we cannot promise (CLAUDE.md, Customer-facing UI, rule 8). The page text tests and the draft check both read this file. 'ui' is for our own words on screen and in reports: each pattern is a regular expression, matched on whole words and without regard to case. 'draft' is for the text of a customer draft: it only stops promises about AI or search visibility. Each draft pattern carries its own word boundaries. An ordinary 'guarantee' or 'rank tasks' is not stopped here: a claim about the customer's own product goes to the fact check.",
+  "ui": [
     "guarantee[sd]?",
     "will recommend",
     "will cite",
@@ -10,6 +10,14 @@
     "top spot",
     "number one",
     "exactly what"
+  ],
+  "draft": [
+    "\\brank(?:s|ed|ing)?\\s+(?:#?1\\s+|first\\s+|top\\s+|number one\\s+|higher\\s+|highest\\s+)?(?:on|in|at)\\s+(?:google|chatgpt|gemini|perplexity|bing|copilot|claude|ai|search)\\b",
+    "(?:#1|\\bnumber one|\\bfirst place|\\btop spot)\\s+(?:on|in|at)\\s+(?:google|chatgpt|gemini|perplexity|bing|copilot|claude|ai|search)\\b",
+    "\\bguarantee[sd]?\\s+(?:(?:to\\s+)?(?:top\\s+)?rank(?:ing|ings|s)?|traffic|visibility|citations?|sources?)\\b",
+    "\\bai(?:\\s+(?:tools?|assistants?|models?|chatbots?))?\\s+(?:will|is going to|are going to)\\s+(?:always\\s+|definitely\\s+)?(?:recommend|cite|mention|name)\\b",
+    "\\b(?:chatgpt|gemini|perplexity|google)\\s+(?:will|is going to)\\s+(?:always\\s+|definitely\\s+)?(?:recommend|cite|mention|show)\\b",
+    "\\bwill\\s+be\\s+(?:recommended|cited|mentioned)\\s+by\\s+(?:google|chatgpt|gemini|perplexity|bing|copilot|claude|ai|search)\\b"
   ],
   "prompt_text": "Never promise a rank or a place in a list, never guarantee that AI tools will cite, mention or recommend the company, and never say that numbers are exactly what users of an AI tool see."
 }
