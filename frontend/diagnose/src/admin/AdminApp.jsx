@@ -50,15 +50,19 @@ export default function AdminApp() {
   const api = useRef(adminApi(token))
   api.current = adminApi(token)
 
+  // A refused sign in (401) or an account that may not use this page (403) goes back to the sign in page. A 403 ends the session first, so
+  // the page does not sign the same account in again at once.
   const lostToken = useCallback((error) => {
-    if (error instanceof AdminError && error.status === 401) {
+    if (!(error instanceof AdminError) || (error.status !== 401 && error.status !== 403)) return false
+    const back = () => {
       saveToken('')
       setToken('')
       setGateError(error.message)
-      return true
     }
-    return false
-  }, [])
+    if (error.status === 403 && token === SESSION) signOut().then(back)
+    else back()
+    return true
+  }, [token])
 
   // Without a token, ask who is signed in. An owner goes straight in. The page also explains a refused login.
   useEffect(() => {

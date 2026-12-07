@@ -3,6 +3,8 @@ import { useState } from 'react'
 /** Asks for the admin token once. It is kept only for this browser session. */
 export default function TokenGate({ onToken, error, checking, login = null }) {
   const [value, setValue] = useState('')
+  // The server says false where the token is switched off (production): no field is shown there.
+  const tokenAllowed = login === null || login.token_login !== false
   return (
     <main className="page narrow">
       <h1>后台</h1>
@@ -21,6 +23,14 @@ export default function TokenGate({ onToken, error, checking, login = null }) {
       ) : (
         <p className="notice" role="status">登录还没设置好。</p>
       )}
+      {tokenAllowed ? <TokenForm value={value} setValue={setValue} onToken={onToken} checking={checking} /> : null}
+    </main>
+  )
+}
+
+function TokenForm({ value, setValue, onToken, checking }) {
+  return (
+    <>
       <p className="hint">在自己的电脑上，也可以用后台口令。关掉这个标签页以后，口令就不会留着了。</p>
       <form
         className="edit-form"
@@ -39,6 +49,6 @@ export default function TokenGate({ onToken, error, checking, login = null }) {
           </button>
         </div>
       </form>
-    </main>
+    </>
   )
 }

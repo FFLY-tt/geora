@@ -78,6 +78,7 @@ class ApprovalView:
     content_seen: dict
     decided_at: datetime
     reason: str | None = None
+    user_id: int | None = None
 
 
 def _utcnow() -> datetime:
@@ -227,7 +228,7 @@ def get_step(task_id: str, step: str) -> StepView | None:
 # -- approvals --
 
 
-def decide(task_id: str, approver: str, decision: str, reason: str | None = None, version: int | None = None) -> tuple[ApprovalView, bool]:
+def decide(task_id: str, approver: str, decision: str, reason: str | None = None, version: int | None = None, user_id: int | None = None) -> tuple[ApprovalView, bool]:
     """
     Record the decision of a person and move the task. The task must be awaiting_approval. A copy of its content
     at this moment is stored with the decision. Deciding the same thing twice returns the first record and
@@ -249,7 +250,7 @@ def decide(task_id: str, approver: str, decision: str, reason: str | None = None
         if version is not None and _current_version(session, task_id) != version:
             raise StaleVersion(task_id, _current_version(session, task_id))
         _move(session, row, wanted)
-        approval = Approval(task_id=task_id, approver=approver, decision=decision, content_seen=dict(row.content or {}), reason=reason if decision == "rejected" else None)
+        approval = Approval(task_id=task_id, approver=approver, user_id=user_id, decision=decision, content_seen=dict(row.content or {}), reason=reason if decision == "rejected" else None)
         session.add(approval)
         session.flush()
         _add_log(session, task_id, "decided", f"{decision} by {approver}", {"approver": approver, "decision": decision, "reason": approval.reason})
@@ -263,7 +264,7 @@ def get_approval(task_id: str) -> ApprovalView | None:
 
 
 def _approval(row: Approval) -> ApprovalView:
-    return ApprovalView(row.task_id, row.approver, row.decision, row.content_seen, row.decided_at, row.reason)
+    return ApprovalView(row.task_id, row.approver, row.decision, row.content_seen, row.decided_at, row.reason, row.user_id)
 
 
 def release_step(task_id: str, step: str, error: str, skills: list[dict]) -> None:

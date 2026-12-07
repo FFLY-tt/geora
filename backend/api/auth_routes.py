@@ -46,6 +46,8 @@ async def status(request: Request) -> dict:
         "signed_in": user is not None,
         "email": user.email if user else None,
         "role": user.role if user else None,
+        # False where the admin token is switched off (production): the page then shows no field for it.
+        "token_login": bool(settings.admin_token_value()) and not running_in_production(),
     }
 
 

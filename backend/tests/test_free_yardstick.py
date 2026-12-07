@@ -31,6 +31,9 @@ def _entry(hits: int = 5) -> dict:
     return {"company_name": "Acme", "domain": DOMAIN, "dimensions": [{"dimension": "citation_visibility", "score": 30, "details": details}]}
 
 
+OLD_RUN = "6f1c2b7e-1a2b-4c3d-8e4f-5a6b7c8d9e0f"  # a diagnosis id is a random uuid4
+
+
 class NormalRangeTests(unittest.TestCase):
     def test_the_same_answers_always_give_the_same_range(self):
         first = normal_range.compute(_questions(5))
@@ -102,7 +105,7 @@ class SettingTests(unittest.TestCase):
 
 
 class SevenDayTests(DatabaseTestCase):
-    def store(self, age: timedelta, diagnosis_id: str = "old-run", entry: dict | None = None):
+    def store(self, age: timedelta, diagnosis_id: str = OLD_RUN, entry: dict | None = None):
         created = datetime.now(timezone.utc) - age
         return results.add_result(DOMAIN, entry or _entry(), result_cache.cache_ttl(), diagnosis_id, created_at=created)
 
@@ -116,7 +119,7 @@ class SevenDayTests(DatabaseTestCase):
     def test_asking_again_inside_seven_days_returns_the_same_result_and_the_same_date(self):
         stored = self.store(timedelta(days=6, hours=20))
         status, again = _jobs.start(BODY)
-        self.assertEqual((status, again["status"], again["id"]), (200, "done", "old-run"))
+        self.assertEqual((status, again["status"], again["id"]), (200, "done", OLD_RUN))
         self.assertEqual(again["result"]["cached_at"], stored["cached_at"])
         self.assertEqual(again["result"]["fresh_until"], stored["fresh_until"])
         # The same answers a second time: the same result and the same range.
@@ -127,14 +130,14 @@ class SevenDayTests(DatabaseTestCase):
         self.store(timedelta(days=2))
         with FakeEngines() as fake:
             status, again = _jobs.start(BODY)
-        self.assertEqual((status, again["id"]), (200, "old-run"))
+        self.assertEqual((status, again["id"]), (200, OLD_RUN))
         self.assertEqual(fake.calls, {})
 
     def test_after_seven_days_a_new_diagnosis_runs(self):
         self.store(timedelta(days=7, minutes=1))
         status, started = _jobs.start(BODY)
         self.assertEqual(status, 202)
-        self.assertNotEqual(started["id"], "old-run")
+        self.assertNotEqual(started["id"], OLD_RUN)
         with FakeEngines() as fake:
             body = _jobs.work_until_finished(started["id"])
         self.assertEqual(body["status"], "done")
@@ -144,7 +147,7 @@ class SevenDayTests(DatabaseTestCase):
 
     def test_the_same_diagnosis_asked_after_it_expired_can_still_be_opened_by_its_id(self):
         self.store(timedelta(days=30))
-        status, body = _jobs.read("old-run")
+        status, body = _jobs.read(OLD_RUN)
         self.assertEqual((status, body["status"]), (200, "done"))
 
     def test_a_result_of_another_engine_is_not_returned(self):
@@ -153,18 +156,18 @@ class SevenDayTests(DatabaseTestCase):
 
     def test_the_result_has_a_normal_range_and_the_method(self):
         self.store(timedelta(hours=1))
-        _, body = _jobs.read("old-run")
+        _, body = _jobs.read(OLD_RUN)
         self.assertEqual(body["result"]["normal_range"], {"low": 3, "high": 8, "total": 15})
 
     def test_a_range_stored_by_an_older_method_is_made_again_on_reading(self):
         self.store(timedelta(hours=1), entry={**_entry(0), "normal_range": {"low": 0, "high": 0, "total": 15}})
-        _, body = _jobs.read("old-run")
+        _, body = _jobs.read(OLD_RUN)
         self.assertEqual(body["result"]["normal_range"], {"low": 0, "high": 2, "total": 15})
 
     def test_a_result_with_no_answers_has_no_range(self):
         dimension = {"dimension": "citation_visibility", "score": -1, "details": {"status": "insufficient_data"}}
         self.store(timedelta(hours=1), entry={"company_name": "Acme", "domain": DOMAIN, "dimensions": [dimension]})
-        _, body = _jobs.read("old-run")
+        _, body = _jobs.read(OLD_RUN)
         self.assertIsNone(body["result"]["normal_range"])
 
     def test_two_requests_at_once_inside_seven_days_make_no_job(self):
@@ -192,11 +195,11 @@ class QuestionSetVersionTests(DatabaseTestCase):
         entry = _entry()
         if version is not None:
             entry["provenance"] = {"question_set": {"category_id": category or self.category, "version": version}}
-        return results.add_result(DOMAIN, entry, result_cache.cache_ttl(), "run-1", created_at=datetime.now(timezone.utc))
+        return results.add_result(DOMAIN, entry, result_cache.cache_ttl(), OLD_RUN, created_at=datetime.now(timezone.utc))
 
     def test_a_result_of_the_current_set_is_returned(self):
         self.store(1)
-        self.assertEqual(_jobs.start(BODY)[1]["id"], "run-1")
+        self.assertEqual(_jobs.start(BODY)[1]["id"], OLD_RUN)
 
     def test_a_result_of_an_older_set_is_not_returned_and_a_new_diagnosis_runs(self):
         self.store(1)
@@ -204,12 +207,12 @@ class QuestionSetVersionTests(DatabaseTestCase):
         self.assertIsNone(result_cache.get_cached_result(DOMAIN))
         status, started = _jobs.start(BODY)
         self.assertEqual(status, 202)
-        self.assertNotEqual(started["id"], "run-1")
+        self.assertNotEqual(started["id"], OLD_RUN)
 
     def test_the_old_result_can_still_be_opened_by_its_id(self):
         self.store(1)
         self.sets.add_version(self.category, {"questions": [q + " Now?" for q in self.QUESTIONS], "status": "frozen"})
-        self.assertEqual(_jobs.read("run-1")[0], 200)
+        self.assertEqual(_jobs.read(OLD_RUN)[0], 200)
 
     def test_a_result_of_another_category_is_not_returned(self):
         self.store(1, category="some-other-category")

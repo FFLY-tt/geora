@@ -184,6 +184,9 @@ class Settings:
     # limit logic is built in T4.2.
     free_diagnosis_daily_budget_usd: float = 5.0
     free_diagnosis_per_ip_per_day: int = 3
+    # The technical package and the answer capsules (signed in owners only): new runs a day for one workspace, and for all workspaces together.
+    agent_tool_per_workspace_per_day: int = 10
+    agent_tool_total_per_day: int = 60
     # Emails left and new kinds of product put up for review, per IP per day (the same counters as the free checks).
     lead_per_ip_per_day: int = 10
     # The most calls a provider may get in one UTC day, as {provider: number}. The last guard after every other limit. A provider that
@@ -429,6 +432,8 @@ def _load_settings() -> Settings:
         allowed_origins=_load_allowed_origins(),
         free_diagnosis_daily_budget_usd=_load_number("FREE_DIAGNOSIS_DAILY_BUDGET_USD", float, 5.0),
         free_diagnosis_per_ip_per_day=_load_number("FREE_DIAGNOSIS_PER_IP_PER_DAY", int, 3),
+        agent_tool_per_workspace_per_day=_load_number("AGENT_TOOL_PER_WORKSPACE_PER_DAY", int, 10),
+        agent_tool_total_per_day=_load_number("AGENT_TOOL_TOTAL_PER_DAY", int, 60),
         anthropic_api_key=_secret("ANTHROPIC_API_KEY"),
         vertex_project_id=(os.getenv("VERTEX_PROJECT_ID") or "").strip(),
         vertex_location=(os.getenv("VERTEX_LOCATION") or "global").strip(),

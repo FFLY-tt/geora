@@ -8,7 +8,7 @@ import asyncio
 import logging
 
 from api.admin_text import AdminRoute
-from api.auth import require_workspace
+from api.auth import require_admin, require_workspace
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 router = APIRouter(prefix="/api/admin/workspaces/{workspace_id}", dependencies=[Depends(require_workspace)], route_class=AdminRoute)
+OWNER = [Depends(require_admin)]  # a member of the workspace may read; changing facts and the check (it calls a paid model) are for owners
 
 
 def _workspace_exists(workspace_id: int) -> bool:
@@ -66,7 +67,7 @@ async def list_facts(workspace_id: int) -> dict:
     return {"facts": [_fact_json(f) for f in found]}
 
 
-@router.put("/facts/{field}")
+@router.put("/facts/{field}", dependencies=OWNER)
 async def put_fact(workspace_id: int, field: str, body: FactBody) -> dict:
     await _need_workspace(workspace_id)
     try:
@@ -77,7 +78,7 @@ async def put_fact(workspace_id: int, field: str, body: FactBody) -> dict:
     return _fact_json(fact)
 
 
-@router.delete("/facts/{field}")
+@router.delete("/facts/{field}", dependencies=OWNER)
 async def delete_fact(workspace_id: int, field: str) -> dict:
     await _need_workspace(workspace_id)
     if not await asyncio.to_thread(facts.delete_fact, workspace_id, field):
@@ -95,7 +96,7 @@ async def read_voice(workspace_id: int) -> dict:
     return _voice_json(voice)
 
 
-@router.put("/brand-voice")
+@router.put("/brand-voice", dependencies=OWNER)
 async def put_voice(workspace_id: int, body: VoiceBody) -> dict:
     await _need_workspace(workspace_id)
     try:
@@ -105,7 +106,7 @@ async def put_voice(workspace_id: int, body: VoiceBody) -> dict:
     return _voice_json(voice)
 
 
-@router.post("/fact-check")
+@router.post("/fact-check", dependencies=OWNER)
 async def check_text(workspace_id: int, body: CheckBody) -> dict:
     """Find the claims of a draft that no fact of the workspace supports."""
     await _need_workspace(workspace_id)

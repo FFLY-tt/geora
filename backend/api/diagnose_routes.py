@@ -9,6 +9,7 @@ handlers are in api/main.py.
 
 import asyncio
 import logging
+import re
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -32,6 +33,8 @@ DAILY_LIMIT_MESSAGE = "We have reached the number of free checks for today. Plea
 NOT_FOUND_MESSAGE = "We could not find this check. Please start a new one."
 # What a fresh job shows before the worker starts. It is the same text the queue stores.
 _DONE_TEXT = "Your results are ready"
+# The id is the link to a result, so it must not be guessable: it is always a random uuid4. Anything else is answered as not found at once.
+_DIAGNOSIS_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 
 def _status_body(job_id: str, status: str, percent: int, text: str, error: str | None = None, result: dict | None = None) -> dict:
@@ -132,7 +135,7 @@ async def read_diagnosis(diagnosis_id: str, competitors: str | None = None) -> d
     The state of one diagnosis: status, progress, and the result once it is done. A page reload asks this with the
     id in its address. `competitors` is the asker's own list; the result shows that list and no one else's.
     """
-    if len(diagnosis_id) > 64:
+    if not _DIAGNOSIS_ID.match(diagnosis_id):
         raise HTTPException(status_code=404, detail=NOT_FOUND_MESSAGE)
     job = await asyncio.to_thread(jobs.get, diagnosis_id)
     if job is None:
@@ -158,7 +161,7 @@ async def notify_when_ready(diagnosis_id: str, request: NotifyRequest, http_requ
     A visitor whose check waits for the questions of a new kind of product leaves an email. The address is kept on the
     job, and also as a lead. Saying it again with the same address changes nothing.
     """
-    if len(diagnosis_id) > 64:
+    if not _DIAGNOSIS_ID.match(diagnosis_id):
         raise HTTPException(status_code=404, detail=NOT_FOUND_MESSAGE)
     job = await asyncio.to_thread(jobs.get, diagnosis_id)
     if job is None:
