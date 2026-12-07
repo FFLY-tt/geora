@@ -20,7 +20,7 @@ from agent import draft_writer
 from agent.connectors import wordpress
 from shared import secret_box, task_states
 from shared.db.models import Workspace
-from shared.db.repositories import agent_jobs, api_calls, facts, results, tasks, wordpress as wordpress_repo
+from shared.db.repositories import agent_jobs, api_calls, change_requests, facts, results, tasks, wordpress as wordpress_repo
 from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
@@ -135,6 +135,11 @@ def _detail(task_id: str) -> dict:
             "decided_at": approval.decided_at.isoformat(), "content_seen": approval.content_seen,
         },
         "job": _job_json(agent_jobs.latest_for_key(f"write_draft:{task_id}")),
+        "change_requests": [
+            {"id": r.id, "version": r.version, "reason": r.reason, "requested_by": r.requested_by, "created_at": r.created_at.isoformat(), "resolved": r.resolved_at is not None, "resolved_version": r.resolved_version}
+            for r in change_requests.history(task_id)
+        ],
+        "recheck_job": _job_json(agent_jobs.latest_for_key(f"recheck_draft:{task_id}:{tasks.current_version(task_id)}")),
         "publish_job": _job_json(agent_jobs.latest_for_key(f"publish_wordpress:{task_id}")),
         "published": content.get("published"),
         "wordpress": None if (site := wordpress_repo.get_public(task.workspace_id)) is None else site.as_dict(),
@@ -249,6 +254,24 @@ async def edit_draft(task_id: str, body: EditBody, person: Person = Depends(acti
         raise HTTPException(status_code=409, detail=NO_DRAFT) from None
     except task_states.InvalidMove:
         raise HTTPException(status_code=409, detail="This draft can no longer be changed.") from None
+    return await asyncio.to_thread(_detail, task_id)
+
+
+@router.post("/tasks/{task_id}/recheck", status_code=202, dependencies=TASK_OWNER)
+async def recheck_task(task_id: str) -> dict:
+    """
+    Check the facts of the draft again after it was changed. This costs model calls, so it is for owners and it runs in the worker.
+    When it is stored, the customer's change request is answered and the draft goes back to the customer. A second click shares the
+    job of the same version.
+    """
+    task = await asyncio.to_thread(_task_or_404, task_id)
+    if task.status not in tasks.EDITABLE_STATES or not (task.content or {}).get("draft"):
+        raise HTTPException(status_code=409, detail="This draft can no longer be checked.")
+    version = await asyncio.to_thread(tasks.current_version, task_id)
+    job, created = await asyncio.to_thread(
+        agent_jobs.enqueue, "recheck_draft", task.workspace_id, f"recheck_draft:{task_id}:{version}", {"task_id": task_id, "version": version}
+    )
+    logger.info("Task %s: fact check again requested for version %s (job %s, %s)", task_id, version, job.id, "queued" if created else "already queued")
     return await asyncio.to_thread(_detail, task_id)
 
 

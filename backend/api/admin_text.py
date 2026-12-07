@@ -41,6 +41,7 @@ EXACT = {
     "This task cannot be tried again. Make a new task instead.": "这个任务不能重试。请重新生成任务。",
     "Please change at least one part of the draft.": "稿子至少要改一处。",
     "This draft can no longer be changed.": "这份稿子不能再改了。",
+    "This draft can no longer be checked.": "这份稿子不能再核对了。",
     "No WordPress site is connected.": "还没有连上 WordPress 网站。",
     "Only an approved draft can be published.": "只有批准过的稿子才能发布。",
     "Connect a WordPress site to this company first.": "请先给这家公司连上 WordPress 网站。",

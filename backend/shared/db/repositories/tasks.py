@@ -360,12 +360,38 @@ def edit_draft(task_id: str, editor: str, changes: dict, base_version: int) -> t
             raise StaleVersion(task_id, current)
         if current == 1 and session.get(TaskVersion, (task_id, 1)) is None:
             session.add(TaskVersion(task_id=task_id, version=1, draft=dict(draft), created_by="writer"))
-        new_draft = {**draft, **{k: v for k, v in changes.items() if k in EDITABLE_FIELDS}, "edited": True}
+        new_draft = {**draft, **{k: v for k, v in changes.items() if k in EDITABLE_FIELDS}, "edited": True, "check_stale": True}
         version = current + 1
         session.add(TaskVersion(task_id=task_id, version=version, draft=new_draft, created_by=editor))
         row.content, row.updated_at = {**(row.content or {}), "draft": new_draft}, _utcnow()
         _add_log(session, task_id, "draft_edited", f"version {version} by {editor}", {"version": version, "editor": editor})
         return _task(row), version
+
+
+def published_at(task_id: str) -> datetime | None:
+    """When the page of a task went live: the time of the newest published line in its log. None when the log has none."""
+    with session_scope() as session:
+        return session.scalar(select(TaskLog.created_at).where(TaskLog.task_id == task_id, TaskLog.event == "published").order_by(TaskLog.id.desc()).limit(1))
+
+
+def save_check(task_id: str, version: int, checked: dict) -> bool:
+    """
+    Store a new fact check on the draft of a task, and on its saved version. `checked` holds claims, unsupported and check_method.
+    Nothing is saved (False) when the draft has moved on to another version since the check began, so a check never lands on words it
+    did not read.
+    """
+    with session_scope() as session:
+        row = _locked(session, task_id)
+        draft = (row.content or {}).get("draft")
+        if not draft or row.status not in EDITABLE_STATES or _current_version(session, task_id) != version:
+            return False
+        fresh = {**draft, "check_stale": False, "claims_checked": checked["claims"], "unsupported_claims": checked["unsupported"], "check_method": checked["check_method"]}
+        row.content, row.updated_at = {**(row.content or {}), "draft": fresh}, _utcnow()
+        saved = session.get(TaskVersion, (task_id, version))
+        if saved is not None:
+            saved.draft = {**saved.draft, "check_stale": False, "claims_checked": fresh["claims_checked"], "unsupported_claims": fresh["unsupported_claims"], "check_method": fresh["check_method"]}
+        _add_log(session, task_id, "draft_rechecked", f"{len(checked['unsupported'])} claims without a fact", {"version": version})
+        return True
 
 
 # -- trying again --

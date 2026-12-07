@@ -24,6 +24,8 @@ router = APIRouter(prefix="/api/auth")
 
 STATE_COOKIE = "geora_login_state"
 LANDING = "/admin"
+# A customer who signs in goes to their own pages. Only the team goes to the approval page.
+CUSTOMER_LANDING = "/workspace"
 NOT_SET_UP = "Sign in is not set up yet."
 
 
@@ -31,9 +33,9 @@ def _secure() -> bool:
     return running_in_production() or settings.oauth_redirect_url.startswith("https://")
 
 
-def _landing(reason: str = "") -> RedirectResponse:
-    """Back to the admin page. A refusal adds a short code to the address; the page turns it into a plain sentence."""
-    response = RedirectResponse(f"{LANDING}#login={reason}" if reason else LANDING, status_code=303)
+def _landing(reason: str = "", to: str = LANDING) -> RedirectResponse:
+    """Back to the admin page, or to `to`. A refusal adds a short code to the address; the page turns it into a plain sentence."""
+    response = RedirectResponse(f"{LANDING}#login={reason}" if reason else to, status_code=303)
     response.delete_cookie(STATE_COOKIE, path="/api/auth")
     return response
 
@@ -94,7 +96,7 @@ async def callback(request: Request, code: str = "", state: str = "", error: str
         return _landing("not_invited")
     session_token, ends = await asyncio.to_thread(users.create_session, user.id, settings.session_days)
     logger.info("User %s signed in as %s", user.id, user.role)
-    response = _landing()
+    response = _landing(to=LANDING if user.is_owner else CUSTOMER_LANDING)
     response.set_cookie(
         SESSION_COOKIE, session_token, max_age=max(1, int((ends - datetime.now(timezone.utc)).total_seconds())),
         httponly=True, secure=_secure(), samesite="lax", path="/",
