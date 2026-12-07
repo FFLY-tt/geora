@@ -12,7 +12,7 @@ from agent import draft_writer
 from api import main as api_main
 from shared import task_states
 from shared.db.models import AgentJob, ApiCallLog, Approval, ChangeRequest
-from shared.db.repositories import change_requests, tasks
+from shared.db.repositories import change_requests, facts, tasks
 from shared.db.session import session_scope
 from tests._asgi import call
 from tests.test_login import OWNER, LoginCase
@@ -145,7 +145,7 @@ class DecisionTests(CustomerCase):
         status, _, body = self.decide(task_id, "approve", {"version": 1, "approver": "someone else"})
         self.assertEqual(status, 200)
         self.assertEqual(body["decision"]["decision"], "approved")
-        self.assertEqual(tasks.get_approval(task_id).approver, "ana@acme.example")
+        self.assertEqual(tasks.get_approval(task_id).approver, "A Person")
         self.assertEqual(tasks.get(task_id).status, task_states.APPROVED)
 
     def test_approving_twice_is_safe(self):
@@ -215,7 +215,7 @@ class ChangeRequestTests(CustomerCase):
         self.assertEqual(tasks.get(task_id).status, task_states.AWAITING_APPROVAL)
         _, _, admin = self.send(self.founder, "GET", f"/api/admin/tasks/{task_id}")
         self.assertEqual(admin["change_requests"][0]["reason"], "Please add our pricing page.")
-        self.assertEqual(admin["change_requests"][0]["requested_by"], "ana@acme.example")
+        self.assertEqual(admin["change_requests"][0]["requested_by"], "A Person")
 
     def test_a_double_click_makes_one_request(self):
         task_id = self.waiting(self.one)
@@ -321,29 +321,104 @@ class DeliveredTests(CustomerCase):
         self.assertEqual(months[0]["items"][0]["id"], new)
 
 
+class AddFactTests(CustomerCase):
+    NEED = "number of customers"
+
+    def needing(self, workspace=None):
+        return self.waiting(workspace or self.one, {**CLEAN, "body": "We have [FACT NEEDED: number of customers] customers. And [FACT NEEDED: SOC 2 status]."})
+
+    def add(self, task_id, value="About 40.", need=None, version=1, cookie=None, workspace=None):
+        return self.send(cookie or self.ana, "POST", f"/api/workspaces/{workspace or self.one}/drafts/{task_id}/facts", {"version": version, "need": need or self.NEED, "value": value})
+
+    def test_the_fact_goes_into_the_library_with_who_and_when_and_becomes_a_change_request(self):
+        task_id = self.needing()
+        status, _, body = self.add(task_id)
+        self.assertEqual(status, 200)
+        fact = facts.get_fact(self.one, self.NEED)
+        self.assertEqual((fact.value, fact.source, fact.added_by), ("About 40.", "customer", "A Person"))
+        self.assertIsNotNone(fact.checked_at)
+        self.assertEqual(body["facts_given"], {self.NEED: "About 40."})
+        self.assertIn("About 40.", body["asked_for_changes"]["reason"])
+        _, _, home = self.send(self.ana, "GET", f"/api/workspaces/{self.one}/home")
+        self.assertEqual([w["id"] for w in home["with_us"]], [task_id])
+        self.assertEqual(tasks.get(task_id).status, task_states.AWAITING_APPROVAL)
+
+    def test_a_second_fact_is_added_to_the_same_request_and_the_same_one_twice_changes_nothing(self):
+        task_id = self.needing()
+        self.add(task_id)
+        self.assertEqual(self.add(task_id)[0], 200)
+        self.assertEqual(self.add(task_id, "Type 2 is done.", "SOC 2 status")[0], 200)
+        self.assertEqual(_count(ChangeRequest), 1)
+        reason = change_requests.open_for(task_id).reason
+        self.assertEqual(reason.count("About 40."), 1)
+        self.assertIn("Type 2 is done.", reason)
+        self.assertEqual(len(facts.list_facts(self.one)), 2)
+        self.assertTrue(self.send(self.ana, "GET", f"/api/workspaces/{self.one}/drafts/{task_id}")[2]["can_add_facts"])
+
+    def test_only_a_fact_the_draft_asks_for_is_saved(self):
+        task_id = self.needing()
+        self.assertEqual(self.add(task_id, need="the secret sauce")[0], 422)
+        self.assertEqual(self.add(task_id, "   ")[0], 422)
+        self.assertEqual(facts.list_facts(self.one), [])
+        self.assertEqual(_count(ChangeRequest), 0)
+
+    def test_an_old_version_or_a_decided_draft_saves_nothing(self):
+        task_id = self.needing()
+        self.assertEqual(self.add(task_id, version=5)[0], 409)
+        tasks.decide(task_id, "ana@acme.example", "rejected", "No.", 1, None)
+        self.assertEqual(self.add(task_id)[0], 409)
+        self.assertEqual(facts.list_facts(self.one), [])
+
+    def test_the_wall_between_two_customers_holds(self):
+        task_id = self.needing(self.two)
+        self.assertEqual(self.add(task_id, cookie=self.ana, workspace=self.two)[0], 404)
+        self.assertEqual(self.add(task_id, workspace=self.one)[0], 404)
+        self.assertEqual(self.send(None, "POST", f"/api/workspaces/{self.two}/drafts/{task_id}/facts", {"version": 1, "need": self.NEED, "value": "x"})[0], 401)
+        self.assertEqual(facts.list_facts(self.two), [])
+
+    def test_the_team_uses_the_fact_and_the_recheck_brings_the_draft_back(self):
+        task_id = self.needing()
+        self.add(task_id)
+        self.send(self.founder, "PUT", f"/api/admin/tasks/{task_id}/draft", {"base_version": 1, "body": "We have about 40 customers. And SOC 2 is done."})
+        self.send(self.founder, "POST", f"/api/admin/tasks/{task_id}/recheck", {})
+        result = {"method_version": "m1", "facts_used": 5, "claims": [{"claim": "c"}], "flagged": []}
+        with patch("agent.draft_writer.fact_check.check_claims", return_value=result):
+            agent_runner.run_once("worker-test", heartbeat_seconds=60)
+        detail = self.send(self.ana, "GET", f"/api/workspaces/{self.one}/drafts/{task_id}")[2]
+        self.assertEqual((detail["facts_needed"], detail["can_decide"]), ([], True))
+
+    def test_a_promise_in_a_draft_blocks_the_customer_like_a_claim_without_a_fact(self):
+        claim = {"claim": "Promise: guarantee", "quote": "We guarantee it.", "verdict": "promise", "reason": "This is a promise we cannot keep."}
+        task_id = self.waiting(self.one, {**CLEAN, "unsupported_claims": [claim]})
+        self.assertEqual(self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/approve", {"version": 1})[0], 422)
+        self.assertEqual(self.send(self.ana, "GET", f"/api/workspaces/{self.one}/drafts/{task_id}")[2]["unsupported_claims"][0]["quote"], "We guarantee it.")
+
+
 class ReviewFixTests(CustomerCase):
-    """The old admin routes are open to members too, so they must hold the same line as the customer routes."""
+    """The admin routes are for owners only, and they hold the same line as the customer routes."""
 
     def old_approve(self, cookie, task_id, version=1, confirmed=False):
         return self.send(cookie, "POST", f"/api/admin/tasks/{task_id}/approve", {"version": version, "confirmed_unsupported_claims": confirmed})
 
-    def test_a_member_cannot_approve_an_edited_draft_through_the_old_route(self):
+    def test_a_member_cannot_approve_through_the_admin_route_and_an_edited_draft_needs_a_new_check(self):
         task_id = self.waiting(self.one)
         tasks.edit_draft(task_id, "founder@geora.test", {"body": "New words."}, 1)
-        self.assertEqual(self.old_approve(self.ana, task_id, 2)[0], 422)
+        self.assertEqual(self.old_approve(self.ana, task_id, 2)[0], 403)
+        self.assertEqual(self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/approve", {"version": 2})[0], 422)
         self.assertEqual(self.old_approve(self.founder, task_id, 2)[0], 422)
         self.assertEqual(_count(Approval), 0)
 
     def test_a_member_cannot_confirm_claims_but_the_team_can(self):
         claim = {"claim": "40 customers", "quote": "We have 40 customers.", "verdict": "unsupported", "reason": "No fact says so."}
         task_id = self.waiting(self.one, {**CLEAN, "unsupported_claims": [claim]})
-        self.assertEqual(self.old_approve(self.ana, task_id, 1, True)[0], 422)
+        self.assertEqual(self.old_approve(self.ana, task_id, 1, True)[0], 403)
+        self.assertEqual(self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/approve", {"version": 1, "confirmed_unsupported_claims": True})[0], 422)
         self.assertEqual(self.old_approve(self.founder, task_id, 1, True)[0], 200)
 
     def test_nobody_decides_a_draft_with_an_open_change_request(self):
         task_id = self.waiting(self.one)
         self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/changes", {"version": 1, "reason": "Add pricing."})
-        self.assertEqual(self.old_approve(self.ana, task_id)[0], 409)
+        self.assertEqual(self.old_approve(self.ana, task_id)[0], 403)
         self.assertEqual(self.old_approve(self.founder, task_id)[0], 409)
         self.assertEqual(self.send(self.founder, "POST", f"/api/admin/tasks/{task_id}/reject", {"version": 1, "reason": "x"})[0], 409)
         self.assertEqual(_count(Approval), 0)
