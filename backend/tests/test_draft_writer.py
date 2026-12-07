@@ -15,7 +15,7 @@ import requests
 
 from agent import draft_writer
 from agent.runtime import SkillLibrary, StepFailed
-from shared import config, task_states
+from shared import promise_phrases, config, task_states
 from shared.config import Settings
 from shared.db.repositories import api_calls, facts, tasks
 from shared.providers import core, prices
@@ -423,3 +423,36 @@ class SkillRuleTests(unittest.TestCase):
             text = (Path(draft_writer.__file__).parent / "skills" / name / "SKILL.md").read_text()
             do_not = text.split("## Do not", 1)[1]
             self.assertIn(self.NO_INVENTED_NUMBERS, do_not, name)
+
+
+class PromiseTests(DraftCase):
+    """The words we never use are shared with the page text tests (shared/promise_phrases.json) and block approval like a missing fact."""
+
+    PROMISING = {**DRAFT_DATA, "body_markdown": "geora asks AI 15 realistic buyer questions.\n\nWe guarantee that AI will recommend you.\n\nYou will rank first."}
+
+    def test_the_writer_is_told_not_to_promise(self):
+        self.run_ok()
+        system = self.vertex_calls()[0]["json"]["systemInstruction"]["parts"][0]["text"]
+        self.assertIn(promise_phrases.PROMPT_TEXT, system)
+
+    def test_a_promise_is_flagged_like_a_claim_without_a_fact(self):
+        draft = self.run_ok([_gemini(json.dumps(self.PROMISING)), _deepseek({"claims": []}), _deepseek({"verdicts": []})])
+        promises = [c for c in draft["unsupported_claims"] if c["verdict"] == "promise"]
+        self.assertEqual([c["quote"] for c in promises], ["We guarantee that AI will recommend you.", "You will rank first."])
+        self.assertTrue(all(c["reason"] == promise_phrases.REASON for c in promises))
+
+    def test_a_draft_with_no_promise_gets_no_flag_from_this_check(self):
+        draft = self.run_ok()
+        self.assertEqual([c for c in draft["unsupported_claims"] if c["verdict"] == "promise"], [])
+
+    def test_a_promise_typed_in_by_a_person_is_found_again_at_the_recheck(self):
+        self.run_ok()
+        version = tasks.edit_draft(self.task.id, "founder@example.com", {"body": "This is the top spot for sure.\n\nAcme is number one."}, tasks.current_version(self.task.id))
+        self.replies = [_deepseek({"claims": []}), _deepseek({"verdicts": []})]
+        checked = draft_writer.recheck_draft(self.task.id, tasks.current_version(self.task.id))
+        self.assertEqual([c["quote"] for c in checked["unsupported"]], ["This is the top spot for sure.", "Acme is number one."])
+
+    def test_the_list_is_one_file_and_matches_whole_words_only(self):
+        self.assertEqual(promise_phrases.find_in("Our frank talk and a grant."), [])
+        self.assertEqual(len(promise_phrases.find_in("It is Guaranteed.\nFine line.\nHigh ranking pages.")), 2)
+        self.assertEqual(len(promise_phrases.find_in("Exactly what you see.")), 1)

@@ -1,0 +1,15 @@
+{
+  "note": "The one list of words we never use, because they promise what we cannot promise (CLAUDE.md, Customer-facing UI, rule 8). The page text tests and the draft check both read this file. Each pattern is a regular expression that works in Python and in JavaScript, matched on whole words and without regard to case.",
+  "patterns": [
+    "guarantee[sd]?",
+    "will recommend",
+    "will cite",
+    "will be cited",
+    "rank(?:s|ed|ing)?",
+    "first place",
+    "top spot",
+    "number one",
+    "exactly what"
+  ],
+  "prompt_text": "Never promise a rank or a place in a list, never guarantee that AI tools will cite, mention or recommend the company, and never say that numbers are exactly what users of an AI tool see."
+}
