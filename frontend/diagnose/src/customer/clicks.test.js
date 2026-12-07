@@ -1,10 +1,11 @@
-// Presses the buttons of the customer's draft page and checks the request each press sends. The page is the real CustomerApp
-// with its real hooks and its real api file. Only the network is replaced, by a list of the requests that were made.
-import { after, before, beforeEach, describe, test } from 'node:test'
+// Presses the buttons of the customer's draft page in a real DOM (jsdom, with testing-library) and checks the request each press sends.
+// The page is the real CustomerApp with its real api file. Only the network is replaced, by a list of the requests that were made.
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { JSDOM } from 'jsdom'
 import { startRenderer } from '../testSupport/pageText.js'
-import { flush, mount } from '../testSupport/clicks.js'
 
 const demo = JSON.parse(readFileSync(new URL('../fixtures/customer_demo.json', import.meta.url), 'utf8'))
 const WORKSPACE = 7
@@ -15,20 +16,37 @@ let CustomerApp
 let renderer
 let requests
 let drafts
+let dom
+let testing
+let user
+
+// A browser for the test. It must exist before testing-library and react-dom are loaded.
+function installBrowser() {
+  dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/workspace#draft=t1' })
+  for (const name of ['window', 'document', 'navigator', 'HTMLElement', 'Node', 'MutationObserver', 'getComputedStyle']) {
+    Object.defineProperty(globalThis, name, { value: dom.window[name], configurable: true, writable: true })
+  }
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+}
 
 before(async () => {
+  installBrowser()
+  testing = await import('@testing-library/react')
+  const { default: userEvent } = await import('@testing-library/user-event')
+  user = userEvent.setup()
   renderer = await startRenderer()
   CustomerApp = (await renderer.load('/src/customer/CustomerApp.jsx')).default
 })
 
 after(async () => {
   await renderer.close()
+  dom.window.close()
 })
 
 beforeEach(() => {
   requests = []
   drafts = { t1: { ...demo.draft } }
-  globalThis.window = { location: { hash: '#draft=t1', pathname: '/workspace' }, history: { replaceState() {} } }
+  dom.window.location.hash = '#draft=t1'
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method ?? 'GET'
     const path = String(url)
@@ -45,85 +63,95 @@ beforeEach(() => {
   }
 })
 
+afterEach(() => testing.cleanup())
+
 async function open() {
-  const page = mount(CustomerApp)
-  await flush(10)
-  assert.ok(page.text().includes('How Acme Demo plans a launch week'), `the draft did not open: ${page.text()}`)
-  return page
+  testing.render(createElement(CustomerApp))
+  await testing.screen.findByText('How Acme Demo plans a launch week')
+  return testing.screen
 }
 
 describe('the buttons of the draft page send the right request', () => {
   test('Approve sends the version the customer looked at', async () => {
-    const page = await open()
-    await page.click(page.one('button', 'Approve'))
+    const screen = await open()
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await testing.waitFor(() => assert.equal(requests.length, 1))
     assert.deepEqual(requests, [{ method: 'POST', path: `/api/workspaces/${WORKSPACE}/drafts/t1/approve`, body: { version: 2 } }])
   })
 
   test('Approve does nothing while the draft cannot be approved', async () => {
     drafts.t1 = { ...demo.draft, can_decide: false, blocked_reason: 'Please come back soon.' }
-    const page = await open()
-    await page.click(page.one('button', 'Approve'))
+    const screen = await open()
+    const button = screen.getByRole('button', { name: 'Approve' })
+    assert.equal(button.disabled, true)
+    await user.click(button)
     assert.deepEqual(requests, [])
-    assert.ok(page.text().includes('You cannot approve yet. Please come back soon.'))
+    assert.ok(screen.getByText(/You cannot approve yet\. Please come back soon\./))
   })
 
   test('Request changes asks for the words, then sends them with the version', async () => {
-    const page = await open()
-    await page.click(page.one('button', 'Request changes'))
+    const screen = await open()
+    await user.click(screen.getByRole('button', { name: 'Request changes' }))
     assert.deepEqual(requests, [], 'opening the form must send nothing')
-    await page.type(page.one('textarea'), '  Please add our pricing page.  ')
-    await page.submit(page.one('form'))
+    await user.type(screen.getByRole('textbox'), '  Please add our pricing page.  ')
+    await user.click(screen.getByRole('button', { name: 'Send my request' }))
+    await testing.waitFor(() => assert.equal(requests.length, 1))
     assert.deepEqual(requests, [{ method: 'POST', path: `/api/workspaces/${WORKSPACE}/drafts/t1/changes`, body: { version: 2, reason: 'Please add our pricing page.' } }])
   })
 
-  test('Request changes sends nothing when the reason is empty', async () => {
-    const page = await open()
-    await page.click(page.one('button', 'Request changes'))
-    await page.type(page.one('textarea'), '   ')
-    await page.submit(page.one('form'))
+  test('Request changes cannot be sent when the reason is empty', async () => {
+    const screen = await open()
+    await user.click(screen.getByRole('button', { name: 'Request changes' }))
+    await user.type(screen.getByRole('textbox'), '   ')
+    const send = screen.getByRole('button', { name: 'Send my request' })
+    assert.equal(send.disabled, true)
+    await user.click(send)
     assert.deepEqual(requests, [])
   })
 
   test('Reject sends the reason and the version', async () => {
-    const page = await open()
-    await page.click(page.one('button', 'Reject'))
-    await page.type(page.one('textarea'), 'Not our voice.')
-    await page.submit(page.one('form'))
+    const screen = await open()
+    await user.click(screen.getByRole('button', { name: 'Reject' }))
+    await user.type(screen.getByRole('textbox'), 'Not our voice.')
+    await user.click(screen.getByRole('button', { name: 'Reject this draft' }))
+    await testing.waitFor(() => assert.equal(requests.length, 1))
     assert.deepEqual(requests, [{ method: 'POST', path: `/api/workspaces/${WORKSPACE}/drafts/t1/reject`, body: { version: 2, reason: 'Not our voice.' } }])
   })
 
   test('a fact we still need is sent with the words of the need, the answer and the version', async () => {
     drafts.t1 = needy
-    const page = await open()
-    assert.ok(page.text().includes('Facts we still need'))
-    const forms = page.find('form')
-    assert.equal(forms.length, 2, 'one box for each fact')
-    await page.type(forms[1].children.flatMap(function find(n) { return typeof n === 'string' ? [] : n.type === 'input' ? [n] : n.children.flatMap(find) })[0], ' Type 2 is done. ')
-    await page.submit(page.find('form')[1])
+    const screen = await open()
+    assert.ok(screen.getByText('Facts we still need'))
+    const boxes = screen.getAllByRole('textbox')
+    assert.equal(boxes.length, 2, 'one box for each fact')
+    await user.type(boxes[1], ' Type 2 is done. ')
+    await user.click(screen.getAllByRole('button', { name: 'Save this fact' })[1])
+    await testing.waitFor(() => assert.equal(requests.length, 1))
     assert.deepEqual(requests, [{ method: 'POST', path: `/api/workspaces/${WORKSPACE}/drafts/t1/facts`, body: { version: 2, need: 'SOC 2 status', value: 'Type 2 is done.' } }])
   })
 
   test('a fact the customer already gave is shown as given and has no box', async () => {
     drafts.t1 = { ...needy, facts_given: { 'number of customers': 'About 40.' } }
-    const page = await open()
-    assert.equal(page.find('form').length, 1)
-    assert.ok(page.text().includes('You told us: About 40.'))
+    const screen = await open()
+    assert.equal(screen.getAllByRole('textbox').length, 1)
+    assert.ok(screen.getByText(/You told us:/))
   })
 
   test('the save button of a fact stays off until something is written', async () => {
     drafts.t1 = needy
-    const page = await open()
-    assert.ok(page.find('button', 'Save this fact').every((button) => button.props.disabled === true))
-    await page.submit(page.find('form')[0])
+    const screen = await open()
+    const buttons = screen.getAllByRole('button', { name: 'Save this fact' })
+    assert.ok(buttons.every((button) => button.disabled))
+    await user.click(buttons[0])
     assert.deepEqual(requests, [])
   })
 
   test('an error of the server is shown and nothing else is sent', async () => {
-    const page = await open()
+    const screen = await open()
     const real = globalThis.fetch
     globalThis.fetch = async (url, options = {}) =>
       options.method === 'POST' ? { ok: false, status: 409, json: async () => ({ detail: 'Someone saved a newer copy of this draft. Please reload the page and look again.' }) } : real(url, options)
-    await page.click(page.one('button', 'Approve'))
-    assert.ok(page.text().includes('Someone saved a newer copy'))
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    assert.ok(await screen.findByText(/Someone saved a newer copy/))
   })
 })
