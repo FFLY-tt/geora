@@ -178,7 +178,7 @@ export default function AdminApp() {
   }, [token, openId, loadDetail])
 
   // While a job is running the page asks again by itself.
-  const working = list.jobs.some(isActive) || isActive(detail?.job) || isActive(detail?.publish_job)
+  const working = list.jobs.some(isActive) || isActive(detail?.job) || isActive(detail?.publish_job) || isActive(detail?.recheck_job)
   useEffect(() => {
     if (!token || !working) return
     const timer = window.setInterval(() => {
@@ -283,6 +283,7 @@ export default function AdminApp() {
           onWrite={() => act(async () => { await api.current.write(openId); await loadDetail() })}
           onRetry={() => act(async () => setDetail(await api.current.retry(openId)))}
           onPublish={() => act(async () => setDetail(await api.current.publish(openId)))}
+          onRecheck={() => act(async () => setDetail(await api.current.recheck(openId)))}
           onSave={(name, parts) => act(async () => setDetail(await api.current.edit(openId, detail.version, name, parts)))}
           onApprove={(name, confirmed) => act(async () => setDetail(await api.current.approve(openId, detail.version, name, confirmed)))}
           onReject={(name, reason) => act(async () => setDetail(await api.current.reject(openId, detail.version, name, reason)))}
