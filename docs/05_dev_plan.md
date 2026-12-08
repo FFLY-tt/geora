@@ -1,6 +1,6 @@
 # Development plan
 
-Rewritten after pull request #77. Update this file after every merged pull request (`CLAUDE.md`). The older long plan
+Rewritten after pull request #77, updated for #78 and #79. Update this file after every merged pull request (`CLAUDE.md`). The older long plan
 (weeks, old P1 to P10, the first progress table) was removed: what it said is in the git history, and the pull
 requests below hold the detail.
 
@@ -35,6 +35,9 @@ One line for each task. The numbers are pull requests. Work that is not a number
 - T4.11 Two report states and the two step milestone: #63
 - T4.12 The delivery list page and the customer page: #77
 - T4.13 The words rules in CLAUDE.md and in the text test: #22, #52
+- T4.14 The one check on one day line on the result page, with the words the owner confirmed on 2026-12-07: #79
+- T3.3 Diagnosis share link, built together with T4.18: #79
+- T4.18 Prospect tool: a batch of up to 50 websites, the cost confirmed first, a share link for each result on the one result page, and the count of opens: #79
 
 Other merged work:
 
@@ -45,7 +48,8 @@ Other merged work:
 - The brand check of a customer: #73, #74. Fact routes and admin contract tests: #61.
 - Value and measurement spec: #51. Positioning, architecture and plan documents: #25, #26, #27, #45.
 - The customer page at /workspace with approval, change requests and the delivery list: #77.
-- Cleanup, facts from the customer and the promise words check: pull request AV (the dashboard front end is deleted, D17).
+- Cleanup, facts from the customer and the promise words check: #78 (the dashboard front end is deleted, D17).
+- The result page for everyone now has "What we would do first" and the contact button: #79.
 
 ## 2. Still to do
 
@@ -54,18 +58,15 @@ By task number. The detail of each task is below the list. Phase 3 and later is 
 Needed for the launch:
 
 - T3.2 Technical fix line, first version. Needed for the launch.
-- T3.3 Diagnosis share link. The prospect tool (T4.18) builds a stronger version of it.
 - T3.4 Shared industry answers and page cache (stretch).
 - T4.3 Privacy policy and terms.
 - T4.4 Docker and VPS deployment.
 - T4.5 Backups and the restore drill.
 - T4.6 Run geora's own site end to end.
 - T4.7 Choose and fund the tracking engine. The engine and the cost records are built. The real check with Perplexity is not done: it waits for the $10 top up.
-- T4.14 The one snapshot line on the free diagnosis result. The line is on the page. The founder still has to confirm the final words.
 - T4.15 Email the result of a check that waited for review.
 - T4.16 Guide a logged in paying customer from the free page to the weekly report.
 - T4.17 Stripe subscription: checkout, automatic renewal, the service stops when the term ends, invoices, and the price tiers (the founder decides them).
-- T4.18 Prospect tool: diagnose a batch of prospects, share links, open counts (pull request AW).
 
 After the launch:
 
@@ -86,14 +87,6 @@ After the launch:
   about 360 answers a month after that, per customer; the price per answer comes from the price page when the task
   starts.
 - **Depends on.** T1.1, T1.3.
-
-### T4.14 The one snapshot line on the free diagnosis result (size S)
-- **Goal.** The result page says it is one snapshot, with the final words approved by the owner. Draft: "This is one
-  snapshot. Weekly tracking measures 90 answers to show the real trend."
-- **Accept when.** The line is on the result page; `pageText.test.js` passes with it; the owner has approved the
-  words.
-- **Cost.** Build: S. Run: none.
-- **Depends on.** None. The words need the owner's approval first.
 
 ### T2.7 Re-measure after publishing (size S, after the launch)
 - **Goal.** After a page is live, schedule a new diagnosis and record the change against the first one,
@@ -126,13 +119,6 @@ After the launch:
   it. Decided 2026-12-01.
 - **Cost.** Build: M. Run: small; mostly code checks and DeepSeek, cents per site [ASSUMPTION].
 - **Depends on.** T2.1.
-
-### T3.3 Diagnosis share link (size S)
-- **Goal.** A diagnosis result can be opened by a link that contains no personal data and can be turned off.
-- **Accept when.** The link shows the result without the email gate for the details if the owner allows it;
-  turning it off makes the link return a plain message; a result page test covers it.
-- **Cost.** Build: S. Run: none.
-- **Depends on.** T1.3.
 
 ### T3.4 Shared industry answers and page cache (size M, stretch)
 - **Goal.** Store the 15 answers per category per day and the cited pages for 7 days, and recalculate a
@@ -216,14 +202,6 @@ After the launch:
   workspace whose term ended cannot start anything that costs money; no card data touches our server.
 - **Cost.** Build: L. Run: the Stripe fee on each payment.
 - **Depends on.** T4.1.
-
-### T4.18 Prospect tool (size M)
-- **Goal.** The owner pastes up to 50 websites, each with an industry that has a locked question set. They are diagnosed with the same method as the
-  free page. Each result has a share link that can be turned off, with no personal data, and the page records how often and when it was opened.
-- **Accept when.** The budget of the free page is not used; the cost is shown before the run and counted in the daily limit of the providers; a
-  closed link shows one plain sentence; the links cannot be guessed; only an owner can use it.
-- **Cost.** Build: M. Run: about 0.19 dollars for each company [ASSUMPTION, from prices.json].
-- **Depends on.** T4.1 and the free yardstick (#57).
 
 ## Phase 3 and later (not scheduled)
 
