@@ -44,7 +44,7 @@ def _origin_ok(request: Request) -> bool:
     origin = request.headers.get("origin")
     if not origin:
         return True
-    defaults = () if running_in_production() else ("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174", "http://127.0.0.1:5174")
+    defaults = () if running_in_production() else ("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173", "http://127.0.0.1:5173")
     allowed = settings.cors_origins(defaults)
     if origin in allowed:
         return True

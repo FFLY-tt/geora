@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api import agent_routes, auth_routes, customer_routes, diagnose_routes, fact_routes, question_set_routes, task_routes, tracking_routes
+from api import agent_routes, auth_routes, customer_routes, diagnose_routes, fact_routes, prospect_routes, question_set_routes, task_routes, tracking_routes
 from api.admin_text import localize_error, zh
 from api.auth import require_admin
 from shared.config import settings
@@ -30,8 +30,7 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Geora API")
 
-# Allow local frontend dev servers to call this API during development: the diagnosis page on 5173 and the
-# dashboard on 5174. In a real deployment set ALLOWED_ORIGINS (see shared/config.py).
+# Allow local frontend dev servers to call this API during development: the pages on 5173. In a real deployment set ALLOWED_ORIGINS (see shared/config.py).
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins((
@@ -39,8 +38,6 @@ app.add_middleware(
         "http://127.0.0.1:3000",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "http://localhost:5174",
-        "http://127.0.0.1:5174",
     )),
     allow_methods=["*"],
     allow_headers=["*"],
@@ -79,3 +76,5 @@ app.include_router(task_routes.router, dependencies=OWNER_ONLY)
 app.include_router(customer_routes.router)
 app.include_router(question_set_routes.router, dependencies=OWNER_ONLY)
 app.include_router(tracking_routes.router, dependencies=OWNER_ONLY)
+app.include_router(prospect_routes.admin_router, dependencies=OWNER_ONLY)
+app.include_router(prospect_routes.public_router)
