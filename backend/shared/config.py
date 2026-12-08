@@ -187,6 +187,12 @@ class Settings:
     # The technical package and the answer capsules (signed in owners only): new runs a day for one workspace, and for all workspaces together.
     agent_tool_per_workspace_per_day: int = 10
     agent_tool_total_per_day: int = 60
+    # Reports prepared for a company that was not asked (api/prospect_routes.py): the most they may spend together in one UTC day,
+    # how many days a share link works, and where the button "Talk to us about weekly tracking" goes (CONTACT_URL, a booking link later;
+    # empty means a mail to the first of OWNER_EMAILS).
+    prospect_daily_budget_usd: float = 20.0
+    prospect_link_days: int = 30
+    contact_url: str = ""
     # Emails left and new kinds of product put up for review, per IP per day (the same counters as the free checks).
     lead_per_ip_per_day: int = 10
     # The most calls a provider may get in one UTC day, as {provider: number}. The last guard after every other limit. A provider that
@@ -288,6 +294,12 @@ class Settings:
     def database_url_value(self) -> str | None:
         """The connection string as plain text, only for creating the engine. Never log it."""
         return self.database_url.get_secret_value() if self.database_url else None
+
+    def contact_target(self) -> str:
+        """Where the contact button goes: CONTACT_URL, else a mail to the first owner, else nothing (the page then shows no button)."""
+        if self.contact_url:
+            return self.contact_url
+        return f"mailto:{self.owner_emails[0]}" if self.owner_emails else ""
 
     def cors_origins(self, defaults: tuple[str, ...]) -> list[str]:
         """The front end origins allowed to call the API: ALLOWED_ORIGINS when it is set, else the service's local development `defaults`."""
@@ -432,6 +444,9 @@ def _load_settings() -> Settings:
         allowed_origins=_load_allowed_origins(),
         free_diagnosis_daily_budget_usd=_load_number("FREE_DIAGNOSIS_DAILY_BUDGET_USD", float, 5.0),
         free_diagnosis_per_ip_per_day=_load_number("FREE_DIAGNOSIS_PER_IP_PER_DAY", int, 3),
+        prospect_daily_budget_usd=_load_number("PROSPECT_DAILY_BUDGET_USD", float, 20.0),
+        prospect_link_days=_load_number("PROSPECT_LINK_DAYS", int, 30),
+        contact_url=(os.getenv("CONTACT_URL") or "").strip(),
         agent_tool_per_workspace_per_day=_load_number("AGENT_TOOL_PER_WORKSPACE_PER_DAY", int, 10),
         agent_tool_total_per_day=_load_number("AGENT_TOOL_TOTAL_PER_DAY", int, 60),
         anthropic_api_key=_secret("ANTHROPIC_API_KEY"),

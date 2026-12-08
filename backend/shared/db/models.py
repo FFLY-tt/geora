@@ -253,16 +253,50 @@ class DiagnosisJob(Base):
     # Where to send the result once it is ready, left by the visitor who waited. notified_at is set when it was sent.
     notify_email: Mapped[str | None] = mapped_column(Text)
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Who asked for it: "free" is a visitor of the free page (its cost is held to the free budget and its IP places), "prospect" is a report
+    # the team ordered for a company (its cost is held to the prospect budget).
+    source: Mapped[str] = mapped_column(Text, server_default="free")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
+        CheckConstraint("source IN ('free', 'prospect')", name="source_known"),
         Index("uq_diagnosis_jobs_one_active_per_key", "job_key", unique=True, postgresql_where=text("status IN ('queued', 'running', 'waiting_review')")),
         Index("ix_diagnosis_jobs_status_run_after", "status", "run_after"),
         Index("ix_diagnosis_jobs_waiting_category", "category_id", postgresql_where=text("status = 'waiting_review'")),
         CheckConstraint("status IN ('queued', 'running', 'waiting_review', 'done', 'failed')", name="status_known"),
         CheckConstraint("progress_percent BETWEEN 0 AND 100", name="percent_in_range"),
         CheckConstraint("attempts >= 0", name="attempts_not_negative"),
+    )
+
+
+class ProspectReport(Base):
+    """
+    A diagnosis of a company that did not ask for it, with a share link. The token is the link: random, 43 characters, never built from the
+    company. A link ends at expires_at or when the team closes it. The page counts how often it was opened and when, and nothing about who.
+    """
+
+    __tablename__ = "prospect_reports"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    token: Mapped[str] = mapped_column(Text, unique=True)
+    company_name: Mapped[str] = mapped_column(Text)
+    domain: Mapped[str] = mapped_column(Text)
+    category_id: Mapped[str] = mapped_column(Text)
+    # The diagnosis behind the link: a job of source "prospect", or a stored result that was reused.
+    diagnosis_id: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    open_count: Mapped[int] = mapped_column(Integer, server_default="0")
+    first_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_prospect_reports_domain", "domain"),
+        Index("ix_prospect_reports_diagnosis_id", "diagnosis_id"),
+        CheckConstraint("open_count >= 0", name="open_count_not_negative"),
     )
 
 
