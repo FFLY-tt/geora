@@ -1,19 +1,17 @@
 """
-Technical layer optimization package: JSON-LD structured data, an
-llms.txt file, and robots.txt suggestions for a domain.
+The page checks and builders of the technical line: JSON-LD structured data, an llms.txt file and robots.txt suggestions for a
+domain. They are the one place for this logic. The fix tickets (agent/fix_tickets.py, the skill ai-readability-fix) and the route
+POST /api/technical-package (api/agent_routes.py) both call these functions, so there are no two versions of a check.
 
-Pure rule-based generation, no LLM calls anywhere in this module:
-everything here is extracted directly from the page's own HTML (title,
-meta tags, nav links) or is a fixed recommendation template built from a
-real robots.txt fetch. No field is guessed or invented — if a signal
-isn't actually present on the page, the corresponding field is omitted
-rather than filled with a plausible guess.
+Pure rule-based generation, no model call anywhere in this module: everything here is read directly from the page's own HTML
+(title, meta tags, nav links) or is a fixed recommendation built from a real robots.txt fetch. No field is guessed or invented. If a
+signal is not on the page, the field is left out.
 
-Deliberately a separate module from answer_capsule_engine.py (which
-calls an LLM): this generation is fast and has no external-API failure
-mode, so it must keep working even if the LLM-backed capsule generation
-is slow, times out, or errors. See server.py, where the two live behind
-separate endpoints for exactly this reason.
+Every request goes through shared.outbound_http (address check, timeouts, limits). `requests` is imported only for its exception
+classes.
+
+Deliberately a separate module from answer_capsule_engine.py (which calls a model): this part is fast and has no model failure
+mode, so it keeps working when the model-backed work is slow or down.
 """
 
 from urllib.parse import urljoin, urlparse
@@ -246,38 +244,48 @@ def _build_llms_txt(soup: BeautifulSoup, base_url: str, company_name: str) -> di
     }
 
 
+def fetch_robots(domain: str) -> tuple[str, bool]:
+    """
+    The real robots.txt of a domain: (its text, whether the file exists). A 404 gives ("", False). Raises requests.RequestException
+    when the file cannot be fetched and for an error status other than 404.
+    """
+    full_url = domain if domain.startswith("http") else f"https://{domain}"
+    robots_url = full_url.rstrip("/") + "/robots.txt"
+    response = outbound_http.get(robots_url, headers={"User-Agent": settings.http_user_agent})
+    if response.status_code == 404:
+        return "", False
+    response.raise_for_status()
+    return response.text, True
+
+
+def blocked_crawlers(robots_text: str, page_url: str) -> tuple[list[str], list[str]]:
+    """
+    (allowed, blocked) among AI_CRAWLER_USER_AGENTS for the page, read with urllib.robotparser (the standard library's own
+    robots.txt rules, not a hand-written parser).
+    """
+    parser = RobotFileParser()
+    parser.parse(robots_text.splitlines())
+    allowed, blocked = [], []
+    for agent in AI_CRAWLER_USER_AGENTS:
+        (allowed if parser.can_fetch(agent, page_url) else blocked).append(agent)
+    return allowed, blocked
+
+
 def generate_robots_suggestions(domain: str) -> dict:
     """
-    Fetch this domain's real robots.txt and check whether the AI search
-    crawlers in AI_CRAWLER_USER_AGENTS can fetch the homepage, using
-    urllib.robotparser (the standard library's own robots.txt semantics,
-    not a hand-rolled parser). Only ADDITIONS are suggested for whichever
-    crawlers are currently blocked; crawlers already allowed are left
-    alone, and nothing here proposes replacing the existing file.
+    Fetch this domain's real robots.txt and check whether the AI search crawlers in AI_CRAWLER_USER_AGENTS can fetch the
+    homepage. Only ADDITIONS are suggested for whichever crawlers are currently blocked; crawlers already allowed are left alone,
+    and nothing here proposes replacing the existing file.
     """
     full_url = domain if domain.startswith("http") else f"https://{domain}"
     robots_url = full_url.rstrip("/") + "/robots.txt"
 
     try:
-        headers = {"User-Agent": settings.http_user_agent}
-        response = outbound_http.get(robots_url, headers=headers)
+        existing_content, robots_txt_found = fetch_robots(domain)
     except requests.RequestException as exc:
         return {"status": "insufficient_data", "reason": f"Could not fetch {robots_url}: {exc}"}
 
-    if response.status_code == 404:
-        existing_content = ""
-        robots_txt_found = False
-    else:
-        response.raise_for_status()
-        existing_content = response.text
-        robots_txt_found = True
-
-    parser = RobotFileParser()
-    parser.parse(existing_content.splitlines())
-
-    allowed, blocked = [], []
-    for agent in AI_CRAWLER_USER_AGENTS:
-        (allowed if parser.can_fetch(agent, full_url + "/") else blocked).append(agent)
+    allowed, blocked = blocked_crawlers(existing_content, full_url + "/")
 
     suggested_additions = None
     if blocked:
