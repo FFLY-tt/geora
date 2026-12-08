@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from api.admin_text import AdminRoute
 from api.auth import Person, acting_person, current_user, require_admin, require_task, require_workspace, token_is_valid
-from agent import draft_writer
+from agent import draft_writer, planning
 from agent.connectors import wordpress
 from shared import secret_box, task_states
 from shared.db.models import Workspace
@@ -110,6 +110,8 @@ def _summary(task: tasks.TaskView) -> dict:
     return {
         "write_blocked": blocked,
         "id": task.id, "kind": task.kind, "title": task.title, "status": task.status, "priority": content.get("priority"),
+        # False for a task of a line of work that is not open yet: the page shows it with a note.
+        "line_open": planning.line_is_open(task.kind),
         "cost_estimate_usd": content.get("cost_estimate_usd"), "has_draft": bool(content.get("draft")),
         "can_retry": task.status == task_states.FAILED and tasks.can_retry(task.id),
         "can_write": task.status == task_states.PROPOSED and task.kind in draft_writer.SUPPORTED_KINDS and blocked is None,

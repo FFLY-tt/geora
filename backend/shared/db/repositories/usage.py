@@ -48,14 +48,14 @@ def used(scope: str, key: str, now: datetime | None = None) -> int:
         return session.scalar(select(UsageCounter.count).where(UsageCounter.scope == scope, UsageCounter.key == key, UsageCounter.day == _today(now))) or 0
 
 
-def free_spend_today(now: datetime | None = None) -> Decimal:
-    """What the free diagnoses spent today (UTC), from the call records: the calls that belong to a diagnosis job. Unknown costs count as zero."""
+def free_spend_today(now: datetime | None = None, source: str = "free") -> Decimal:
+    """What the diagnoses of `source` spent today (UTC), from the call records: the calls that belong to a diagnosis job. Unknown costs count as zero."""
     start = datetime.combine(_today(now), datetime.min.time(), tzinfo=timezone.utc)
     with session_scope() as session:
         total = session.scalar(
             select(func.coalesce(func.sum(ApiCallLog.cost_usd), 0))
             .join(DiagnosisJob, DiagnosisJob.id == ApiCallLog.diagnosis_id)
-            .where(ApiCallLog.created_at >= start, ApiCallLog.created_at < start + timedelta(days=1))
+            .where(ApiCallLog.created_at >= start, ApiCallLog.created_at < start + timedelta(days=1), DiagnosisJob.source == source)
         )
         return Decimal(total)
 
@@ -79,18 +79,18 @@ def average_diagnosis_cost() -> Decimal:
     return sum(costs, Decimal(0)) / len(costs) if costs else DEFAULT_DIAGNOSIS_COST
 
 
-def in_flight_estimate() -> Decimal:
+def in_flight_estimate(source: str = "free") -> Decimal:
     """
     What the diagnoses that are queued or running will still cost: for each one the average cost (average_diagnosis_cost) minus what
     its calls cost already, never below zero. Added to the spend of today, so a burst of requests cannot all pass before the first
-    diagnosis has recorded a call.
+    diagnosis has recorded a call. Only the jobs of `source` are counted, so the reports the team orders never use up the free budget.
     """
     estimate = average_diagnosis_cost()
     with session_scope() as session:
         rows = session.execute(
             select(DiagnosisJob.id, func.coalesce(func.sum(ApiCallLog.cost_usd), 0))
             .outerjoin(ApiCallLog, ApiCallLog.diagnosis_id == DiagnosisJob.id)
-            .where(DiagnosisJob.status.in_(("queued", "running")))
+            .where(DiagnosisJob.status.in_(("queued", "running")), DiagnosisJob.source == source)
             .group_by(DiagnosisJob.id)
         ).all()
     return sum((max(estimate - Decimal(spent), Decimal(0)) for _, spent in rows), Decimal(0))

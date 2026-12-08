@@ -88,7 +88,7 @@ How the normal range is computed (method v2, first version): the Wilson score in
 - Allowed to promise: the list of deliveries, the process signals.
 - Allowed to show: the visibility trend against the baseline.
 - Never: a rank promise, a citation guarantee, "AI will recommend you", or anything that says our numbers are exactly what ChatGPT users see. Our measurements are a stable, repeatable proxy; say "what we measured".
-- The free diagnosis result says it is one snapshot: "This is one snapshot. Weekly tracking measures 90 answers to show the real trend." (final words to be approved by the owner).
+- The free diagnosis result says it is one check on one day. The words the owner confirmed on 2026-12-07: "AI answers change from day to day. This is one check on one day. Weekly tracking checks again every week, so you see the real trend."
 
 ## 5. Human approval
 - The agent does on its own: diagnosis, tracking, crawler data reading, report drafting.

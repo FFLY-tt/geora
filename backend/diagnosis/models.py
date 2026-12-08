@@ -86,6 +86,11 @@ class DiagnosisResponse(BaseModel):
         None,
         description="The bars of 'Where AI looked for answers': per kind of website its name, the pages we opened, how many of them mention the company, and how many pages could not be opened or were not tried; plus the longest bar and the kind where the most is missing. Counted by page. Null when AI used no sources.",
     )
+    first_steps: list[str] = Field(
+        default_factory=list,
+        description="'What we would do first': up to three one sentence tasks from the planning rules, made from this result alone. Empty when the rules give none.",
+    )
+    contact_url: str = Field("", description="Where the button 'Talk to us about weekly tracking' goes. Empty means no button.")
     site_readiness: dict | None = Field(
         None,
         description="'Is your website ready for AI?': the four checks with score and level, the total (average), its level, the closing sentence and the checks to fix first.",

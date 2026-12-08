@@ -1,15 +1,17 @@
 // What the page keeps in its own address, so a reload picks the same check up again:
-//   ?d=<id of the check>&c=<the competitors the person typed>
+//   ?d=<id of the check>&c=<the competitors the person typed>&t=<the token of a share link>
 // The competitors are only text typed by the person. They are not secret, and they are cut to a safe length.
 
 const MAX_COMPETITOR_TEXT = 500
+const MAX_TOKEN_TEXT = 200
 
-/** { id, competitors } from the query part of an address (the text after the question mark, or the whole address). */
+/** { id, competitors, token } from the query part of an address (the text after the question mark, or the whole address). */
 export function readAddress(search) {
   const params = new URLSearchParams(String(search || '').replace(/^.*\?/, ''))
   return {
     id: params.get('d') || '',
     competitors: (params.get('c') || '').slice(0, MAX_COMPETITOR_TEXT),
+    token: (params.get('t') || '').slice(0, MAX_TOKEN_TEXT),
   }
 }
 

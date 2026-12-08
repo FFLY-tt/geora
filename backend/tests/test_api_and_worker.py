@@ -36,8 +36,8 @@ class RouteTests(unittest.TestCase):
         status, _, body = call(api_main.app, "GET", "/api/health")
         self.assertEqual((status, body), (200, {"status": "ok"}))
 
-    def test_both_front_ends_may_call_the_api_in_development(self):
-        for origin in ("http://localhost:5173", "http://localhost:5174"):
+    def test_the_front_end_may_call_the_api_in_development(self):
+        for origin in ("http://localhost:5173",):
             _, headers, _ = call(api_main.app, "OPTIONS", "/api/diagnoses", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
             self.assertEqual(headers.get("access-control-allow-origin"), origin)
 

@@ -24,6 +24,7 @@ Tasks are sorted by priority, highest first, then by type and title, so the orde
 from dataclasses import dataclass, field
 
 from diagnosis.source_layers import normalize_citation_url
+from shared.config import settings
 
 METHOD_VERSION = "v1"
 READINESS_OK = 70
@@ -34,6 +35,18 @@ BASE_PRIORITY = {
     "list-inclusion": 90, "pages-for-ai": 85, "ai-readability-fix": 80, "article-inclusion": 75,
     "review-site-profile": 70, "comparison-page": 65, "community-answer-draft": 50,
 }
+# The line of work each task type belongs to. A line is open to customers when it is in ENABLED_WORK_LINES (shared/config.py).
+LINE_OF = {
+    "pages-for-ai": "content", "comparison-page": "content", "ai-readability-fix": "technical",
+    "list-inclusion": "links", "article-inclusion": "links", "review-site-profile": "links", "community-answer-draft": "links",
+}
+
+
+def line_is_open(kind: str) -> bool:
+    """True when the line of work of this task type is open. A type with no line is treated as not open."""
+    return LINE_OF.get(kind) in settings.enabled_work_lines
+
+
 # Estimates in US dollars of the model cost to do one task of the type. They are guesses until real task costs are
 # recorded in api_call_log, and every task says so.
 COST_ESTIMATE_USD = {

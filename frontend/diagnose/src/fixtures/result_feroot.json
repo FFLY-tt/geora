@@ -3609,5 +3609,11 @@
   "low": 0,
   "high": 2,
   "total": 15
- }
+ },
+ "first_steps": [
+  "Write pages for AI to read on feroot.com.",
+  "Write a comparison page: Feroot Security and captaincompliance.com.",
+  "Write a comparison page: Feroot Security and topbusinesssoftware.com."
+ ],
+ "contact_url": "mailto:team@geora.example"
 }

@@ -101,6 +101,13 @@ EXACT = {
     "Only the 15 questions about this customer can be changed. The first 15 come from the kind of product.": "只有为这个客户写的 15 道题可以改。前 15 道取自这个行业。",
     "The questions could not be made after several tries. Please try again later.": "试了好几次，还是没能生成题目。请稍后再试。",
     "No question passed the checks. Please try again.": "没有一道题通过检查。请再试一次。",
+    # prospects
+    "Some lines are not correct. Please check the list first.": "清单里有几行不对。请先检查清单。",
+    "Please paste at least one website.": "请至少贴一个网址。",
+    "Please paste at most 50 websites at a time.": "一次最多贴 50 个网址。",
+    "The cost changed. Please look at it again before you start.": "费用变了。开始以前请再看一眼。",
+    "The limit for these reports for today is reached. Please try again tomorrow.": "今天这类报告的花费已到上限。请明天再试。",
+    "We could not find this report.": "找不到这份报告。",
     # tracking
     "There is no draft.": "还没有草稿。",
     "There is a draft already. Approve it or throw it away first.": "已经有一份草稿。请先批准它，或者不要它。",

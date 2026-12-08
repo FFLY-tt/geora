@@ -75,7 +75,7 @@ class TurningTests(unittest.TestCase):
 class CoverageTests(unittest.TestCase):
     def test_every_fixed_message_of_the_admin_routes_and_workers_is_covered(self):
         modules = [
-            "api/task_routes.py", "api/question_set_routes.py", "api/tracking_routes.py", "api/fact_routes.py", "api/auth.py",
+            "api/task_routes.py", "api/prospect_routes.py", "api/question_set_routes.py", "api/tracking_routes.py", "api/fact_routes.py", "api/auth.py",
             "diagnosis/tracking_rounds.py", "diagnosis/tracking_schedule.py", "diagnosis/tracking_questions.py", "worker/tracking_runner.py",
             "worker/agent_runner.py", "worker/question_runner.py", "agent/draft_writer.py",
         ]

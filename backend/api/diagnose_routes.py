@@ -14,6 +14,7 @@ import re
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from agent.first_steps import first_steps
 from api import abuse
 from diagnosis import normal_range, pipeline
 from diagnosis.competitors import CompetitorInputError, parse_competitors, signature
@@ -41,7 +42,7 @@ def _status_body(job_id: str, status: str, percent: int, text: str, error: str |
     return {"id": job_id, "status": status, "progress_percent": percent, "progress_text": text, "error": error, "result": result}
 
 
-def _shape(entry: dict) -> dict:
+def _shape(entry: dict, diagnosis_id: str = "") -> dict:
     """The stored entry in the shape of the response model, so an old stored result has the same fields as a new one."""
     # The normal range is always made again from the stored answers, so a result saved with an older method gets the current
     # one. It uses no random numbers: the same answers give the same range.
@@ -54,6 +55,9 @@ def _shape(entry: dict) -> dict:
             "source_bars": build_source_bars(entry.get("source_layers")),
             "site_readiness": build_site_readiness(entry.get("dimensions") or [], entry.get("domain", "")),
         }
+    # The first steps are made from this result with the planning rules every time: no model call, no cost, nothing stored. The contact
+    # address is a setting, so it is added here and not kept in the stored result.
+    entry = {**entry, "first_steps": first_steps(entry, diagnosis_id), "contact_url": settings.contact_target()}
     return DiagnosisResponse(**entry).model_dump()
 
 
@@ -101,7 +105,7 @@ async def start_diagnosis(request: DiagnosisRequest, http_request: Request) -> J
         # "Since last time" belongs to the run that made the result, not to a repeat visit.
         cached = {key: value for key, value in cached.items() if not key.startswith("previous_")}
         logger.info("Diagnosis %s: answered from the stored result for %s", diagnosis_id, request.domain)
-        return JSONResponse(_status_body(diagnosis_id, "done", 100, _DONE_TEXT, result=_shape(cached)))
+        return JSONResponse(_status_body(diagnosis_id, "done", 100, _DONE_TEXT, result=_shape(cached, diagnosis_id)))
 
     # New work from here on: the token, the budget of the day and the places of this IP are checked first. A stored result above costs nothing
     # and needs none of them.
@@ -144,12 +148,12 @@ async def read_diagnosis(diagnosis_id: str, competitors: str | None = None) -> d
         if entry is None:
             raise HTTPException(status_code=404, detail=NOT_FOUND_MESSAGE)
         entry = await asyncio.to_thread(_for_requester, entry, _requester_competitors(entry, competitors))
-        return _status_body(diagnosis_id, "done", 100, _DONE_TEXT, result=_shape(entry))
+        return _status_body(diagnosis_id, "done", 100, _DONE_TEXT, result=_shape(entry, diagnosis_id))
     if job.status == "done":
         entry = await asyncio.to_thread(get_result_by_diagnosis_id, job.id)
         if entry is not None:
             entry = await asyncio.to_thread(_for_requester, entry, _requester_competitors(entry, competitors))
-            return _status_body(job.id, "done", 100, job.progress_text, result=_shape(entry))
+            return _status_body(job.id, "done", 100, job.progress_text, result=_shape(entry, job.id))
         # Done, but the result is not readable: say so, never show an empty page.
         return _status_body(job.id, "failed", job.progress_percent, job.progress_text, error=pipeline.REASON_TOO_MANY_TRIES)
     return _status_body(job.id, job.status, job.progress_percent, job.progress_text, error=job.error_reason)

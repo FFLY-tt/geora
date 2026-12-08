@@ -71,7 +71,7 @@ def _day_start(now: datetime) -> datetime:
 
 def enqueue(
     job_key: str, company_name: str, domain: str, competitors: list[dict],
-    answer_engine: str = "perplexity", daily_limit: int | None = None,
+    answer_engine: str = "perplexity", daily_limit: int | None = None, source: str = "free",
 ) -> tuple[Job, bool]:
     """
     Add a job, or return the queued or running job that already has this key. Returns (job, created). The partial
@@ -80,6 +80,7 @@ def enqueue(
     `daily_limit` is the most jobs of `answer_engine` that may be created per UTC day. Joining a job that already
     exists costs nothing and is always allowed. A new job over the limit raises DailyLimitReached. The count and the
     insert happen under one advisory lock of the engine, so two requests at once cannot both take the last place.
+    `source` is "free" for a visitor and "prospect" for a report the team ordered: it decides which budget the cost counts against.
     """
     for _ in range(3):
         with session_scope() as session:
@@ -99,7 +100,7 @@ def enqueue(
                 insert(DiagnosisJob)
                 .values(
                     id=str(uuid.uuid4()), job_key=job_key, company_name=company_name, domain=domain,
-                    competitors=competitors or [], answer_engine=answer_engine, status="queued", progress_text="Waiting for a free spot",
+                    competitors=competitors or [], answer_engine=answer_engine, status="queued", progress_text="Waiting for a free spot", source=source,
                 )
                 # The condition is written out, not sent as parameters: after a few uses of one connection the database
                 # keeps a plan for the statement, and it cannot match a parameter to the condition of the index.

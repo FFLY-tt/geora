@@ -47,6 +47,7 @@ export default function TaskList({ tasks, jobs, states, filter, onFilter, onOpen
                   {kindText(task.kind)}。{stateText(task.status)}。
                   {task.priority ? `优先级 ${task.priority}。` : ''}
                   {task.cost_estimate_usd ? `写稿大约花 ${dollars(task.cost_estimate_usd)}。` : ''}
+                  {task.line_open === false ? '这条工作线还没开通。' : ''}
                 </span>
               </button>
               {task.write_blocked ? <span className="hint">{task.write_blocked}</span> : null}

@@ -3318,5 +3318,11 @@
   "low": 8,
   "high": 13,
   "total": 15
- }
+ },
+ "first_steps": [
+  "Write a comparison page: FreshBooks and quickbooks.intuit.com.",
+  "Write pages for AI to read on freshbooks.com.",
+  "Write a comparison page: FreshBooks and xero.com."
+ ],
+ "contact_url": "mailto:team@geora.example"
 }

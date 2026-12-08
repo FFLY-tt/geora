@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from agent import draft_writer
+from agent import draft_writer, planning
 from api.auth import Person, acting_person, current_user, require_workspace
 from api.task_routes import NEED_REASON, OLD_VERSION, _decide
 from diagnosis import tracking_trend
@@ -182,7 +182,7 @@ def _home(workspace_id: int) -> dict:
     asked = change_requests.open_task_ids(workspace_id)
     waiting, with_us = [], []
     for task in tasks.list_for_workspace(workspace_id, task_states.AWAITING_APPROVAL, limit=200):
-        if not _draft_of(task):
+        if not _draft_of(task) or not planning.line_is_open(task.kind):
             continue
         (with_us if task.id in asked else waiting).append(_waiting_item(task))
     for item in with_us:

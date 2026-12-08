@@ -40,6 +40,12 @@ export function moment(iso) {
   return date.toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short', hour12: false })
 }
 
+/** Money with two decimals, for the totals of the prospects page: $0.19, $0.38. */
+export function cents(amount) {
+  const number = Number(amount)
+  return Number.isFinite(number) ? `$${number.toFixed(2)}` : ''
+}
+
 /** Money as a person reads it. Small amounts keep four digits so that a cent is not hidden. */
 export function dollars(amount) {
   if (amount === null || amount === undefined || amount === '') return ''
@@ -81,4 +87,23 @@ export function factError(message) {
   if (/must be a list of words/i.test(text)) return '请用逗号把词分开。'
   if (/could not find this fact/i.test(text)) return '这条事实已经没有了，请刷新页面。'
   return text && /[\u4e00-\u9fff]/.test(text) ? text : '没存成。请检查各格再试一次。'
+}
+
+export const PROSPECT_STATUS = { queued: '排队中', running: '诊断中', waiting_review: '等你批准这个行业的问题', done: '已完成', failed: '没做成' }
+export const PROSPECT_LINK = { working: '有效', closed: '已关闭', expired: '已过期', failed: '无效，诊断没做成' }
+export const PROSPECT_PROBLEM = {
+  bad_address: '网址不对',
+  unknown_kind: '这个行业还不能用',
+  repeated: '清单里重复了，只会做第一个',
+  limit_today: '今天这个 AI 的诊断次数已到上限',
+}
+
+/** One short sentence for a finished row: how the company does against its competitors, or how often AI mentioned it. */
+export function prospectSentence(row) {
+  if (row.status !== 'done' || !Number.isFinite(row.total) || !(row.total > 0)) return ''
+  if (Number.isFinite(row.competitors) && row.competitors > 0) {
+    const them = `${row.competitors} 个竞品里 ${row.competitors_mentioned} 个被提到`
+    return row.mentions > 0 ? `${them}，你也被提到了` : `${them}，你没有`
+  }
+  return row.mentions > 0 ? `${row.total} 个回答里有 ${row.mentions} 个提到了你` : `${row.total} 个回答里没有一个提到你`
 }

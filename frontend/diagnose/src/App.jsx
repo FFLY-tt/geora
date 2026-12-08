@@ -4,6 +4,7 @@ import SearchForm from './components/SearchForm'
 import ResultPage from './components/ResultPage'
 import DiagnosisProgress from './components/DiagnosisProgress'
 import ReviewWait from './components/ReviewWait'
+import SharedReport from './components/SharedReport'
 import { readAddress, withAddress } from './utils/address'
 import { startDiagnosis, fetchDiagnosis, captureLead, notifyWhenReady, DiagnosisNotFound } from './api'
 import { advance, displayed, receive, startTracker } from './utils/progress'
@@ -41,6 +42,13 @@ function prefersReducedMotion() {
 // logic or styling detail lives here — that belongs in api.js / the
 // components themselves.
 export default function App() {
+  // A share link carries a token: that page is the report prepared for one company, not the free check.
+  const shared = readAddress(window.location.search)
+  if (shared.token && shared.id) return <SharedReport id={shared.id} token={shared.token} />
+  return <FreeCheck />
+}
+
+function FreeCheck() {
   const [companyName, setCompanyName] = useState('')
   const [domain, setDomain] = useState('')
   const [result, setResult] = useState(null)
