@@ -3609,5 +3609,11 @@
   "low": 0,
   "high": 2,
   "total": 15
- }
+ },
+ "first_steps": [
+  "Get Feroot Security into a list on trackingplan.com.",
+  "Write pages for AI to read on feroot.com.",
+  "Get Feroot Security into a list on usercentrics.com."
+ ],
+ "contact_url": "mailto:team@geora.example"
 }

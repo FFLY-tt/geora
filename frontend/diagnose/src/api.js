@@ -137,3 +137,22 @@ export async function notifyWhenReady(id, email) {
 
   return response.json()
 }
+
+/**
+ * Open the result page of a share link. Returns { status, company_name, contact_url, result }: status is ready, preparing or expired.
+ * A link that ended answers expired, not an error. Throws an Error with a plain message when the servers cannot be reached.
+ */
+export async function fetchReport(token, id) {
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}/api/reports/${encodeURIComponent(token)}?d=${encodeURIComponent(id)}`)
+  } catch (error) {
+    console.error('Report could not be read:', error)
+    throw new Error(NO_CONNECTION)
+  }
+  if (!response.ok) {
+    console.error(`Report failed (${response.status}):`, await response.text())
+    throw new Error(SERVER_TROUBLE)
+  }
+  return response.json()
+}

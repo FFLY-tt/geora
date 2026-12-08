@@ -251,8 +251,8 @@ describe('error and empty messages follow the rules too', () => {
   })
 })
 
-// Everything above the "Show details" button, written out from the saved numbers and nothing else.
-// The page may show exactly this text and no more.
+// Everything on the closed page, written out from the saved numbers and nothing else: the text above the "Show details" button,
+// the button, and the contact button under it. The page may show exactly this text and no more.
 function expectedAboveTheButton(result) {
   const parts = []
   if (result.answer_engine === 'vertex_gemini') parts.push('Answers from Google Gemini')
@@ -265,7 +265,7 @@ function expectedAboveTheButton(result) {
     parts.push(`AI mentioned you in ${details.mentions} of ${details.total} answers.`)
     const range = result.normal_range
     parts.push(`Normal range: ${range.low} to ${range.high} of ${range.total}.`)
-    parts.push('This is one snapshot. Weekly tracking measures 90 answers to show the real trend.')
+    parts.push('AI answers change from day to day. This is one check on one day. Weekly tracking checks again every week, so you see the real trend.')
     parts.push(fresh)
   }
   for (const entry of result.competitor_comparison?.entries ?? []) parts.push(entry.name, `${entry.mentions} of ${entry.total}`)
@@ -284,7 +284,10 @@ function expectedAboveTheButton(result) {
     parts.push('Is your website ready for AI?', `${result.site_readiness.total} out of 100`)
     for (const item of items) parts.push(item.name, String(item.score), item.level)
   }
+  if (result.first_steps?.length) parts.push('What we would do first', ...result.first_steps, 'Nothing goes live without your approval.')
   parts.push('Show details')
+  // The contact button closes the page, under the button that opens the details.
+  if (result.contact_url) parts.push('Talk to us about weekly tracking')
   return parts.join(' ')
 }
 
@@ -311,7 +314,7 @@ describe('what the page says above the Show details button', () => {
     const { all } = visibleText(page(RESULTS['Close, with competitors'], { unlocked: false }))
     const headline = all.indexOf('AI mentioned you in 5 of 15 answers.')
     const range = all.indexOf('Normal range: 3 to 8 of 15.')
-    const snapshot = all.indexOf('This is one snapshot. Weekly tracking measures 90 answers to show the real trend.')
+    const snapshot = all.indexOf('AI answers change from day to day. This is one check on one day. Weekly tracking checks again every week, so you see the real trend.')
     const fresh = all.indexOf(`You can run a fresh check on ${new Date('2026-10-26T03:03:47.665225+00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.`)
     assert.ok(headline >= 0 && headline < range && range < snapshot && snapshot < fresh, all.slice(0, 300))
   })
@@ -321,7 +324,7 @@ describe('what the page says above the Show details button', () => {
     assert.doesNotMatch(noDate, /fresh check/)
     const noRange = visibleText(page({ ...RESULTS['Close, with competitors'], normal_range: null }, { unlocked: false })).all
     assert.doesNotMatch(noRange, /Normal range/)
-    assert.match(noRange, /This is one snapshot/)
+    assert.match(noRange, /AI answers change from day to day\./)
   })
 
   test('the page says which AI answered, and says nothing when it is not known', () => {
@@ -432,5 +435,52 @@ describe('what the page says above the Show details button', () => {
     for (const result of Object.values(RESULTS)) {
       assert.equal(page(result, { detailsOpen: true, startOpen: true }), page(structuredClone(result), { detailsOpen: true, startOpen: true }))
     }
+  })
+})
+
+describe('the new blocks of the result page: the first steps, the contact button and the share link texts', () => {
+  const PROMISE_LIST = JSON.parse(readFileSync(new URL('../../../backend/shared/promise_phrases.json', import.meta.url), 'utf8'))
+  const PROMISES = new RegExp(`\\b(${PROMISE_LIST.ui.join('|')})\\b`, 'i')
+
+  test('every sentence of the page and the share link follows the rules and promises nothing', async () => {
+    const words = await renderer.load('/src/utils/resultPage.js')
+    for (const key of ['SNAPSHOT_TEXT', 'FIRST_STEPS_TITLE', 'FIRST_STEPS_PROMISE', 'CONTACT_BUTTON_TEXT', 'PREPARED_FOR', 'REPORT_EXPIRED_TEXT', 'REPORT_PREPARING_TEXT', 'REPORT_LOST_TEXT']) {
+      assertClean(words[key], key)
+      assertNoInternalWords(words[key], key)
+      assert.doesNotMatch(words[key], PROMISES, key)
+    }
+  })
+
+  test('the steps and the button are on the page when the result has them, and each step is marked as text with outside names', () => {
+    const result = RESULTS['Close, with competitors']
+    assert.equal(result.first_steps.length, 3)
+    const markup = page(result)
+    for (const step of result.first_steps) assert.match(markup, new RegExp(`<span data-external="true">${step.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</span>`))
+    assert.match(markup, /<a class="btn-mechanical" href="mailto:team@geora\.example">Talk to us about weekly tracking<\/a>/)
+  })
+
+  test('no steps and no contact address leave no block and no button, and one step is still shown', () => {
+    const base = RESULTS['Close, with competitors']
+    const bare = visibleText(page({ ...base, first_steps: [], contact_url: '' })).all
+    assert.doesNotMatch(bare, /What we would do first|Nothing goes live|Talk to us/)
+    const old = visibleText(page({ ...base, first_steps: undefined, contact_url: undefined })).all
+    assert.doesNotMatch(old, /What we would do first|Talk to us/)
+    const one = visibleText(page({ ...base, first_steps: [base.first_steps[0]] })).all
+    assert.match(one, /What we would do first/)
+    assert.match(one, /Nothing goes live without your approval\./)
+  })
+
+  test('a contact address that is not a web or mail address makes no button', () => {
+    const markup = page({ ...RESULTS['Close, with competitors'], contact_url: 'javascript:alert(1)' })
+    assert.doesNotMatch(markup, /Talk to us/)
+  })
+
+  test('the first steps come under the bars and above the details button, and the contact button comes last', () => {
+    const { all } = visibleText(page(RESULTS['Close, with competitors']))
+    const bars = all.indexOf('Is your website ready for AI?')
+    const steps = all.indexOf('What we would do first')
+    const toggle = all.indexOf('Show details')
+    const contact = all.indexOf('Talk to us about weekly tracking')
+    assert.ok(bars >= 0 && bars < steps && steps < toggle && toggle < contact, all)
   })
 })

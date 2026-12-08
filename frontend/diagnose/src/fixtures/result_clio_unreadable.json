@@ -133,5 +133,9 @@
   "fix_first": []
  },
  "fresh_until": "2026-10-26T03:00:16.064613+00:00",
- "normal_range": null
+ "normal_range": null,
+ "first_steps": [
+  "Write pages for AI to read on clio.com."
+ ],
+ "contact_url": "mailto:team@geora.example"
 }

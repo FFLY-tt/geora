@@ -5,10 +5,12 @@ import CompetitorList from './CompetitorList'
 import SourceBars from './SourceBars'
 import SiteReadiness from './SiteReadiness'
 import BreakdownAccordion from './BreakdownAccordion'
+import FirstSteps from './FirstSteps'
+import ContactButton from './ContactButton'
 
 // The whole result page for one diagnosis, top to bottom, and nothing else: the
 // headline, its normal range, the snapshot line and the day of the next fresh check, the competitor list (only when competitors were entered), the bars
-// of where AI looked, the bars of how ready the website is, and a "Show details" button. The
+// of where AI looked, the bars of how ready the website is, "What we would do first", and a "Show details" button. The contact button closes the page. The
 // details behind the button stay locked until an email is entered.
 //
 // Props: result (the API response), unlocked, onUnlock(email), unlockError, justUnlocked.
@@ -36,6 +38,7 @@ export default function ResultPage({
           <SourceBars sourceBars={result.source_bars} />
           <SiteReadiness readiness={result.site_readiness} />
         </div>
+        <FirstSteps steps={result.first_steps} />
         <button type="button" className="btn-mechanical details-toggle" onClick={() => setDetailsOpen((open) => !open)} aria-expanded={detailsOpen}>
           {detailsOpen ? 'Hide details' : 'Show details'}
         </button>
@@ -54,6 +57,10 @@ export default function ResultPage({
           {unlockError && <p className="form-error">{unlockError}</p>}
         </section>
       )}
+
+      <section className="section">
+        <ContactButton url={result.contact_url} />
+      </section>
     </>
   )
 }

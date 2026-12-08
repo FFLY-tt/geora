@@ -3318,5 +3318,11 @@
   "low": 8,
   "high": 13,
   "total": 15
- }
+ },
+ "first_steps": [
+  "Write a comparison page: FreshBooks and quickbooks.intuit.com.",
+  "Get FreshBooks into a list on keka.com.",
+  "Get FreshBooks into a list on quickbooks.intuit.com."
+ ],
+ "contact_url": "mailto:team@geora.example"
 }
