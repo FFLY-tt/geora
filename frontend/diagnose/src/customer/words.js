@@ -50,3 +50,25 @@ export function thisWeek(week, name) {
   const direction = { up: 'Up', down: 'Down', within: 'Within normal wobble' }[week.direction] ?? null
   return { state: 'Mentioned', direction, lines }
 }
+
+/** The address of a page without its scheme, for example "acme.example/pricing". Text from outside, so it is cleaned. */
+export function addressText(url) {
+  const text = String(url || '').replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '')
+  return plainText(text)
+}
+
+/** What we found on the page before the change, with the day we looked. The sentence is ours. */
+export function beforeText(before) {
+  if (!before?.summary) return ''
+  const when = dateText(before.checked_at)
+  return when ? `${before.summary} We looked on ${when}.` : before.summary
+}
+
+export const fixesText = (count) => (count === 1 ? '1 fix checked on your website' : `${count} fixes checked on your website`)
+
+/** The one line that says where a fix ticket is, for the list. Empty when there is nothing to say. */
+export function stageText(ticket) {
+  if (ticket.stage === 'apply') return 'You approved this. The next step is yours: make the change, then tell us.'
+  if (ticket.stage === 'checking') return ticket.problem ? ticket.problem : 'You told us it is done. We are checking your page.'
+  return ''
+}

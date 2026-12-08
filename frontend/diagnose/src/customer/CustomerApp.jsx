@@ -3,6 +3,7 @@ import { External } from '../admin/Markdown'
 import DraftPage from './DraftPage'
 import Home from './Home'
 import SignIn from './SignIn'
+import TicketPage from './TicketPage'
 import { CustomerError, authStatus, customerApi as api, signOut } from './api'
 import { REFUSALS, clean } from './words'
 
@@ -152,7 +153,17 @@ export default function CustomerApp() {
           </button>
         </div>
       </div>
-      {openId && draft ? (
+      {openId && draft && draft.ticket ? (
+        <TicketPage
+          draft={draft}
+          busy={busy}
+          message={message}
+          onBack={back}
+          onApprove={() => act(() => api.approve(workspaceId, openId, draft.version))}
+          onReject={(reason) => act(() => api.reject(workspaceId, openId, draft.version, reason))}
+          onDone={() => act(() => api.done(workspaceId, openId))}
+        />
+      ) : openId && draft ? (
         <DraftPage
           draft={draft}
           busy={busy}

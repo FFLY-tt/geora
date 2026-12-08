@@ -56,6 +56,8 @@ beforeEach(() => {
     if (path.endsWith('/api/auth/status')) return answer({ configured: true, signed_in: true })
     if (path.endsWith('/api/me')) return answer({ email: 'ana@acme.example', is_owner: false, workspaces: [{ id: WORKSPACE, name: 'Acme Demo', domain: 'acme.example' }] })
     if (path.endsWith('/home')) return answer(home)
+    const marked = path.match(/\/tickets\/([^/]+)\/done$/)
+    if (marked && method === 'POST') return answer({ ...drafts[marked[1]], status: 'executed', ticket: { ...drafts[marked[1]].ticket, stage: 'checking' } })
     const match = path.match(/\/drafts\/([^/]+)(?:\/(approve|reject|changes|facts))?$/)
     if (match && method === 'GET') return answer(drafts[match[1]])
     if (match) return answer({ ...drafts[match[1]], echoed: match[2] })
@@ -153,5 +155,88 @@ describe('the buttons of the draft page send the right request', () => {
       options.method === 'POST' ? { ok: false, status: 409, json: async () => ({ detail: 'Someone saved a newer copy of this draft. Please reload the page and look again.' }) } : real(url, options)
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     assert.ok(await screen.findByText(/Someone saved a newer copy/))
+  })
+})
+
+describe('the buttons of the fix ticket page', () => {
+  const CODE_TEXT = 'application/ld+json'
+
+  async function openTicket(which, title) {
+    drafts.t1 = { ...demo.ticket_drafts[which], id: 't1' }
+    testing.render(createElement(CustomerApp))
+    await testing.screen.findByText(title)
+    return testing.screen
+  }
+  const copied = []
+  beforeEach(() => {
+    copied.length = 0
+    Object.defineProperty(dom.window.navigator, 'clipboard', { value: { writeText: async (text) => void copied.push(text) }, configurable: true })
+  })
+
+  test('the code is not on the page until the customer asks for it, and it can be hidden again', async () => {
+    const screen = await openTicket('decide', 'Tell AI tools who your company is')
+    assert.ok(!dom.window.document.body.textContent.includes(CODE_TEXT))
+    await user.click(screen.getByRole('button', { name: 'Show the code' }))
+    assert.ok(dom.window.document.body.textContent.includes(CODE_TEXT))
+    await user.click(screen.getByRole('button', { name: 'Hide the code' }))
+    assert.ok(!dom.window.document.body.textContent.includes(CODE_TEXT))
+  })
+
+  test('the page shows Page, What changes, Why and Before', async () => {
+    const screen = await openTicket('decide', 'Tell AI tools who your company is')
+    for (const label of ['Page', 'What changes', 'Why', 'Before']) assert.ok(screen.getByText(label), label)
+  })
+
+  test('a fix ticket has Approve and Reject, and no Request changes', async () => {
+    const screen = await openTicket('decide', 'Tell AI tools who your company is')
+    assert.ok(screen.getByRole('button', { name: 'Approve' }) && screen.getByRole('button', { name: 'Reject' }))
+    assert.equal(screen.queryByRole('button', { name: 'Request changes' }), null)
+  })
+
+  test('Approve sends the version the customer looked at', async () => {
+    const screen = await openTicket('decide', 'Tell AI tools who your company is')
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await testing.waitFor(() => assert.equal(requests.length, 1))
+    assert.deepEqual(requests, [{ method: 'POST', path: `/api/workspaces/${WORKSPACE}/drafts/t1/approve`, body: { version: 2 } }])
+  })
+
+  test('Copy the code puts the whole code on the clipboard and says so', async () => {
+    const screen = await openTicket('apply', 'Let AI crawlers read your website')
+    await user.click(screen.getByRole('button', { name: 'Copy the code' }))
+    assert.deepEqual(copied, [demo.ticket_drafts.apply.ticket.code])
+    assert.ok(await screen.findByText('Copied.'))
+    assert.deepEqual(requests, [], 'copying sends nothing to the server')
+  })
+
+  test('I made this change sends one request with no words and shows that we are checking', async () => {
+    const screen = await openTicket('apply', 'Let AI crawlers read your website')
+    await user.click(screen.getByRole('button', { name: 'I made this change' }))
+    await testing.waitFor(() => assert.equal(requests.length, 1))
+    assert.deepEqual(requests, [{ method: 'POST', path: `/api/workspaces/${WORKSPACE}/tickets/t1/done`, body: null }])
+    assert.ok(await screen.findByText('We are checking your page'))
+  })
+
+  test('the button is off when the ticket cannot be marked', async () => {
+    drafts.t1 = { ...demo.ticket_drafts.apply, id: 't1', ticket: { ...demo.ticket_drafts.apply.ticket, can_mark_done: false } }
+    testing.render(createElement(CustomerApp))
+    const button = await testing.screen.findByRole('button', { name: 'I made this change' })
+    assert.equal(button.disabled, true)
+    await user.click(button)
+    assert.deepEqual(requests, [])
+  })
+
+  test('a check that did not find the change shows the reason and Check again sends the same request', async () => {
+    const screen = await openTicket('checking', 'Add an llms.txt file to your website')
+    assert.ok(screen.getByText('We could not find the llms.txt file at its address yet.'))
+    assert.ok(screen.getByText('You can check 4 more times.'))
+    await user.click(screen.getByRole('button', { name: 'Check again' }))
+    await testing.waitFor(() => assert.equal(requests.length, 1))
+    assert.equal(requests[0].path, `/api/workspaces/${WORKSPACE}/tickets/t1/done`)
+  })
+
+  test('a ticket that was checked and found shows the proof and no button', async () => {
+    const screen = await openTicket('done', 'Tell AI tools who your company is')
+    assert.ok(screen.getByText(/We found the change on your page on December 6, 2026\./))
+    assert.equal(screen.queryByRole('button', { name: 'I made this change' }), null)
   })
 })

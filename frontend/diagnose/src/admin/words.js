@@ -7,6 +7,7 @@ export const STATE_TEXT = {
   awaiting_approval: '等你决定',
   approved: '已批准',
   executed: '已发布',
+  verified: '已核验',
   measured: '已测量',
   rejected: '已退回',
   failed: '没做成',

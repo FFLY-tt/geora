@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Markdown, { External } from '../admin/Markdown'
 import { clean, dateText } from './words'
 
-function Decision({ draft, busy, onApprove, onReject, onAsk }) {
+export function Decision({ draft, busy, onApprove, onReject, onAsk }) {
   const [mode, setMode] = useState('')
   const [reason, setReason] = useState('')
   const submit = (event, action) => {
@@ -61,9 +61,11 @@ function Decision({ draft, busy, onApprove, onReject, onAsk }) {
         <button type="button" className="button button-main" disabled={busy || !draft.can_decide} onClick={onApprove}>
           Approve
         </button>
-        <button type="button" className="button" disabled={busy || !draft.can_ask_for_changes} onClick={() => setMode('changes')}>
-          Request changes
-        </button>
+        {onAsk ? (
+          <button type="button" className="button" disabled={busy || !draft.can_ask_for_changes} onClick={() => setMode('changes')}>
+            Request changes
+          </button>
+        ) : null}
         <button type="button" className="button button-bad" disabled={busy || !draft.can_reject} onClick={() => setMode('reject')}>
           Reject
         </button>

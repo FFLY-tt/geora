@@ -307,6 +307,73 @@ def create_planned(workspace_id: int, planned: list[dict]) -> tuple[list[TaskVie
     return added, len(planned) - len(added)
 
 
+def create_ticket(workspace_id: int, kind: str, title: str, content: dict, source_key: str) -> TaskView | None:
+    """
+    Add one fix ticket that is ready for the customer (awaiting approval), in one step. A ticket whose source_key already exists in the
+    workspace is not added again (None), even when two runs go at once: a unique index decides. The log keeps the same moves as a task
+    that was written by hand, so its history reads the same.
+    """
+    if not isinstance(workspace_id, int) or isinstance(workspace_id, bool):
+        raise ValueError("A task must belong to a workspace")
+    task_id = str(uuid.uuid4())
+    with session_scope() as session:
+        row = session.scalars(
+            insert(Task).values(
+                id=task_id, workspace_id=workspace_id, kind=kind, title=title, content=content, status=task_states.AWAITING_APPROVAL, source_key=source_key,
+            ).on_conflict_do_nothing(index_elements=["workspace_id", "source_key"], index_where=Task.source_key.isnot(None)).returning(Task)
+        ).first()
+        if row is None:
+            return None
+        _add_log(session, task_id, "created", f"{kind} made from {source_key}", None)
+        for before, after in ((task_states.PROPOSED, task_states.DRAFTED), (task_states.DRAFTED, task_states.AWAITING_APPROVAL)):
+            _add_log(session, task_id, "moved", f"{before} -> {after}", {"from": before, "to": after})
+        return _task(row)
+
+
+def mark_executed(task_id: str, who: str) -> tuple[TaskView, bool]:
+    """
+    The customer says the approved change is made. Moves approved to executed. Saying it twice changes nothing (second value False).
+    Raises InvalidMove for a task that is not approved and not already past that point.
+    """
+    with session_scope() as session:
+        row = _locked(session, task_id)
+        if row.status in (task_states.EXECUTED, task_states.VERIFIED, task_states.MEASURED):
+            return _task(row), False
+        _move(session, row, task_states.EXECUTED)
+        _add_log(session, task_id, "executed", f"change made by {who}", {"by": who})
+        return _task(row), True
+
+
+def record_verification(task_id: str, verification: dict) -> TaskView:
+    """
+    Store the result of looking at the live page of a ticket. `verification` holds passed, reason, checked_at, after. A check that
+    passed moves executed to verified. A check that failed leaves the task executed, with the reason, so the customer can check again.
+    The number of checks is counted here, under the lock of the task, so two checks at once are counted both.
+    """
+    with session_scope() as session:
+        row = _locked(session, task_id)
+        ticket = dict((row.content or {}).get("ticket") or {})
+        if not ticket:
+            raise NoDraft(task_id)
+        if row.status == task_states.VERIFIED:
+            return _task(row)
+        previous = ticket.get("verification") or {}
+        ticket["verification"] = {**verification, "checks": int(previous.get("checks") or 0) + 1}
+        row.content, row.updated_at = {**(row.content or {}), "ticket": ticket}, _utcnow()
+        if verification["passed"]:
+            _move(session, row, task_states.VERIFIED)
+            _add_log(session, task_id, "verified", verification.get("after") or "", {"checked_at": verification["checked_at"]})
+        else:
+            _add_log(session, task_id, "verification_failed", verification.get("reason") or "", {"checked_at": verification["checked_at"]})
+        return _task(row)
+
+
+def verified_at(task_id: str) -> datetime | None:
+    """When the change of a ticket was found on the live page: the time of the newest verified line of its log."""
+    with session_scope() as session:
+        return session.scalar(select(TaskLog.created_at).where(TaskLog.task_id == task_id, TaskLog.event == "verified").order_by(TaskLog.id.desc()).limit(1))
+
+
 # -- listing, and the versions of a draft --
 
 

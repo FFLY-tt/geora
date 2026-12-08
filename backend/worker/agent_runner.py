@@ -8,12 +8,14 @@ and pays for nothing twice.
 
 import logging
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
-from agent import draft_writer, planning
+from agent import cache_store, draft_writer, fix_tickets, planning
 from agent.connectors import wordpress
 from agent.runtime import StepBusy, StepFailed, ToolRefused, ToolRegistry
-from shared import providers, secret_box, task_states
+from shared import outbound_http, providers, secret_box, task_states
+from shared.db.models import Workspace
+from shared.db.session import session_scope
 from shared.db.repositories import agent_jobs, change_requests, results, tasks
 
 logger = logging.getLogger("worker")
@@ -134,7 +136,70 @@ def recheck_draft_job(job: agent_jobs.AgentJobView) -> dict:
     return {"task_id": task_id, "version": version, "unsupported": len(checked["unsupported"])}
 
 
-HANDLERS = {"plan": plan_job, "write_draft": write_draft_job, "publish_wordpress": publish_wordpress_job, "recheck_draft": recheck_draft_job}
+def make_fix_tickets_job(job: agent_jobs.AgentJobView) -> dict:
+    """
+    Read the website of a workspace and make its fix tickets (agent/fix_tickets.py). The tickets are ready for the customer when they
+    are stored. Safe to repeat: the tickets of one page and type exist once (source key), and the made tickets are kept for a day,
+    so a retry of the job opens no page again and asks the model for nothing twice.
+    """
+    with session_scope() as session:
+        workspace = session.get(Workspace, job.workspace_id)
+        name, domain = (workspace.name, workspace.domain) if workspace else ("", "")
+    if not domain:
+        raise JobFailed("This company has no website address yet.")
+    outbound_http.set_run_id(job.id)
+    key = f"{job.workspace_id}:{domain}"
+    made = cache_store.get_cached(fix_tickets.CACHE_NAME, key)
+    if made is None:
+        try:
+            with providers.workspace_scope(job.workspace_id):
+                made = fix_tickets.make_tickets(domain, name, job.workspace_id)
+        except fix_tickets.SiteUnreachable as error:
+            raise JobFailed(str(error)) from None
+        made = cache_store.save_cached(fix_tickets.CACHE_NAME, key, made)
+    added = 0
+    for item in made["tickets"]:
+        if tasks.create_ticket(job.workspace_id, fix_tickets.TICKET_KIND, item["title"], item["content"], item["source_key"]) is not None:
+            added += 1
+    existing = len(made["tickets"]) - added
+    logger.info("Workspace %s: %d fix tickets made, %d existed, model %s, %s pages opened", job.workspace_id, added, existing, made.get("model"), made.get("pages_opened"))
+    return {"added": added, "existing": existing, "found": len(made["tickets"]), "model": made.get("model"), "pages_opened": made.get("pages_opened")}
+
+
+def verify_ticket_job(job: agent_jobs.AgentJobView) -> dict:
+    """
+    Open the live page of a ticket the customer says is changed, and check that the change is on it. A pass moves the task to verified.
+    A fail leaves it executed with a plain reason. A ticket is checked at most VERIFY_MAX_CHECKS times. Checking again is safe.
+    """
+    task_id = str(job.payload.get("task_id") or "")
+    try:
+        task = tasks.get(task_id)
+    except tasks.TaskNotFound:
+        raise JobFailed("We could not find this task.") from None
+    if task.workspace_id != job.workspace_id:
+        raise JobFailed("This task belongs to another workspace.")
+    ticket = (task.content or {}).get("ticket") or {}
+    if not ticket:
+        raise JobFailed("This task is not a fix ticket.")
+    if task.status != task_states.EXECUTED:
+        if task.status in (task_states.VERIFIED, task_states.MEASURED):
+            return {"task_id": task_id, "passed": True, "repeat": True}
+        raise JobFailed("This change is not marked as made yet.")
+    if int((ticket.get("verification") or {}).get("checks") or 0) >= fix_tickets.VERIFY_MAX_CHECKS:
+        raise JobFailed("We have checked this change several times. Please ask our team to look at it.")
+    outbound_http.set_run_id(task_id)
+    try:
+        verdict = fix_tickets.verify(ticket)
+    except Exception as error:  # a check that breaks still counts as a check, so the limit of checks holds
+        logger.exception("Task %s: the check broke (%s)", task_id, type(error).__name__)
+        verdict = fix_tickets.Verdict(False, "We could not check this change. Please try again later.", datetime.now(timezone.utc).isoformat(), "")
+    tasks.record_verification(task_id, {"passed": verdict.passed, "reason": verdict.reason, "checked_at": verdict.checked_at, "after": verdict.after})
+    logger.info("Task %s: the change was %s on the live page", task_id, "found" if verdict.passed else "not found")
+    return {"task_id": task_id, "passed": verdict.passed}
+
+
+HANDLERS = {"plan": plan_job, "write_draft": write_draft_job, "publish_wordpress": publish_wordpress_job, "recheck_draft": recheck_draft_job,
+            "make_fix_tickets": make_fix_tickets_job, "verify_ticket": verify_ticket_job}
 
 
 class _Heartbeat:

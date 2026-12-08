@@ -53,7 +53,7 @@ def _workspace_exists(workspace_id: int) -> bool:
         return session.get(Workspace, workspace_id) is not None
 
 
-def _take_places(workspace_id: int) -> None:
+def take_places(workspace_id: int) -> None:
     """One place of the workspace and one of the total for today, or 429. A place taken from the workspace is given back when the total is full."""
     if not usage.consume(SCOPE_WORKSPACE, str(workspace_id), settings.agent_tool_per_workspace_per_day):
         logger.info("Workspace %s: agent tool refused, the workspace used its places today", workspace_id)
@@ -64,6 +64,12 @@ def _take_places(workspace_id: int) -> None:
         raise HTTPException(status_code=429, detail=LIMIT_MESSAGE)
 
 
+def give_back_places(workspace_id: int) -> None:
+    """Give back the two places taken by take_places, for a request that turned out to need no new work."""
+    usage.release(SCOPE_WORKSPACE, str(workspace_id))
+    usage.release(SCOPE_TOTAL, "all")
+
+
 async def _need_workspace(workspace_id: int) -> None:
     if not await asyncio.to_thread(_workspace_exists, workspace_id):
         raise HTTPException(status_code=404, detail="We could not find this workspace.")
@@ -72,7 +78,7 @@ async def _need_workspace(workspace_id: int) -> None:
 async def _guarded(workspace_id: int, work, *args):
     """Run `work` for the workspace after the checks. A run that fails keeps its places: its paid calls may have been made already."""
     await _need_workspace(workspace_id)
-    await asyncio.to_thread(_take_places, workspace_id)
+    await asyncio.to_thread(take_places, workspace_id)
     with providers.workspace_scope(workspace_id):
         return await asyncio.to_thread(work, *args)
 
