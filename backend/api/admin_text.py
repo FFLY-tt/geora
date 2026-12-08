@@ -140,6 +140,7 @@ EXACT = {
     "A fix ticket cannot be edited. A rejected or finished ticket is not made again.": "修复单不能手动改。退回或已完成的修复单不会重新生成。",
     "We could not open your website. Please check the address and try again.": "打不开这家公司的网站。请检查网址再试。",
     "This company has no website address yet.": "这家公司还没有网址。",
+    "This change is not approved.": "这项修改还没有批准。",
     "This task is not a fix ticket.": "这个任务不是修复单。",
     "This change is not marked as made yet.": "客户还没有说这项修改已经做好。",
     "We have checked this change several times. Please ask our team to look at it.": "这项修改已经核验了好几次。请团队自己去看。",

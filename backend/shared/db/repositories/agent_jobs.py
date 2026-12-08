@@ -16,7 +16,7 @@ from shared.db.models import AgentJob
 from shared.db.session import session_scope
 
 ACTIVE = ("queued", "running")
-KINDS = ("plan", "write_draft", "publish_wordpress", "recheck_draft", "make_fix_tickets", "verify_ticket")
+KINDS = ("plan", "write_draft", "publish_wordpress", "recheck_draft", "make_fix_tickets", "verify_ticket", "apply_ticket")
 
 
 class LostJob(Exception):

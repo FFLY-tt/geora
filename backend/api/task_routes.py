@@ -17,7 +17,7 @@ from sqlalchemy import select
 from api.admin_text import AdminRoute
 from api.agent_routes import give_back_places, take_places
 from api.auth import Person, acting_person, current_user, require_admin, require_task, require_workspace, token_is_valid
-from agent import draft_writer, planning
+from agent import draft_writer, fix_apply, planning
 from agent.connectors import wordpress
 from shared import secret_box, task_states
 from shared.db.models import Workspace
@@ -390,7 +390,11 @@ async def approve(task_id: str, body: ApproveBody, request: Request, person: Per
     team = token_is_valid(x_admin_token) or (user is not None and user.is_owner)
     if isinstance(draft, dict) and draft.get("unsupported_claims") and not (body.confirmed_unsupported_claims and team):
         raise HTTPException(status_code=422, detail=NEED_CHECK)
-    return await _decide(task_id, "approved", person, body.version)
+    result = await _decide(task_id, "approved", person, body.version)
+    approved = await asyncio.to_thread(tasks.get, task_id)
+    if approved.status == task_states.APPROVED:
+        await asyncio.to_thread(fix_apply.queue, approved)
+    return result
 
 
 @router.post("/tasks/{task_id}/reject", dependencies=TASK)

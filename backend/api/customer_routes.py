@@ -13,14 +13,17 @@ The words in the messages follow the customer text rules of CLAUDE.md: plain, sh
 
 import asyncio
 import hashlib
+import io
 import logging
+import zipfile
 from datetime import datetime, timezone
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from agent import draft_writer, fix_tickets, planning
+from agent import draft_writer, fix_apply, fix_tickets, planning
 from api.auth import Person, acting_person, current_user, require_workspace
 from api.task_routes import NEED_REASON, OLD_VERSION, _decide
 from diagnosis import tracking_trend
@@ -46,6 +49,7 @@ ASKED_TEXT = "You asked for changes. We will bring this draft back to you."
 NOT_WAITING = "This draft is not waiting for you."
 PUBLISHED_STATES = (task_states.EXECUTED, task_states.MEASURED)
 TICKET_NO_CHANGES = "This fix cannot be changed. You can approve it or reject it."
+WE_ARE_APPLYING = "We are changing your WordPress page for you. Please wait a moment."
 NOT_A_TICKET = "We could not find this change."
 NOT_APPROVED_YET = "Please approve this change first."
 CHECKED_ENOUGH = "We have checked this change several times. Please ask our team to look at it."
@@ -171,7 +175,8 @@ def _ticket_summary(task: tasks.TaskView) -> dict:
         "stage": _stage(task), "page": ticket.get("page_url") or "", "what_changes": ticket.get("what_changes") or "", "why": ticket.get("why") or "",
         "before": {"summary": (ticket.get("before") or {}).get("summary") or "", "checked_at": (ticket.get("before") or {}).get("checked_at")},
         "problem": verification.get("reason") or "" if verification and not verification.get("passed") else "",
-        "proposal": ticket.get("proposal") or "",
+        "proposal": ticket.get("proposal") or "", "auto": ticket.get("auto") or "", "note": ticket.get("plugin_note") or "",
+        "applied_by": "geora" if ticket.get("apply_method") == "wordpress_plugin" else "",
     }
 
 
@@ -253,7 +258,7 @@ def _home(workspace_id: int) -> dict:
                 item = _waiting_item(task)
                 item["reason"] = item["ticket"]["problem"]
                 target.append(item)
-    return {"company": company, "this_week": _this_week(workspace_id), "waiting": waiting, "with_us": with_us, "delivered": _delivered(workspace_id)}
+    return {"company": company, "plugin_url": f"/api/workspaces/{workspace_id}/wordpress-plugin.zip", "this_week": _this_week(workspace_id), "waiting": waiting, "with_us": with_us, "delivered": _delivered(workspace_id)}
 
 
 @router.get("/workspaces/{workspace_id}/home", dependencies=WORKSPACE)
@@ -308,7 +313,7 @@ def _ticket_detail(task: tasks.TaskView) -> dict:
         **_ticket_summary(task), "code": ticket.get("code") or "", "code_language": ticket.get("code_language") or "text",
         "how_to_apply": ticket.get("how_to_apply") or "", "address": (ticket.get("expected") or {}).get("address") or "", "left_out": ticket.get("left_out") or [], "apply_method": ticket.get("apply_method") or "manual",
         "verification": {"passed": bool(verification.get("passed")), "checked_at": verification.get("checked_at"), "after": verification.get("after") or ""} if verification else None,
-        "can_mark_done": task.status in (task_states.APPROVED, task_states.EXECUTED) and checks < fix_tickets.VERIFY_MAX_CHECKS and ticket.get("apply_method", "manual") == "manual",
+        "can_mark_done": task.status in (task_states.APPROVED, task_states.EXECUTED) and checks < fix_tickets.VERIFY_MAX_CHECKS and not (task.status == task_states.APPROVED and ticket.get("auto") == "queued"),
         "checks_left": max(0, fix_tickets.VERIFY_MAX_CHECKS - checks),
     }
 
@@ -325,6 +330,9 @@ async def approve_draft(workspace_id: int, task_id: str, body: DecisionBody, per
     if blocked and task.status == task_states.AWAITING_APPROVAL:
         raise HTTPException(status_code=422, detail=blocked)
     await _decide(task_id, "approved", person, body.version)
+    approved = await asyncio.to_thread(tasks.get, task_id)
+    if approved.status == task_states.APPROVED:
+        await asyncio.to_thread(fix_apply.queue, approved)  # a ticket the plugin can apply is applied by us, the rest waits for the customer
     return await asyncio.to_thread(_detail, workspace_id, task_id)
 
 
@@ -401,12 +409,14 @@ async def ticket_done(workspace_id: int, task_id: str, person: Person = Depends(
     """
     task = await asyncio.to_thread(_task_of, workspace_id, task_id)
     ticket = _ticket_of(task)
-    if not ticket or ticket.get("apply_method", "manual") != "manual":
+    if not ticket:
         raise HTTPException(status_code=404, detail=NOT_A_TICKET)
     if task.status in (task_states.VERIFIED, task_states.MEASURED):
         return await asyncio.to_thread(_detail, workspace_id, task_id)
     if task.status not in (task_states.APPROVED, task_states.EXECUTED):
         raise HTTPException(status_code=409, detail=NOT_APPROVED_YET)
+    if task.status == task_states.APPROVED and ticket.get("auto") == "queued":
+        raise HTTPException(status_code=409, detail=WE_ARE_APPLYING)
     checks = int((ticket.get("verification") or {}).get("checks") or 0)
     if checks >= fix_tickets.VERIFY_MAX_CHECKS:
         raise HTTPException(status_code=409, detail=CHECKED_ENOUGH)
@@ -417,3 +427,28 @@ async def ticket_done(workspace_id: int, task_id: str, person: Person = Depends(
     job, queued = await asyncio.to_thread(agent_jobs.enqueue, "verify_ticket", workspace_id, f"verify_ticket:{task_id}:{checks}", {"task_id": task_id})
     logger.info("Task %s: change %s by user %s, check %s (job %s, %s)", task_id, "marked" if created else "was already marked", person.user_id, checks + 1, job.id, "queued" if queued else "already queued")
     return await asyncio.to_thread(_detail, workspace_id, task_id)
+
+
+PLUGIN_DIR = Path(__file__).resolve().parents[2] / "wordpress-plugin" / "geora-connector"
+PLUGIN_SKIP = ("tests",)
+
+
+def plugin_zip() -> bytes:
+    """The plugin as a zip a customer uploads in WordPress. The same files give the same bytes. The tests folder is left out."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(PLUGIN_DIR.rglob("*")):
+            relative = path.relative_to(PLUGIN_DIR)
+            if not path.is_file() or relative.parts[0] in PLUGIN_SKIP:
+                continue
+            info = zipfile.ZipInfo(f"geora-connector/{relative.as_posix()}", date_time=(2026, 1, 1, 0, 0, 0))
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, path.read_bytes(), zipfile.ZIP_DEFLATED)
+    return buffer.getvalue()
+
+
+@router.get("/workspaces/{workspace_id}/wordpress-plugin.zip", dependencies=WORKSPACE)
+async def download_plugin(workspace_id: int) -> Response:
+    """The WordPress plugin for the customer to install. Nothing in it is specific to the workspace and it holds no key."""
+    data = await asyncio.to_thread(plugin_zip)
+    return Response(data, media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="geora-connector.zip"'})

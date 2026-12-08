@@ -368,6 +368,21 @@ def record_verification(task_id: str, verification: dict) -> TaskView:
         return _task(row)
 
 
+def update_ticket(task_id: str, **fields) -> TaskView:
+    """Set fields on the ticket part of a task (how it is applied, a note for the customer). Not allowed once the task is final."""
+    with session_scope() as session:
+        row = _locked(session, task_id)
+        ticket = dict((row.content or {}).get("ticket") or {})
+        if not ticket:
+            raise NoDraft(task_id)
+        if row.status in task_states.FINAL_STATES:
+            raise task_states.InvalidMove(task_id, row.status, "edited")
+        ticket.update(fields)
+        row.content, row.updated_at = {**(row.content or {}), "ticket": ticket}, _utcnow()
+        _add_log(session, task_id, "ticket_changed", ", ".join(sorted(fields)), None)
+        return _task(row)
+
+
 def verified_at(task_id: str) -> datetime | None:
     """When the change of a ticket was found on the live page: the time of the newest verified line of its log."""
     with session_scope() as session:

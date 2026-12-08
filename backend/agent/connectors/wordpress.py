@@ -14,7 +14,9 @@ Application Password (Basic Auth). It is an external action, so the tool registr
 
 import base64
 import dataclasses
+import json
 import logging
+import re
 from urllib.parse import quote, urlsplit
 
 import requests
@@ -82,7 +84,7 @@ class _Site:
             return f"{self.site}/wp-json{route}" + (f"?{query}" if query else "")
         return f"{self.site}/?rest_route={quote(route)}" + (f"&{query}" if query else "")
 
-    def call(self, method: str, route: str, query: str = "", body: dict | None = None) -> requests.Response:
+    def call(self, method: str, route: str, query: str = "", body: dict | None = None, missing_ok: bool = False) -> requests.Response:
         for _ in range(2):
             try:
                 response = _http().request(method, self._url(route, query), provider=PROVIDER, headers=self._headers, json=body)
@@ -96,6 +98,8 @@ class _Site:
             break
         if response.status_code in (401, 403):
             raise WordPressError("The site did not accept the user name or the application password.", permanent=True)
+        if response.status_code == 404 and missing_ok:
+            return response
         if response.status_code == 404:
             raise WordPressError("We could not find the WordPress api at this address.", permanent=True)
         if response.status_code in (301, 302, 307, 308):
@@ -160,3 +164,99 @@ def publish(idempotency_key: str, for_task: str, **_) -> dict:
 def register(registry) -> None:
     """Add the tool to a registry. It is an external action: the registry refuses it for a task that is not approved."""
     registry.register(Tool(TOOL_NAME, EXTERNAL_ACTION, publish))
+
+
+# -- the geora connector plugin: fix tickets that the site applies for the customer --
+
+APPLY_TOOL = "wordpress_apply_ticket"
+PLUGIN_ROUTE = "/geora/v1"
+# The oldest plugin that has every route used below. The plugin file says its own version (wordpress-plugin/geora-connector).
+MIN_PLUGIN_VERSION = (1, 0, 0)
+NOTE_NOT_INSTALLED = "Our WordPress plugin is not installed on your site yet. You can download it in the settings section of this page. Until then, please make this change by hand."
+NOTE_OLD = "The plugin on your site is out of date. Please install the newest one from the settings section of this page. Until then, please make this change by hand."
+NOTE_LOGIN = "WordPress did not accept our login. Please ask us to check the connection. Until then, please make this change by hand."
+NOTE_OTHER = "We could not change the page by ourselves. Please make this change by hand."
+_JSON_LD = re.compile(r'<script type="application/ld\+json">\s*(.*?)\s*</script>', re.S)
+
+
+class PluginProblem(WordPressError):
+    """The plugin is missing or too old. `note` is the plain sentence for the customer. Trying again will not help."""
+
+    def __init__(self, message: str, note: str):
+        super().__init__(message, permanent=True)
+        self.note = note
+
+
+def note_for(error: Exception) -> str:
+    """The sentence a customer reads when a ticket falls back to doing it by hand."""
+    if isinstance(error, PluginProblem):
+        return error.note
+    if "did not accept the user name" in str(error):
+        return NOTE_LOGIN
+    return NOTE_OTHER
+
+
+def _version(text: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(part) for part in str(text).split(".")[:3])
+    except ValueError:
+        return (0,)
+
+
+def plugin_status(site: _Site) -> dict:
+    """What the plugin says about itself. Raises PluginProblem when it is not installed or older than MIN_PLUGIN_VERSION."""
+    response = site.call("GET", f"{PLUGIN_ROUTE}/status", missing_ok=True)
+    if response.status_code == 404:
+        raise PluginProblem("The geora connector plugin is not installed.", NOTE_NOT_INSTALLED)
+    status = site.json(response)
+    if not isinstance(status, dict) or status.get("plugin") != "geora-connector":
+        raise PluginProblem("The answer is not from the geora connector plugin.", NOTE_NOT_INSTALLED)
+    if _version(status.get("version")) < MIN_PLUGIN_VERSION:
+        raise PluginProblem("The geora connector plugin is too old.", NOTE_OLD)
+    return status
+
+
+def ticket_jsonld(code: str) -> dict:
+    """The JSON-LD object inside the code of a ticket. Raises WordPressError when the code holds none."""
+    found = _JSON_LD.search(code or "")
+    try:
+        data = json.loads(found.group(1).replace("<\\/", "</")) if found else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise WordPressError("The ticket holds no data we can send.", permanent=True)
+    return data
+
+
+def apply_ticket(idempotency_key: str, for_task: str, **_) -> dict:
+    """
+    Put an approved fix ticket on the site through the plugin. Sending the same ticket again sets the same value, so a repeat is harmless.
+    Returns {kind, plugin_version, seo_plugin}. Raises PluginProblem, WordPressError (plain) or secret_box errors. robots.txt is
+    never changed: that ticket stays a suggestion.
+    """
+    task = tasks.get(for_task)
+    ticket = (task.content or {}).get("ticket") or {}
+    expected = ticket.get("expected") or {}
+    kind = expected.get("kind")
+    if kind not in ("json_ld", "faq", "meta", "llms"):
+        raise WordPressError("This kind of change is not made by the plugin.", permanent=True)
+    found = connections.credentials(task.workspace_id)
+    if found is None:
+        raise WordPressError("Connect a WordPress site to this company first.", permanent=True)
+    connection, password = found
+    site = _Site(normalize_site_url(connection.site_url), connection.username, password)
+    status = plugin_status(site)
+    base = f"{PLUGIN_ROUTE}"
+    if kind in ("json_ld", "faq"):
+        site.call("POST", f"{base}/jsonld", body={"url": ticket["page_url"], "key": ticket["type"], "data": ticket_jsonld(ticket.get("code") or "")})
+    elif kind == "meta":
+        site.call("POST", f"{base}/meta-description", body={"url": ticket["page_url"], "description": expected["description"]})
+    else:
+        site.call("POST", f"{base}/llms", body={"content": expected["content"]})
+    logger.info("Task %s: %s applied on %s through the plugin %s", for_task, kind, urlsplit(site.site).hostname, status.get("version"))
+    return {"kind": kind, "plugin_version": status.get("version"), "seo_plugin": status.get("seo_plugin") or ""}
+
+
+def register_apply(registry) -> None:
+    """Add the apply tool. It is an external action: the registry refuses it for a task that is not approved."""
+    registry.register(Tool(APPLY_TOOL, EXTERNAL_ACTION, apply_ticket))

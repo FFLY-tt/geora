@@ -115,6 +115,45 @@ def publish_wordpress_job(job: agent_jobs.AgentJobView) -> dict:
     return published
 
 
+def apply_ticket_job(job: agent_jobs.AgentJobView) -> dict:
+    """
+    Put an approved fix ticket on the customer's WordPress site through the geora plugin, then move it to executed and ask for the live
+    check. When the plugin is missing, too old or refused, the ticket stays approved and becomes a manual one with a plain note, so the
+    customer can still do it by hand. Only an approved ticket is applied (the registry refuses the tool otherwise). Repeating is safe.
+    """
+    task_id = str(job.payload.get("task_id") or "")
+    try:
+        task = tasks.get(task_id)
+    except tasks.TaskNotFound:
+        raise JobFailed("We could not find this task.") from None
+    if task.workspace_id != job.workspace_id:
+        raise JobFailed("This task belongs to another workspace.")
+    if task.status != task_states.APPROVED:
+        if task.status in (task_states.EXECUTED, task_states.VERIFIED, task_states.MEASURED):
+            return {"task_id": task_id, "repeat": True}
+        raise JobFailed("This change is not approved.")
+    registry = ToolRegistry()
+    wordpress.register_apply(registry)
+    tasks.log(task_id, "apply_started", "WordPress plugin")
+    try:
+        applied = registry.call(wordpress.APPLY_TOOL, task_id, f"{task_id}:apply", for_task=task_id)
+    except ToolRefused:
+        raise JobFailed("This change is not approved.") from None
+    except (secret_box.SecretsKeyMissing, secret_box.SecretsUnreadable, wordpress.WordPressError) as error:
+        if isinstance(error, wordpress.WordPressError) and not error.permanent:
+            tasks.log(task_id, "apply_failed", str(error), {"permanent": False})
+            raise
+        note = wordpress.note_for(error)
+        tasks.update_ticket(task_id, auto="failed", plugin_note=note)
+        tasks.log(task_id, "apply_failed", str(error), {"permanent": True})
+        logger.warning("Task %s: the plugin could not apply the change, the customer does it by hand (%s)", task_id, type(error).__name__)
+        return {"task_id": task_id, "manual": True, "note": note}
+    tasks.update_ticket(task_id, auto="done", apply_method="wordpress_plugin", plugin_note="", applied=applied)
+    tasks.mark_executed(task_id, "geora")
+    agent_jobs.enqueue("verify_ticket", job.workspace_id, f"verify_ticket:{task_id}:0", {"task_id": task_id})
+    return {"task_id": task_id, "applied": applied}
+
+
 def recheck_draft_job(job: agent_jobs.AgentJobView) -> dict:
     """Check the facts of a changed draft again. When it is stored, the customer's request is answered and the draft goes back to the customer."""
     task_id = str(job.payload.get("task_id") or "")
@@ -199,7 +238,7 @@ def verify_ticket_job(job: agent_jobs.AgentJobView) -> dict:
 
 
 HANDLERS = {"plan": plan_job, "write_draft": write_draft_job, "publish_wordpress": publish_wordpress_job, "recheck_draft": recheck_draft_job,
-            "make_fix_tickets": make_fix_tickets_job, "verify_ticket": verify_ticket_job}
+            "make_fix_tickets": make_fix_tickets_job, "verify_ticket": verify_ticket_job, "apply_ticket": apply_ticket_job}
 
 
 class _Heartbeat:
