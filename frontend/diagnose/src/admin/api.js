@@ -80,10 +80,10 @@ export const adminApi = (token) => ({
   task: (taskId) => call(token, 'GET', `/tasks/${encodeURIComponent(taskId)}`),
   retry: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/retry`),
   write: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/write`),
-  edit: (taskId, baseVersion, editor, parts) =>
-    call(token, 'PUT', `/tasks/${encodeURIComponent(taskId)}/draft`, { base_version: baseVersion, editor, ...parts }),
-  approve: (taskId, version, approver, confirmed) =>
-    call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/approve`, { version, approver, confirmed_unsupported_claims: Boolean(confirmed) }),
+  edit: (taskId, baseVersion, parts) =>
+    call(token, 'PUT', `/tasks/${encodeURIComponent(taskId)}/draft`, { base_version: baseVersion, ...parts }),
+  approve: (taskId, version, confirmed) =>
+    call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/approve`, { version, confirmed_unsupported_claims: Boolean(confirmed) }),
   facts: (workspaceId) => call(token, 'GET', `/workspaces/${workspaceId}/facts`),
   saveFact: (workspaceId, field, value, source, addedBy) =>
     call(token, 'PUT', `/workspaces/${workspaceId}/facts/${encodeURIComponent(field)}`, { value, source, added_by: addedBy }),
@@ -146,6 +146,6 @@ export const adminApi = (token) => ({
     call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft/questions/${index}/regenerate`, { revision, actor }),
   approveDraft: (categoryId, revision, actor) =>
     call(token, 'POST', `/question-sets/categories/${encodeURIComponent(categoryId)}/draft/approve`, { revision, actor }),
-  reject: (taskId, version, approver, reason) =>
-    call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/reject`, { version, approver, reason }),
+  reject: (taskId, version, reason) =>
+    call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/reject`, { version, reason }),
 })

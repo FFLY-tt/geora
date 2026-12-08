@@ -13,7 +13,7 @@ and api/task_routes.py (the approval page).
 
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -21,6 +21,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api import agent_routes, auth_routes, customer_routes, diagnose_routes, fact_routes, question_set_routes, task_routes, tracking_routes
 from api.admin_text import localize_error, zh
+from api.auth import require_admin
 from shared.config import settings
 from shared.db import DatabaseUnavailable
 from shared.input_checks import register_validation_handler
@@ -71,8 +72,10 @@ async def health() -> dict:
 app.include_router(auth_routes.router)
 app.include_router(diagnose_routes.router)
 app.include_router(agent_routes.router)
-app.include_router(fact_routes.router)
-app.include_router(task_routes.router)
+# Every route under /api/admin is for owners. A member gets 403 before anything else is checked.
+OWNER_ONLY = [Depends(require_admin)]
+app.include_router(fact_routes.router, dependencies=OWNER_ONLY)
+app.include_router(task_routes.router, dependencies=OWNER_ONLY)
 app.include_router(customer_routes.router)
-app.include_router(question_set_routes.router)
-app.include_router(tracking_routes.router)
+app.include_router(question_set_routes.router, dependencies=OWNER_ONLY)
+app.include_router(tracking_routes.router, dependencies=OWNER_ONLY)

@@ -41,7 +41,7 @@
   docs/05_dev_plan.md.
 
 ## Customer-facing UI
-- frontend/diagnose and frontend/dashboard are customer-facing.
+- frontend/diagnose is customer-facing: the free page, /workspace for customers (the team page /admin has its own rule 9).
   Never show internal details (method versions, cache, engine names,
   debug notes) in UI text. Keep them in the API response or logs.
 - The reader is a marketer who is not technical. Every piece of text a visitor can see
@@ -142,8 +142,7 @@ it is true, with one sentence of why.
   By hand: api `uvicorn api.main:app --port 8000 --reload` (after `pip install -e backend`, or from `backend/`) and worker
   `python -m worker`. More than one worker runs more diagnoses at once.
   Ctrl+C or SIGTERM lets the worker finish the step it is on, put the job back in the queue and stop.
-  Queue state: `curl localhost:8000/api/health/queue`. The frontend in `frontend/dashboard` is paused (D17) and expects the api on port 8001,
-  so start a second api with `--port 8001` if you want to use it.
+  Queue state: `curl localhost:8000/api/health/queue`.
 - Frontend: `cd frontend/diagnose && npm ci && npm run dev` (port 5173).
   In development the page asks its own address for `/api` and the dev server passes it to port 8000
   (`DEV_API_TARGET` changes that). For a build, set `VITE_API_BASE_URL` to the api address.

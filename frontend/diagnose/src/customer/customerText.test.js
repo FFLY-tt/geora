@@ -14,7 +14,9 @@ const FORBIDDEN_CHARACTERS = /[()[\]{}|—–−]/
 const FORBIDDEN_SEPARATORS = /\s-\s|--|\s\/\s/
 const INTERNAL_WORDS =
   /\b(reliance|presence|gap|coverage|citations?|unknown|layers?|method|versions?|cache|cached|engine|judg(?:e)?ments?|beta|confidence interval|wilson)\b/i
-const PROMISES = /\b(guarantee[sd]?|will recommend|rank(?:s|ed|ing)?|first place|top spot|number one|exactly what)\b/i
+// The one list of words we never use is shared with the draft check of the backend.
+const PROMISE_LIST = JSON.parse(readFileSync(new URL('../../../../backend/shared/promise_phrases.json', import.meta.url), 'utf8'))
+const PROMISES = new RegExp(`\\b(${PROMISE_LIST.ui.join('|')})\\b`, 'i')
 
 const demo = JSON.parse(readFileSync(new URL('../fixtures/customer_demo.json', import.meta.url), 'utf8'))
 const NAME = demo.company.name
@@ -110,7 +112,7 @@ describe('the draft page follows the text rules', () => {
     'a clean draft': draftOf(),
     'a draft with a missing fact': draftOf({
       body: 'Acme Demo has many customers.', facts_needed: ['[FACT NEEDED: number of customers]'], can_decide: false,
-      blocked_reason: 'This draft is missing facts. Please ask for changes and tell us what to add.',
+      blocked_reason: 'This draft is missing facts. Please fill them in below.',
     }),
     'a draft with a claim and no fact': draftOf({
       unsupported_claims: [{ quote: 'We have 40 customers.', reason: 'No fact says so.' }], can_decide: false,
@@ -189,7 +191,7 @@ describe('the sign in page, the sentences and the error messages follow the text
 
   test('the backend messages a customer can see', () => {
     for (const line of [
-      'This draft is missing facts. Please ask for changes and tell us what to add.',
+      'This draft is missing facts. Please fill them in below.',
       'Some claims in this draft have no fact behind them yet. Please ask for changes.',
       'We are checking the facts of this draft again. Please come back soon.',
       'You asked for changes. We will bring this draft back to you.',

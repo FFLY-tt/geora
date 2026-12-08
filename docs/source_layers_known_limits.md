@@ -12,19 +12,17 @@ This file records what is known to be wrong or weak, each with a real example
 from live runs in October 2026 on feroot.com, close.com, linear.app,
 freshbooks.com and vidyard.com.
 
-## The sample is smaller than it looks
+## The sample is small
 
-- **The 3 repeats of a question usually cite the same sources.** Each of the
-  5 buyer questions is asked 3 times, but in the five test runs the 3 repeats
-  of a question cited identical source lists for 4 of 5 questions on
-  feroot.com, 3 of 5 on close.com, 5 of 5 on linear.app, 5 of 5 on
-  freshbooks.com, and 4 of 5 on vidyard.com. Citation counts are therefore
-  mostly multiples of 3, and **the 15 answers are closer to 5 independent
-  samples**. Reliance percentages are less precise than their decimals
-  suggest, and one question's sources can move a layer by 20 points.
-- Perplexity returns about 10 distinct sources per answer, so every company
-  has about 150 citations; this is a property of the data source, not of the
-  company.
+- **There are 15 answers, one for each of 15 different buyer questions.** Each question is asked once. A page that
+  is cited in several answers counts once for each answer, and a page cited twice in one answer counts once. The
+  15 questions all come from one frozen question set of the category, so they are not 15 unrelated samples.
+  Reliance percentages are less precise than their decimals suggest, and one question's sources can move a layer
+  by several points. The weekly tracking of a customer asks more questions (see `08_value_and_measurement.md`).
+- Perplexity returns about 10 distinct sources per answer, so every company has about 150 citations; this is a
+  property of the data source, not of the company.
+- The examples below were written in October 2026 with an older method that asked each of 5 questions three times.
+  The rules they describe did not change. The counts in them are from those runs.
 
 ## Does a page mention the company? (presence)
 
@@ -134,5 +132,5 @@ The page type comes from keywords in the URL (and a subdomain label such as
   largest group because the keyword list is broad (blog, docs, help, support,
   learn and so on); the share of lists, guides and product pages depends on
   those keywords as much as on what AI reads.
-- Reliance and presence are not independent samples: pages cited 3 times
-  count 3 times (see the first section).
+- Reliance and presence are not independent samples: a page cited in many answers
+  counts once for each of them (see the first section).

@@ -160,6 +160,7 @@ export default function CustomerApp() {
           onBack={back}
           onApprove={() => act(() => api.approve(workspaceId, openId, draft.version))}
           onReject={(reason) => act(() => api.reject(workspaceId, openId, draft.version, reason))}
+          onAddFact={(need, value) => act(() => api.addFact(workspaceId, openId, draft.version, need, value))}
           onAsk={(reason) => act(() => api.askForChanges(workspaceId, openId, draft.version, reason))}
         />
       ) : openId ? (

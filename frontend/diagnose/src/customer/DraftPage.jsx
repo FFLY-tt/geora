@@ -73,8 +73,37 @@ function Decision({ draft, busy, onApprove, onReject, onAsk }) {
   )
 }
 
+/** One fact we still need: what is missing, and a box to write it. A fact that was given is shown as given. */
+function NeededFact({ item, given, canAdd, busy, onAddFact }) {
+  const [value, setValue] = useState('')
+  const submit = (event) => {
+    event.preventDefault()
+    if (value.trim()) onAddFact(item, value.trim())
+  }
+  return (
+    <li>
+      <External>{clean(item)}</External>
+      {given ? (
+        <p className="hint">
+          You told us: <External>{clean(given)}</External> We will use it when we write the page again.
+        </p>
+      ) : canAdd ? (
+        <form className="edit-form" onSubmit={submit}>
+          <label>
+            Your answer
+            <input type="text" value={value} maxLength={2000} placeholder="Write the fact here" onChange={(event) => setValue(event.target.value)} />
+          </label>
+          <button type="submit" className="button button-main" disabled={busy || !value.trim()}>
+            Save this fact
+          </button>
+        </form>
+      ) : null}
+    </li>
+  )
+}
+
 /** One draft: the words of the page, the result of the fact check, and the three ways to answer. */
-export default function DraftPage({ draft, busy, message, onBack, onApprove, onReject, onAsk }) {
+export default function DraftPage({ draft, busy, message, onBack, onApprove, onReject, onAsk, onAddFact }) {
   const marks = draft.unsupported_claims.map((claim) => ({ quote: claim.quote, claim: claim.quote }))
   return (
     <>
@@ -101,12 +130,10 @@ export default function DraftPage({ draft, busy, message, onBack, onApprove, onR
         {draft.facts_needed.length > 0 ? (
           <section className="callout callout-needed" aria-label="Missing facts">
             <h3>Facts we still need</h3>
-            <p className="hint">The writer marked these places in the text. We will not publish a page with a missing fact.</p>
+            <p className="hint">The writer marked these places in the text. We will not publish a page with a missing fact. Write each fact in the box. We save it for you and use it when we write the page again.</p>
             <ul className="plain-list">
               {draft.facts_needed.map((item, index) => (
-                <li key={index}>
-                  <External>{clean(item)}</External>
-                </li>
+                <NeededFact key={index} item={item} given={draft.facts_given?.[item]} canAdd={Boolean(draft.can_add_facts)} busy={busy} onAddFact={onAddFact} />
               ))}
             </ul>
           </section>

@@ -61,6 +61,7 @@ export const customerApi = {
   draft: (workspaceId, taskId) => call('GET', draft(workspaceId, taskId)),
   approve: (workspaceId, taskId, version) => call('POST', `${draft(workspaceId, taskId)}/approve`, { version }),
   reject: (workspaceId, taskId, version, reason) => call('POST', `${draft(workspaceId, taskId)}/reject`, { version, reason }),
+  addFact: (workspaceId, taskId, version, need, value) => call('POST', `${draft(workspaceId, taskId)}/facts`, { version, need, value }),
   askForChanges: (workspaceId, taskId, version, reason) => call('POST', `${draft(workspaceId, taskId)}/changes`, { version, reason }),
 }
 

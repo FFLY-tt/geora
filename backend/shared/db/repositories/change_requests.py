@@ -89,3 +89,15 @@ def resolve(task_id: str, version: int) -> bool:
             .values(resolved_at=datetime.now(timezone.utc), resolved_version=version)
         )
         return done.rowcount > 0
+
+
+def add_line(task_id: str, line: str) -> bool:
+    """Add one more line to the reason of the open request, once: the same line twice changes nothing. False when no request is open."""
+    line = " ".join((line or "").split())
+    with session_scope() as session:
+        row = session.scalars(select(ChangeRequest).where(ChangeRequest.task_id == task_id, ChangeRequest.resolved_at.is_(None)).with_for_update()).first()
+        if row is None:
+            return False
+        if line and line not in row.reason.split("\n"):
+            row.reason = f"{row.reason}\n{line}"
+        return True

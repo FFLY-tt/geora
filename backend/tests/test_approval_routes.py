@@ -240,7 +240,7 @@ class WritingTests(ApprovalCase):
 
 class DecisionTests(ApprovalCase):
     def edit(self, version, **changes):
-        return self.api("PUT", f"/tasks/{self.task.id}/draft", {"base_version": version, "editor": "founder", **changes})
+        return self.api("PUT", f"/tasks/{self.task.id}/draft", {"base_version": version, **changes})
 
     def test_an_edit_is_a_new_version_and_the_old_one_stays(self):
         self.make_draft()
@@ -286,10 +286,10 @@ class DecisionTests(ApprovalCase):
         self.make_draft()
         self.edit(1, body="The words that were approved.")
         tasks.save_check(self.task.id, 2, {"claims": 1, "unsupported": [], "check_method": "m"})
-        stale = self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "approver": "founder", "confirmed_unsupported_claims": True})
+        stale = self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 1, "confirmed_unsupported_claims": True})
         self.assertEqual(stale[0], 409)  # decided on a version that is not the newest
         self.assertEqual(self.detail()["task"]["status"], task_states.AWAITING_APPROVAL)
-        status, _, approved = self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 2, "approver": "founder", "confirmed_unsupported_claims": True})
+        status, _, approved = self.api("POST", f"/tasks/{self.task.id}/approve", {"version": 2, "confirmed_unsupported_claims": True})
         self.assertEqual(status, 200)
         self.assertEqual(approved["task"]["status"], task_states.APPROVED)
         self.assertEqual(approved["approval"]["decision"], "approved")
@@ -347,7 +347,7 @@ class DecisionTests(ApprovalCase):
             self.assertEqual((status, body["detail"]), (422, "请说一下为什么退回这份稿子。"))
         self.assertEqual(self.api("POST", f"/tasks/{self.task.id}/reject", {"version": 1})[0], 422)
         self.assertEqual(self.detail()["task"]["status"], task_states.AWAITING_APPROVAL)
-        status, _, rejected = self.api("POST", f"/tasks/{self.task.id}/reject", {"version": 1, "reason": " Too  generic. ", "approver": "founder"})
+        status, _, rejected = self.api("POST", f"/tasks/{self.task.id}/reject", {"version": 1, "reason": " Too  generic. "})
         self.assertEqual(status, 200)
         self.assertEqual((rejected["task"]["status"], rejected["approval"]["reason"]), (task_states.REJECTED, "Too generic."))
         self.assertEqual(self.edit(1, body="x")[0], 409)
@@ -365,7 +365,7 @@ class DecisionTests(ApprovalCase):
             outcomes.append(self.api("POST", f"/tasks/{self.task.id}/{path}", body)[0])
 
         threads = [
-            threading.Thread(target=go, args=("approve", {"version": 1, "approver": "a", "confirmed_unsupported_claims": True})),
+            threading.Thread(target=go, args=("approve", {"version": 1, "confirmed_unsupported_claims": True})),
             threading.Thread(target=go, args=("reject", {"version": 1, "approver": "b", "reason": "No."})),
         ]
         [t.start() for t in threads]

@@ -6,7 +6,8 @@ a back door for the founder's own tools on this machine; it is switched off when
 
 - `require_admin`: only an owner (or the token). It is the one check for every action that costs money or changes how a workspace is
   tracked (a tracking round, a brand check, a draft, the questions, the competitors). A member gets 403 before anything is written.
-  Members may read their own workspace, decide on a draft and publish an approved one: those routes use the two checks below.
+  Every route under /api/admin uses it (api/main.py adds it to the whole router), so a member never reaches the admin page. A customer
+  works only through the routes of api/customer_routes.py, which use the two checks below.
 - `require_workspace`: an owner (or the token), or a member of the workspace in the address. Anyone else gets 404, the same
   answer as for a workspace that does not exist, so nobody learns which workspaces exist.
 - `require_task`: the same for a route that names a task: the task's workspace decides.
@@ -121,7 +122,8 @@ async def acting_person(request: Request, x_admin_token: str | None = Header(def
     kind, user = await _who(request, x_admin_token)
     if kind == "token":
         return Person("admin", None)
-    return Person(user.email, user.id)
+    # The name of the Google account when there is one, the email when there is not. The user id is stored next to it.
+    return Person(user.name.strip() or user.email, user.id)
 
 
 ActingPerson = Depends(acting_person)

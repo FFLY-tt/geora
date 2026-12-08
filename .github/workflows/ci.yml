@@ -72,19 +72,3 @@ jobs:
 
       - name: Build
         run: cd frontend/diagnose && npm run build
-
-  frontend-dashboard-build:
-    name: frontend/dashboard build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install dependencies
-        run: cd frontend/dashboard && npm ci
-
-      - name: Build
-        run: cd frontend/dashboard && npm run build
