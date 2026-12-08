@@ -2,6 +2,8 @@
 "What we would do first" on the result page: the top three tasks of the planning rules (agent/planning.py), one sentence each. Plain
 rules, no model call and no cost, so the same result always gives the same lines.
 
+Only tasks of a line of work that is open count (planning.line_is_open): a visitor is never told about work we do not do yet.
+
 The lines are read by a marketer on the public result page, so a task whose words break the text rules of the page (a bracket, a slash, a
 dash, an internal word, a promise) is left out and the next one takes its place. Fewer than three lines is fine. None means no block.
 """
@@ -36,6 +38,8 @@ def first_steps(result: dict, diagnosis_id: str) -> list[str]:
         return []
     lines: list[str] = []
     for task in plan.tasks:
+        if not planning.line_is_open(task.kind):
+            continue
         line = _clean(task.title)
         if line and line not in lines:
             lines.append(line)

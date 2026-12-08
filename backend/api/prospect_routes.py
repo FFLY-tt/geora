@@ -243,12 +243,14 @@ def _state(report: dict) -> dict:
 
 def _row_of(report: dict) -> dict:
     working = prospects.is_working(report)
+    state = _state(report)
     return {
         "id": report["id"], "company_name": report["company_name"], "domain": report["domain"], "category_id": report["category_id"],
-        **_state(report),
+        **state,
         # Only the part after the origin: the page of /admin adds its own address in front, so the link opens on the same site.
         "link": f"/?d={report['diagnosis_id']}&t={report['token']}",
-        "link_status": "working" if working else ("closed" if report["closed_at"] is not None else "expired"),
+        # A link to a diagnosis that failed shows nothing to the visitor, so it is not called working.
+        "link_status": "failed" if state["status"] == "failed" else ("working" if working else ("closed" if report["closed_at"] is not None else "expired")),
         "created_at": report["created_at"].isoformat(), "expires_at": report["expires_at"].isoformat(),
         "open_count": report["open_count"],
         "first_opened_at": report["first_opened_at"].isoformat() if report["first_opened_at"] else None,

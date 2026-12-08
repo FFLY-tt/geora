@@ -193,6 +193,10 @@ class Settings:
     prospect_daily_budget_usd: float = 20.0
     prospect_link_days: int = 30
     contact_url: str = ""
+    # The lines of work that are open to customers. "What we would do first" lists only tasks of these lines, so a prospect is never told about work
+    # that does not exist yet. content: pages and comparison pages. technical: fixes for how AI reads the site. links: lists, guides, reviews and
+    # discussions on other sites (after the launch). ENABLED_WORK_LINES="content,technical,links".
+    enabled_work_lines: tuple[str, ...] = ("content", "technical")
     # Emails left and new kinds of product put up for review, per IP per day (the same counters as the free checks).
     lead_per_ip_per_day: int = 10
     # The most calls a provider may get in one UTC day, as {provider: number}. The last guard after every other limit. A provider that
@@ -402,6 +406,21 @@ def _load_draft_writer() -> str:
     return value
 
 
+WORK_LINES = ("content", "technical", "links")
+
+
+def _load_work_lines() -> tuple[str, ...]:
+    """ENABLED_WORK_LINES as a tuple of known lines. A name that is not a line stops the start with a plain message."""
+    raw = os.getenv("ENABLED_WORK_LINES")
+    if raw is None:
+        return ("content", "technical")
+    names = tuple(n.strip().lower() for n in raw.split(",") if n.strip())
+    unknown = [n for n in names if n not in WORK_LINES]
+    if unknown:
+        raise ValueError("ENABLED_WORK_LINES must be a list of: " + ", ".join(WORK_LINES))
+    return names
+
+
 def _load_provider_limits() -> dict:
     """PROVIDER_DAILY_CALL_LIMITS as {provider: number}. A bad value stops the start with a plain message."""
     raw = (os.getenv("PROVIDER_DAILY_CALL_LIMITS") or "").strip()
@@ -447,6 +466,7 @@ def _load_settings() -> Settings:
         prospect_daily_budget_usd=_load_number("PROSPECT_DAILY_BUDGET_USD", float, 20.0),
         prospect_link_days=_load_number("PROSPECT_LINK_DAYS", int, 30),
         contact_url=(os.getenv("CONTACT_URL") or "").strip(),
+        enabled_work_lines=_load_work_lines(),
         agent_tool_per_workspace_per_day=_load_number("AGENT_TOOL_PER_WORKSPACE_PER_DAY", int, 10),
         agent_tool_total_per_day=_load_number("AGENT_TOOL_TOTAL_PER_DAY", int, 60),
         anthropic_api_key=_secret("ANTHROPIC_API_KEY"),

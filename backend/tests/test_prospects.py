@@ -354,6 +354,84 @@ class ShareLinkTests(ProspectCase):
         self.assertEqual(body["rows"][0]["status"], "queued")
 
 
+class FailedDiagnosisTests(ProspectCase):
+    def test_a_failed_diagnosis_is_not_a_working_link_and_can_be_started_again(self):
+        self.start_batch("acme.example, Acme Demo")
+        report = self.report_of("acme.example")
+        with session_scope() as session:
+            session.get(DiagnosisJob, report["diagnosis_id"]).status = "failed"
+        _, _, body = self.send(self.founder, "GET", "/api/admin/prospects")
+        self.assertEqual((body["rows"][0]["status"], body["rows"][0]["link_status"]), ("failed", "failed"))
+        self.assertEqual(self.open_link(report)["status"], "expired")
+        # The same site again, through the same cost check, makes a new job and a new link. The old one stays failed.
+        status, _, _ = self.start_batch("acme.example, Acme Demo")
+        self.assertEqual(status, 200)
+        self.assertEqual(count(DiagnosisJob), 2)
+        _, _, body = self.send(self.founder, "GET", "/api/admin/prospects")
+        self.assertEqual(sorted(r["link_status"] for r in body["rows"]), ["failed", "working"])
+
+
+class WorkLineTests(unittest.TestCase):
+    OPEN_ALL = ("content", "technical", "links")
+
+    def lines(self, result, open_lines=None):
+        if open_lines is None:
+            return first_steps(result, "d1")
+        from shared.config import settings
+        with patch("agent.planning.settings", replace(settings, enabled_work_lines=open_lines)):
+            return first_steps(result, "d1")
+
+    def links_only(self):
+        from tests.test_planning import _layer, _page
+        layers = [_layer("own_site", [_page(f"acme.com/p{i}", 2, True) for i in range(5)]), _layer("lists", [_page("list.example/best", 3, False)])]
+        return _quiet_result(layers)
+
+    def test_a_diagnosis_with_only_links_tasks_shows_no_block_until_the_line_is_open(self):
+        result = self.links_only()
+        self.assertEqual(self.lines(result), [])
+        self.assertEqual(self.lines(result, ("content", "technical")), [])
+        opened = self.lines(result, self.OPEN_ALL)
+        self.assertEqual(len(opened), 1)
+        self.assertIn("into a list", opened[0])
+
+    def test_a_mixed_diagnosis_shows_only_the_open_lines_and_still_fills_up_to_three(self):
+        result = a_result()
+        closed = self.lines(result)
+        self.assertTrue(closed and all("into a list" not in line and "into a guide" not in line for line in closed), closed)
+        self.assertTrue(any("into a list" in line for line in self.lines(result, self.OPEN_ALL)))
+
+    def test_every_task_type_has_a_line_and_the_default_lines_are_content_and_technical(self):
+        from agent import planning
+        from shared.config import settings
+        self.assertEqual(set(planning.LINE_OF), set(planning.BASE_PRIORITY))
+        self.assertEqual(settings.enabled_work_lines, ("content", "technical"))
+        self.assertTrue(planning.line_is_open("pages-for-ai") and planning.line_is_open("ai-readability-fix"))
+        self.assertFalse(planning.line_is_open("list-inclusion"))
+        self.assertFalse(planning.line_is_open("a-type-nobody-knows"))
+
+    def test_the_setting_is_read_from_the_environment_and_a_wrong_name_stops_the_start(self):
+        import os
+        from shared import config
+        with patch.dict(os.environ, {"ENABLED_WORK_LINES": "content, links"}):
+            self.assertEqual(config._load_work_lines(), ("content", "links"))
+        with patch.dict(os.environ, {"ENABLED_WORK_LINES": "content,pr"}):
+            with self.assertRaises(ValueError):
+                config._load_work_lines()
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ENABLED_WORK_LINES", None)
+            self.assertEqual(config._load_work_lines(), ("content", "technical"))
+
+
+class AdminTaskLineTests(ProspectCase):
+    def test_the_task_list_of_admin_says_when_the_line_of_a_task_is_not_open(self):
+        from api import task_routes
+        from shared.db.repositories import tasks
+        links = tasks.create("list-inclusion", self.ws, "Get into a list", {})
+        pages = tasks.create("pages-for-ai", self.ws, "Write pages", {})
+        self.assertFalse(task_routes._summary(tasks.get(links.id))["line_open"])
+        self.assertTrue(task_routes._summary(tasks.get(pages.id))["line_open"])
+
+
 class FirstStepsTests(unittest.TestCase):
     def test_at_most_three_lines_one_sentence_each_in_the_order_of_the_plan(self):
         lines = first_steps(a_result(), "d1")
