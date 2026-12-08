@@ -96,6 +96,13 @@ export default function ProspectsPage({ api, lostToken }) {
     }
   }
 
+  // A failed row goes back to the list step with its own line and kind, so it passes the same cost check before anything is spent.
+  function retry(row) {
+    setMessage('')
+    setEstimate(null)
+    setRows([{ line: `${row.domain}, ${row.company_name}`, category_id: row.category_id }])
+  }
+
   async function close(row) {
     setBusy(true)
     try {
@@ -144,6 +151,7 @@ export default function ProspectsPage({ api, lostToken }) {
       list={list}
       onClose={close}
       onCopy={copy}
+      onRetry={retry}
       copied={copied}
       busy={busy}
       message={message}

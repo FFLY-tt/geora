@@ -30,7 +30,7 @@ const row = (over) => ({
 })
 const LIST = {
   rows: [
-    row({}), row({ id: 2, status: 'queued', first_opened_at: null, last_opened_at: null, open_count: 0 }), row({ id: 3, status: 'running' }), row({ id: 4, status: 'failed', link_status: 'expired' }),
+    row({}), row({ id: 2, status: 'queued', first_opened_at: null, last_opened_at: null, open_count: 0 }), row({ id: 3, status: 'running' }), row({ id: 4, status: 'failed', link_status: 'failed' }),
     row({ id: 5, status: 'waiting_review', link_status: 'closed' }), row({ id: 6, mentions: 6, competitors: null, competitors_mentioned: null }),
   ],
   spent_today_usd: 0.57, daily_budget_usd: 20,
@@ -81,6 +81,7 @@ describe('the words of the prospects page follow the rules of the page', () => {
     'an error': { message: '一次最多贴 50 个网址。' },
     'nothing done yet': { list: { rows: [], spent_today_usd: 0, daily_budget_usd: 20 } },
     'a copied link': { copied: 1 },
+    'a failed row': { list: { rows: [row({ id: 9, status: 'failed', link_status: 'failed' })], spent_today_usd: 0, daily_budget_usd: 20 } },
   }
   for (const [name, props] of Object.entries(states)) {
     test(name, () => {
@@ -125,11 +126,28 @@ describe('the one sentence of a row', () => {
     assert.match(all, /4/)
   })
 
+  test('money has two decimals', () => {
+    const { all } = visibleText(panel({ rows: ESTIMATE.rows.map((r) => ({ line: r.line, category_id: 'crm' })), estimate: ESTIMATE }))
+    assert.match(all, /每个大约 \$0\.19，一共大约 \$0\.19/)
+    assert.match(all, /今天已用约 \$0\.57，每天上限 \$20\.00/)
+    assert.doesNotMatch(all, /\$\d+\.\d{3,}/)
+  })
+
+  test('a failed row says its link is not valid and offers a new diagnosis, and has nothing to copy or close', () => {
+    const markup = panel({ list: { rows: [row({ id: 9, status: 'failed', link_status: 'failed', mentions: null, total: null })], spent_today_usd: 0, daily_budget_usd: 20 } })
+    const { all } = visibleText(markup)
+    assert.match(all, /无效，诊断没做成/)
+    assert.match(all, /重新诊断/)
+    assert.doesNotMatch(all, /复制链接|关闭链接|有效 /)
+    assert.doesNotMatch(all, /[（）]/)
+  })
+
   test('only a working link of a finished report can be copied or closed', () => {
     const markup = panel()
     // Rows 1 and 6 are finished with a working link. Row 2 and 3 still run, 4 is expired, 5 is closed.
     assert.equal((markup.match(/复制链接/g) ?? []).length, 2)
     assert.equal((markup.match(/关闭链接/g) ?? []).length, 4)
+    assert.equal((markup.match(/重新诊断/g) ?? []).length, 1)
   })
 })
 
@@ -210,11 +228,28 @@ describe('the buttons of the page', () => {
     await user.type(await testing.screen.findByLabelText('网址清单'), 'acme.example{Enter}beta.example')
     await user.click(testing.screen.getByText('下一步，选行业'))
     await user.click(testing.screen.getByText('检查清单和算花费'))
-    const confirm = await testing.screen.findByText('确认花费 $0.1900，开始诊断')
+    const confirm = await testing.screen.findByText('确认花费 $0.19，开始诊断')
     await user.click(confirm)
     const start = requests.find((r) => r.method === 'POST' && r.path === '/prospects')
     assert.equal(start.body.confirmed_usd, 0.19)
     assert.deepEqual(start.body.rows.map((r) => r.line), ['acme.example', 'beta.example'])
+  })
+
+  test('a new diagnosis of a failed row goes through the cost check and sends nothing before it is confirmed', async () => {
+    const failed = row({ id: 9, status: 'failed', link_status: 'failed', category_id: 'crm', mentions: null, total: null })
+    const real = globalThis.fetch
+    globalThis.fetch = async (url, options = {}) =>
+      String(url).endsWith('/api/admin/prospects') && (options.method ?? 'GET') === 'GET'
+        ? { ok: true, status: 200, json: async () => ({ rows: [failed], spent_today_usd: 0, daily_budget_usd: 20 }) }
+        : real(url, options)
+    mount()
+    await user.click(await testing.screen.findByText('重新诊断'))
+    assert.equal(testing.screen.getByLabelText('第 1 行的行业').value, 'crm')
+    assert.equal(requests.filter((r) => r.method === 'POST').length, 0)
+    assert.equal(testing.screen.getByText('开始诊断').disabled, true)
+    await user.click(testing.screen.getByText('检查清单和算花费'))
+    const sent = requests.find((r) => r.path === '/prospects/estimate')
+    assert.deepEqual(sent.body.rows, [{ line: 'acme.example, Acme Demo', category_id: 'crm' }])
   })
 
   test('changing the kind of a row clears the cost, so a changed list is never started with an old cost', async () => {

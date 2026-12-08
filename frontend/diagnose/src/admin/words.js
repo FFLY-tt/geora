@@ -40,6 +40,12 @@ export function moment(iso) {
   return date.toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short', hour12: false })
 }
 
+/** Money with two decimals, for the totals of the prospects page: $0.19, $0.38. */
+export function cents(amount) {
+  const number = Number(amount)
+  return Number.isFinite(number) ? `$${number.toFixed(2)}` : ''
+}
+
 /** Money as a person reads it. Small amounts keep four digits so that a cent is not hidden. */
 export function dollars(amount) {
   if (amount === null || amount === undefined || amount === '') return ''
@@ -84,7 +90,7 @@ export function factError(message) {
 }
 
 export const PROSPECT_STATUS = { queued: '排队中', running: '诊断中', waiting_review: '等你批准这个行业的问题', done: '已完成', failed: '没做成' }
-export const PROSPECT_LINK = { working: '有效', closed: '已关闭', expired: '已过期' }
+export const PROSPECT_LINK = { working: '有效', closed: '已关闭', expired: '已过期', failed: '无效，诊断没做成' }
 export const PROSPECT_PROBLEM = {
   bad_address: '网址不对',
   unknown_kind: '这个行业还不能用',
