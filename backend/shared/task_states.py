@@ -3,9 +3,12 @@ The states of an agent task and the moves between them. This is the only place t
 the repository, the runner and the database check constraint all read it from here.
 
     proposed -> drafted -> awaiting_approval -> approved -> executed -> measured
+    executed -> verified -> measured
     awaiting_approval -> rejected
     any state that is not final -> failed
 
+verified is for a fix ticket of the technical line: the change was found on the live page. It is not the same as measured, which
+is for the effect on what AI says, and a verified task can still become measured later.
 measured, rejected and failed are final: no move leaves them. The one exception is a task that failed while its draft was being
 written: `tasks.reopen` takes it back to proposed on purpose, and the log keeps the history.
 """
@@ -15,18 +18,20 @@ DRAFTED = "drafted"
 AWAITING_APPROVAL = "awaiting_approval"
 APPROVED = "approved"
 EXECUTED = "executed"
+VERIFIED = "verified"
 MEASURED = "measured"
 REJECTED = "rejected"
 FAILED = "failed"
 
-ALL_STATES = (PROPOSED, DRAFTED, AWAITING_APPROVAL, APPROVED, EXECUTED, MEASURED, REJECTED, FAILED)
+ALL_STATES = (PROPOSED, DRAFTED, AWAITING_APPROVAL, APPROVED, EXECUTED, VERIFIED, MEASURED, REJECTED, FAILED)
 
 ALLOWED_MOVES: dict[str, frozenset[str]] = {
     PROPOSED: frozenset({DRAFTED, FAILED}),
     DRAFTED: frozenset({AWAITING_APPROVAL, FAILED}),
     AWAITING_APPROVAL: frozenset({APPROVED, REJECTED, FAILED}),
     APPROVED: frozenset({EXECUTED, FAILED}),
-    EXECUTED: frozenset({MEASURED, FAILED}),
+    EXECUTED: frozenset({VERIFIED, MEASURED, FAILED}),
+    VERIFIED: frozenset({MEASURED, FAILED}),
     MEASURED: frozenset(),
     REJECTED: frozenset(),
     FAILED: frozenset(),

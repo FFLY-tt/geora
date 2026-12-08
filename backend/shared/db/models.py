@@ -456,7 +456,7 @@ class AgentJob(Base):
     __tablename__ = "agent_jobs"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    # plan, write_draft or publish_wordpress.
+    # plan, write_draft, publish_wordpress, recheck_draft, make_fix_tickets or verify_ticket.
     kind: Mapped[str] = mapped_column(Text)
     workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="RESTRICT"))
     job_key: Mapped[str] = mapped_column(Text)
@@ -476,7 +476,7 @@ class AgentJob(Base):
         Index("uq_agent_jobs_one_active_per_key", "job_key", unique=True, postgresql_where=text("status IN ('queued', 'running')")),
         Index("ix_agent_jobs_status_run_after", "status", "run_after"),
         CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
-        CheckConstraint("kind IN ('plan', 'write_draft', 'publish_wordpress', 'recheck_draft')", name="kind_known"),
+        CheckConstraint("kind IN ('plan', 'write_draft', 'publish_wordpress', 'recheck_draft', 'make_fix_tickets', 'verify_ticket')", name="kind_known"),
         CheckConstraint("attempts >= 0", name="attempts_not_negative"),
     )
 
