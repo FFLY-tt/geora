@@ -238,5 +238,4 @@ Solved ones are removed. Each line says what is wrong and when to fix it.
 10. **The planner counts "pages AI used" for the own website rule**, because the diagnosis has no "mentions" number for the customer's own site.
 11. **Claims about competitors in a comparison page are not checked.** A person must read them before approving. Planned for Phase 3.
 12. **The /admin page and the /api/admin routes are for owners only now.** They still must not be open on the public internet before the deployment (T4.4) passes only the routes a visitor needs.
-13. **The CORS defaults still list port 5174**, which belonged to the deleted dashboard. Harmless; remove it in a later cleanup.
 14. **A customer who fills a fact twice for the same need replaces the first value.** The history of the old value is not kept.

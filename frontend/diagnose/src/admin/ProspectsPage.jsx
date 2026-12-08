@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ProspectsPanel from './ProspectsPanel'
 import { AdminError } from './api'
+import { PROSPECT_PROBLEM } from './words'
 
 const POLL_MS = 5000
 const MAX_LINES = 50
@@ -80,10 +81,13 @@ export default function ProspectsPage({ api, lostToken }) {
     setBusy(true)
     setMessage('')
     try {
-      await api.current.startProspects({ ...body(), confirmed_usd: estimate.total_usd })
+      const answer = await api.current.startProspects({ ...body(), confirmed_usd: estimate.total_usd })
+      // A line the server could not queue stays in the box, with the reason, so nothing is lost without a word.
+      const refused = (answer?.rows ?? []).filter((row) => row.problem)
       setRows([])
-      setText('')
       setEstimate(null)
+      setText(refused.map((row) => row.domain).join('\n'))
+      if (refused.length > 0) setMessage(`有 ${refused.length} 行没有排上，已经留在清单里。原因：${PROSPECT_PROBLEM[refused[0].problem] ?? '这一行有问题'}。`)
       await loadList()
     } catch (error) {
       fail(error)

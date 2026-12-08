@@ -8,7 +8,8 @@ export default function ProspectsPanel({
   kinds, text, onText, rows, onRowKind, allKind, onAllKind, onNext, estimate, onCheck, onStart, onCancel,
   list, onClose, onCopy, copied, busy, message,
 }) {
-  const problems = estimate ? estimate.rows.filter((row) => row.problem) : []
+  // A repeated line is only skipped by the server, so it does not stop the list.
+  const problems = estimate ? estimate.rows.filter((row) => row.problem && row.problem !== 'repeated') : []
   const canStart = estimate && problems.length === 0 && (estimate.new > 0 || estimate.reused > 0)
 
   return (

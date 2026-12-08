@@ -142,6 +142,22 @@ class CostAndRowsTests(ProspectCase):
 
 
 class StartingTests(ProspectCase):
+    def test_two_starts_at_the_same_moment_cannot_both_pass_the_budget_of_the_day(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from api.auth import Person
+        from fastapi import HTTPException
+        with patch("api.prospect_routes.settings", replace(self.settings, prospect_daily_budget_usd=0.3)):
+            def go(domain):
+                body = prospect_routes.StartBody(rows=[prospect_routes.Row(line=f"{domain}.example", category_id=self.kind)], confirmed_usd=1.0)
+                try:
+                    return prospect_routes._start(body, Person("owner", None))
+                except HTTPException as error:
+                    return error.status_code
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                outcomes = list(pool.map(go, ["one", "two"]))
+        self.assertEqual(sorted(str(o) if not isinstance(o, dict) else "ok" for o in outcomes), ["429", "ok"])
+        self.assertEqual(count(DiagnosisJob), 1)
+
     def test_a_new_site_is_queued_as_a_prospect_job_with_a_link_and_takes_no_free_place(self):
         with patch.object(abuse, "verify_turnstile") as turnstile:
             status, _, body = self.start_batch("acme.example, Acme Demo")

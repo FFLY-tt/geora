@@ -19,6 +19,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 
 from api.admin_text import AdminRoute
 from api.auth import ActingPerson, Person
@@ -29,6 +30,7 @@ from diagnosis.pipeline import job_key
 from diagnosis.result_cache import get_cached_result_with_id, get_result_by_diagnosis_id
 from shared.config import settings
 from shared.db.repositories import categories, competitor_lists, jobs, prospects, question_sets, usage
+from shared.db.session import session_scope
 from shared.input_checks import check_domain
 
 logger = logging.getLogger(__name__)
@@ -181,6 +183,13 @@ def _start_one(entry: dict, person: Person, ready: dict[str, str]) -> dict:
 
 
 def _start(body: StartBody, person: Person) -> dict:
+    # One lock for the whole check and queue, held by this connection until the end: two starts at the same moment cannot both pass the budget.
+    with session_scope() as session:
+        session.execute(text("SELECT pg_advisory_xact_lock(hashtext('prospect_budget'))"))
+        return _start_locked(body, person)
+
+
+def _start_locked(body: StartBody, person: Person) -> dict:
     ready = _ready_categories()
     if len(body.rows) > MAX_ROWS:
         raise HTTPException(status_code=422, detail=TOO_MANY)
