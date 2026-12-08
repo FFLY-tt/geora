@@ -8,7 +8,7 @@ and pays for nothing twice.
 
 import logging
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from agent import cache_store, draft_writer, fix_tickets, planning
 from agent.connectors import wordpress
@@ -188,7 +188,11 @@ def verify_ticket_job(job: agent_jobs.AgentJobView) -> dict:
     if int((ticket.get("verification") or {}).get("checks") or 0) >= fix_tickets.VERIFY_MAX_CHECKS:
         raise JobFailed("We have checked this change several times. Please ask our team to look at it.")
     outbound_http.set_run_id(task_id)
-    verdict = fix_tickets.verify(ticket)
+    try:
+        verdict = fix_tickets.verify(ticket)
+    except Exception as error:  # a check that breaks still counts as a check, so the limit of checks holds
+        logger.exception("Task %s: the check broke (%s)", task_id, type(error).__name__)
+        verdict = fix_tickets.Verdict(False, "We could not check this change. Please try again later.", datetime.now(timezone.utc).isoformat(), "")
     tasks.record_verification(task_id, {"passed": verdict.passed, "reason": verdict.reason, "checked_at": verdict.checked_at, "after": verdict.after})
     logger.info("Task %s: the change was %s on the live page", task_id, "found" if verdict.passed else "not found")
     return {"task_id": task_id, "passed": verdict.passed}

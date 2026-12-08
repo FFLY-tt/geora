@@ -40,7 +40,7 @@ NEED_FACTS = "Fill in or remove every missing fact before approving."
 NEED_FRESH_CHECK = "The facts of this draft have not been checked since it was changed. Check them again first."
 ASKED_OPEN = "The customer asked for changes. Answer the request before this draft is decided."
 NEED_CHANGE_FIRST = "Change the draft first. The customer asked for changes."
-TICKET_NOT_EDITABLE = "A fix ticket cannot be edited. Reject it, and make the tickets again after the website changes."
+TICKET_NOT_EDITABLE = "A fix ticket cannot be edited. A rejected or finished ticket is not made again."
 NEED_CHECK = "This draft still has claims with no fact behind them. Please confirm that you checked every one."
 
 

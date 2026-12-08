@@ -45,6 +45,7 @@ CUSTOMER_SOURCE = "customer"
 ASKED_TEXT = "You asked for changes. We will bring this draft back to you."
 NOT_WAITING = "This draft is not waiting for you."
 PUBLISHED_STATES = (task_states.EXECUTED, task_states.MEASURED)
+TICKET_NO_CHANGES = "This fix cannot be changed. You can approve it or reject it."
 NOT_A_TICKET = "We could not find this change."
 NOT_APPROVED_YET = "Please approve this change first."
 CHECKED_ENOUGH = "We have checked this change several times. Please ask our team to look at it."
@@ -342,6 +343,8 @@ async def reject_draft(workspace_id: int, task_id: str, body: ReasonBody, person
 async def ask_for_changes(workspace_id: int, task_id: str, body: ReasonBody, person: Person = Depends(acting_person)) -> dict:
     """Keep what the customer wants changed. The draft leaves their list until the team has changed it and checked it again."""
     task = await asyncio.to_thread(_task_of, workspace_id, task_id)
+    if _ticket_of(task):
+        raise HTTPException(status_code=409, detail=TICKET_NO_CHANGES)
     if not body.reason.strip():
         raise HTTPException(status_code=422, detail="Please say what you want us to change.")
     try:
@@ -363,7 +366,7 @@ async def add_fact(workspace_id: int, task_id: str, body: FactBody, person: Pers
     asking for is saved. Saying the same thing twice changes nothing.
     """
     task = await asyncio.to_thread(_task_of, workspace_id, task_id)
-    if task.status != task_states.AWAITING_APPROVAL or not _draft_of(task):
+    if task.status != task_states.AWAITING_APPROVAL or not _draft_of(task) or _ticket_of(task):
         raise HTTPException(status_code=409, detail=NOT_WAITING)
     need = " ".join(body.need.split())
     if need not in draft_writer.open_fact_markers(_draft_of(task)):

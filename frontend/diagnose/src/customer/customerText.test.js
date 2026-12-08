@@ -204,6 +204,11 @@ describe('the fix tickets follow the text rules', () => {
     assertRules(seen, 'delivered fixes')
   })
 
+  test('only fixes delivered does not say nothing was delivered', () => {
+    const seen = text(createElement(Home.Delivered, { delivered: { count: 0, months: [], fixes: demo.delivered.fixes } })).all
+    assert.ok(!seen.includes('Nothing has been delivered yet') && seen.includes('Fixes on your website'))
+  })
+
   test('no fixes means no block', () => {
     const seen = text(createElement(Home.Delivered, { delivered: { ...demo.delivered, fixes: { count: 0, items: [] } } })).all
     assert.ok(!seen.includes('Fixes on your website'))

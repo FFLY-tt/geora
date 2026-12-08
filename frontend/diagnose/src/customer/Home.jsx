@@ -150,7 +150,7 @@ export function Delivered({ delivered }) {
     <section className="panel" aria-label="Delivered">
       <h2>Delivered</h2>
       <p className="big-number">{pagesText(delivered.count)}</p>
-      {delivered.count === 0 ? (
+      {delivered.count === 0 && delivered.fixes?.count > 0 ? null : delivered.count === 0 ? (
         <p className="empty">Nothing has been delivered yet. Each page we publish for you will be listed here, with proof.</p>
       ) : (
         delivered.months.map((month) => (

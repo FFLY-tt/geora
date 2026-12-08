@@ -250,6 +250,12 @@ class CustomerSeesTicketsTests(FlowCase):
         _, _, detail = self.send(self.ana, "GET", f"/api/workspaces/{self.one}/drafts/{task_id}")
         self.assertTrue(detail["ticket"]["can_mark_done"])
 
+    def test_a_customer_cannot_strand_a_ticket_with_a_request_for_changes_or_a_fact(self):
+        task_id = self.add()
+        for path, body in (("changes", {"version": 1, "reason": "Change it"}), ("facts", {"version": 1, "need": "x", "value": "y"})):
+            self.assertEqual(self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/{path}", body)[0], 409, path)
+        self.assertEqual([w["id"] for w in self.home()["waiting"]], [task_id])
+
     def test_a_ticket_with_a_gap_in_the_facts_cannot_be_approved(self):
         item = json.loads(json.dumps(self.meta))
         item["content"]["draft"]["body"] += " [FACT NEEDED: the price]"
@@ -275,6 +281,14 @@ class MarkAndCheckTests(FlowCase):
         task_id = self.add(item)
         self.assertEqual(self.approve(task_id)[0], 200)
         return task_id
+
+    def test_a_check_that_breaks_is_counted_and_does_not_stick(self):
+        task_id = self.approved()
+        self.done(task_id)
+        with patch("agent.fix_tickets.verify", side_effect=KeyError("expected")):
+            self.assertEqual(self.work(), "done")
+        self.assertEqual(tasks.get(task_id).content["ticket"]["verification"]["checks"], 1)
+        self.assertEqual(tasks.get(task_id).status, task_states.EXECUTED)
 
     def test_saying_the_change_is_made_moves_the_ticket_and_queues_one_check(self):
         task_id = self.approved()
