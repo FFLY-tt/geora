@@ -166,6 +166,10 @@ it is true, with one sentence of why.
   `SESSION_DAYS`. Open the page from port 5173, because the cookie belongs to that address. Invite a customer with
   `cd backend && venv/bin/python scripts/members.py add <workspace id> <email>`. Only an owner starts anything that costs money.
   `AGENT_TOOL_PER_WORKSPACE_PER_DAY` and `AGENT_TOOL_TOTAL_PER_DAY` limit the technical package and the answer capsules.
+- Reports for prospects (the page Prospects of /admin) and the result page: `PROSPECT_DAILY_BUDGET_USD` is the most the reports for prospects
+  may spend in one day, apart from the free budget. `PROSPECT_LINK_DAYS` is how many days a share link works. `CONTACT_URL` is where the
+  button "Talk to us about weekly tracking" goes. `ENABLED_WORK_LINES` lists the lines of work open to customers (content, technical, links),
+  and "What we would do first" shows only tasks of those lines.
 - Never read, print, cat or grep the contents of `backend/.env`. To check it, list variable
   names only (`cut -d= -f1 backend/.env`) or count one name (`grep -c '^DATABASE_URL=' backend/.env`).
   Never put a key or password on a command line, in a log, or in a file that is committed.

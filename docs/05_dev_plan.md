@@ -157,6 +157,9 @@ After the launch:
 - **Also.** Before the first real visitor (decided 2026-12-04): create the Turnstile site in Cloudflare and put the real site key, secret key and
   IP_HASH_SALT in the production environment; set VITE_TURNSTILE_SITE_KEY for the frontend. Production refuses to start without them.
   Behind a proxy set TRUST_FORWARDED_FOR=true, or every visitor looks like the same IP and they use up each other's places.
+- **Also.** Before the first real visitor (decided 2026-12-07): set CONTACT_URL in the production environment to a contact address made for this
+  or to a booking link, never a personal email, because the address is sent to every visitor with the result. The Caddy file must also pass
+  `/api/reports` (the share link of a prospect report), and set ENABLED_WORK_LINES on purpose (content and technical at the launch).
 - **Cost.** Build: M. Run: the VPS, about 5 to 10 euro a month [ASSUMPTION].
 - **Depends on.** T1.4, T1.5.
 
@@ -238,4 +241,5 @@ Solved ones are removed. Each line says what is wrong and when to fix it.
 10. **The planner counts "pages AI used" for the own website rule**, because the diagnosis has no "mentions" number for the customer's own site.
 11. **Claims about competitors in a comparison page are not checked.** A person must read them before approving. Planned for Phase 3.
 12. **The /admin page and the /api/admin routes are for owners only now.** They still must not be open on the public internet before the deployment (T4.4) passes only the routes a visitor needs.
+13. **The list of prospects reads the whole stored result of every row** to get its numbers, and the page asks again every 5 seconds while a job runs. With 100 rows this is heavy. A query for the numbers only would fix it.
 14. **A customer who fills a fact twice for the same need replaces the first value.** The history of the old value is not kept.
