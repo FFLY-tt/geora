@@ -4,6 +4,7 @@ import TaskList from './TaskList'
 import TaskPage from './TaskPage'
 import QuestionSetsPage from './QuestionSetsPage'
 import TrackingPage from './TrackingPage'
+import ProspectsPage from './ProspectsPage'
 import TokenGate from './TokenGate'
 import FactsPanel from './FactsPanel'
 import WordpressPanel from './WordpressPanel'
@@ -240,6 +241,9 @@ export default function AdminApp() {
         <button type="button" className={page === 'tracking' ? 'button button-main' : 'button'} onClick={() => setPage('tracking')}>
           追踪
         </button>
+        <button type="button" className={page === 'prospects' ? 'button button-main' : 'button'} onClick={() => setPage('prospects')}>
+          潜在客户
+        </button>
       </nav>
       {page === 'tasks' && waitingKinds > 0 ? (
         <p className="notice" role="status">
@@ -250,6 +254,7 @@ export default function AdminApp() {
         </p>
       ) : null}
       {page === 'questions' ? <QuestionSetsPage api={api} lostToken={lostToken} /> : null}
+      {page === 'prospects' ? <ProspectsPage api={api} lostToken={lostToken} /> : null}
       {page === 'tracking' ? (
         <>
           <label className="inline-field">
