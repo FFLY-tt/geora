@@ -24,6 +24,7 @@ const noop = () => {}
 
 let Home
 let DraftPage
+let TicketPage
 let SignIn
 let words
 let api
@@ -33,6 +34,7 @@ before(async () => {
   renderer = await startRenderer()
   Home = await renderer.load('/src/customer/Home.jsx')
   DraftPage = (await renderer.load('/src/customer/DraftPage.jsx')).default
+  TicketPage = (await renderer.load('/src/customer/TicketPage.jsx')).default
   SignIn = (await renderer.load('/src/customer/SignIn.jsx')).default
   words = await renderer.load('/src/customer/words.js')
   api = await renderer.load('/src/customer/api.js')
@@ -159,6 +161,66 @@ describe('the draft page follows the text rules', () => {
   test('the words of the draft sit in an external element', () => {
     const markup = renderToStaticMarkup(page(cases['a clean draft']))
     assert.ok(/data-external="true"[^>]*>Acme Demo helps a team plan a launch week/.test(markup))
+  })
+})
+
+describe('the fix tickets follow the text rules', () => {
+  const ticketPage = (draft, props = {}) => createElement(TicketPage, { draft, busy: false, message: '', onBack: noop, onApprove: noop, onReject: noop, onDone: noop, ...props })
+
+  for (const [name, draft] of Object.entries(demo.ticket_drafts)) {
+    test(`the page of a ticket at the step ${name}`, () => {
+      const seen = text(ticketPage(draft))
+      assert.ok(seen.all.includes('Back to your work'))
+      for (const label of ['Page', 'What changes', 'Why', 'Before']) assert.ok(seen.all.includes(label), label)
+      assertRules(seen, `ticket ${name}`)
+    })
+  }
+
+  test('the code is not drawn until it is asked for, so the list and the page stay plain', () => {
+    for (const draft of Object.values(demo.ticket_drafts)) assert.ok(!renderToStaticMarkup(ticketPage(draft)).includes('ld+json'))
+    assert.ok(!renderToStaticMarkup(createElement(Home.default, { home: homeOf(demo.mentioned), onOpen: noop })).includes('ld+json'))
+  })
+
+  test('the list shows the four things in the same order for every ticket', () => {
+    const seen = text(createElement(Home.Waiting, { waiting: demo.waiting, withUs: demo.with_us, onOpen: noop })).all
+    const tickets = demo.waiting.filter((item) => item.ticket).length + demo.with_us.filter((item) => item.ticket).length
+    assert.equal(seen.split('What changes').length - 1, tickets)
+    assert.ok(seen.indexOf('Page') < seen.indexOf('What changes') && seen.indexOf('What changes') < seen.indexOf('Why') && seen.indexOf('Why') < seen.indexOf('Before'))
+    assertRules(text(createElement(Home.Waiting, { waiting: demo.waiting, withUs: demo.with_us, onOpen: noop })), 'ticket list')
+  })
+
+  test('the button of a ticket says what the next step is', () => {
+    const seen = text(createElement(Home.Waiting, { waiting: demo.waiting, withUs: [], onOpen: noop })).all
+    assert.ok(seen.includes('Look and decide') && seen.includes('Show me how') && seen.includes('Read and decide'))
+  })
+
+  test('a delivered fix has its before, its after and the day we looked', () => {
+    const markup = renderToStaticMarkup(createElement(Home.Delivered, { delivered: demo.delivered }))
+    const seen = visibleText(markup)
+    assert.equal((markup.match(/class="fix-row"/g) ?? []).length, demo.delivered.fixes.count)
+    assert.ok(seen.all.includes('1 fix checked on your website'))
+    assert.ok(seen.all.includes('We looked on December 5, 2026.'))
+    assert.ok(seen.all.includes('Before') && seen.all.includes('After'))
+    assertRules(seen, 'delivered fixes')
+  })
+
+  test('no fixes means no block', () => {
+    const seen = text(createElement(Home.Delivered, { delivered: { ...demo.delivered, fixes: { count: 0, items: [] } } })).all
+    assert.ok(!seen.includes('Fixes on your website'))
+  })
+
+  test('the address of a page is shown without its scheme and the sentences are plain', () => {
+    assert.equal(words.addressText('https://www.acme.example/pricing/'), 'acme.example/pricing')
+    assert.equal(words.fixesText(2), '2 fixes checked on your website')
+    assert.equal(words.beforeText({ summary: 'The page has no description.', checked_at: '2026-12-03T09:30:00+00:00' }), 'The page has no description. We looked on December 3, 2026.')
+    for (const stage of ['apply', 'checking']) assertRules({ all: words.stageText({ stage, problem: '' }), ours: words.stageText({ stage, problem: '' }) }, stage)
+  })
+
+  test('the backend messages of a ticket', () => {
+    for (const line of [
+      'We could not find this change.', 'Please approve this change first.', 'We have checked this change several times. Please ask our team to look at it.',
+      'We are looking at your page now.', 'We could not see the change on your page yet.',
+    ]) assertRules({ all: line, ours: line }, line)
   })
 })
 

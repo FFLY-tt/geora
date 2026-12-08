@@ -1,7 +1,7 @@
 import { External } from './Markdown'
 import { JOB_TEXT, dollars, kindText, moment, stateText } from './words'
 
-const JOB_NAME = { plan: '生成任务', write_draft: '写稿' }
+const JOB_NAME = { plan: '生成任务', write_draft: '写稿', make_fix_tickets: '生成修复单', verify_ticket: '核验修复单' }
 
 /** The tasks of one company, with a filter by state and the jobs that are running now. */
 export default function TaskList({ tasks, jobs, states, filter, onFilter, onOpen, onWrite, onRetry, busyId }) {

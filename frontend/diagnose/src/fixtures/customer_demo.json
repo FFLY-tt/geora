@@ -1,38 +1,435 @@
 {
-  "company": { "name": "Acme Demo", "domain": "acme.example" },
-  "mentioned": {
-    "mentioned": true, "checked_at": "2026-12-01T09:00:00+00:00", "percent": 31, "range_low": 7, "range_high": 45,
-    "start_percent": 20, "direction": "within", "first_signs": []
+  "company": {
+    "name": "Acme Demo",
+    "domain": "acme.example"
   },
-  "up": { "mentioned": true, "checked_at": "2026-12-08T09:00:00+00:00", "percent": 52, "range_low": 40, "range_high": 61, "start_percent": 20, "direction": "up", "first_signs": [] },
-  "down": { "mentioned": true, "checked_at": "2026-12-15T09:00:00+00:00", "percent": 9, "range_low": 2, "range_high": 18, "start_percent": 20, "direction": "down", "first_signs": [] },
-  "not_yet": { "mentioned": false, "checked_at": "2026-12-01T09:00:00+00:00", "percent": 0, "range_low": 0, "range_high": 5, "start_percent": null, "direction": null, "first_signs": ["First seen, watching"] },
-  "not_yet_again": { "mentioned": false, "checked_at": "2026-12-08T09:00:00+00:00", "percent": 3, "range_low": 0, "range_high": 8, "start_percent": null, "direction": null, "first_signs": ["Seen again"] },
+  "mentioned": {
+    "mentioned": true,
+    "checked_at": "2026-12-01T09:00:00+00:00",
+    "percent": 31,
+    "range_low": 7,
+    "range_high": 45,
+    "start_percent": 20,
+    "direction": "within",
+    "first_signs": []
+  },
+  "up": {
+    "mentioned": true,
+    "checked_at": "2026-12-08T09:00:00+00:00",
+    "percent": 52,
+    "range_low": 40,
+    "range_high": 61,
+    "start_percent": 20,
+    "direction": "up",
+    "first_signs": []
+  },
+  "down": {
+    "mentioned": true,
+    "checked_at": "2026-12-15T09:00:00+00:00",
+    "percent": 9,
+    "range_low": 2,
+    "range_high": 18,
+    "start_percent": 20,
+    "direction": "down",
+    "first_signs": []
+  },
+  "not_yet": {
+    "mentioned": false,
+    "checked_at": "2026-12-01T09:00:00+00:00",
+    "percent": 0,
+    "range_low": 0,
+    "range_high": 5,
+    "start_percent": null,
+    "direction": null,
+    "first_signs": [
+      "First seen, watching"
+    ]
+  },
+  "not_yet_again": {
+    "mentioned": false,
+    "checked_at": "2026-12-08T09:00:00+00:00",
+    "percent": 3,
+    "range_low": 0,
+    "range_high": 8,
+    "start_percent": null,
+    "direction": null,
+    "first_signs": [
+      "Seen again"
+    ]
+  },
   "waiting": [
-    { "id": "t1", "title": "How Acme Demo plans a launch week", "description": "A short page that answers one question buyers ask." },
-    { "id": "t2", "title": "Acme Demo compared with Sample Co | Acme Demo Blog", "description": "A comparison page (draft two)." }
+    {
+      "id": "t1",
+      "title": "How Acme Demo plans a launch week",
+      "description": "A short page that answers one question buyers ask."
+    },
+    {
+      "id": "t2",
+      "title": "Acme Demo compared with Sample Co | Acme Demo Blog",
+      "description": "A comparison page (draft two)."
+    },
+    {
+      "id": "k1",
+      "title": "Tell AI tools who your company is",
+      "description": "Add a short block of data to the head of this page. It lists your company name, your website address, your logo and your social profiles.",
+      "ticket": {
+        "stage": "decide",
+        "page": "https://www.acme.example/",
+        "what_changes": "Add a short block of data to the head of this page. It lists your company name, your website address, your logo and your social profiles.",
+        "why": "AI tools can read your company name, logo and profiles straight from the page, so they are less likely to get them wrong.",
+        "before": {
+          "summary": "No data about your company was found on this page.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "",
+        "proposal": ""
+      }
+    },
+    {
+      "id": "k2",
+      "title": "Write the description of this page",
+      "description": "Set the short description of this page to the text we wrote for you. Search results and AI tools read it.",
+      "ticket": {
+        "stage": "decide",
+        "page": "https://www.acme.example/pricing",
+        "what_changes": "Set the short description of this page to the text we wrote for you. Search results and AI tools read it.",
+        "why": "A clear description tells AI tools and search results what this page is about.",
+        "before": {
+          "summary": "The page has no description.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "",
+        "proposal": "Plans and prices of Acme Demo for small teams, from the free plan to the team plan."
+      }
+    },
+    {
+      "id": "k3",
+      "title": "Let AI crawlers read your website",
+      "description": "Your robots.txt file stops these AI crawlers from reading your site: GPTBot. If you did this on purpose, please reject this ticket. If not, replace their part of the file with the lines below.",
+      "ticket": {
+        "stage": "apply",
+        "page": "https://www.acme.example/",
+        "what_changes": "Your robots.txt file stops these AI crawlers from reading your site: GPTBot. If you did this on purpose, please reject this ticket. If not, replace their part of the file with the lines below.",
+        "why": "An AI tool cannot read pages that its crawler is not allowed to open.",
+        "before": {
+          "summary": "The file blocks these crawlers: GPTBot.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "",
+        "proposal": ""
+      }
+    }
   ],
-  "with_us": [{ "id": "t3", "title": "What Acme Demo costs", "reason": "Please add our new pricing page." }],
+  "with_us": [
+    {
+      "id": "t3",
+      "title": "What Acme Demo costs",
+      "reason": "Please add our new pricing page."
+    },
+    {
+      "id": "k4",
+      "title": "Add an llms.txt file to your website",
+      "description": "Add a plain text file called llms.txt at the top level of your website. It lists your main pages with one line about each.",
+      "reason": "We could not find the llms.txt file at its address yet.",
+      "ticket": {
+        "stage": "checking",
+        "page": "https://www.acme.example/",
+        "what_changes": "Add a plain text file called llms.txt at the top level of your website. It lists your main pages with one line about each.",
+        "why": "AI tools that look for this file can find your main pages in one place.",
+        "before": {
+          "summary": "Your website has no llms.txt file.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "We could not find the llms.txt file at its address yet.",
+        "proposal": ""
+      }
+    }
+  ],
   "delivered": {
     "count": 3,
     "months": [
       {
-        "month": "2026-12", "label": "December 2026",
+        "month": "2026-12",
+        "label": "December 2026",
         "items": [
-          { "id": "d1", "title": "Plan a launch week with Acme Demo | Acme Demo", "link": "https://www.acme.example/blog/launch-week", "published_at": "2026-12-04T10:00:00+00:00", "approved_by": "ana@acme.example" },
-          { "id": "d2", "title": "", "link": "https://acme.example/compare", "published_at": "2026-12-02T10:00:00+00:00", "approved_by": "ana@acme.example" }
+          {
+            "id": "d1",
+            "title": "Plan a launch week with Acme Demo | Acme Demo",
+            "link": "https://www.acme.example/blog/launch-week",
+            "published_at": "2026-12-04T10:00:00+00:00",
+            "approved_by": "ana@acme.example"
+          },
+          {
+            "id": "d2",
+            "title": "",
+            "link": "https://acme.example/compare",
+            "published_at": "2026-12-02T10:00:00+00:00",
+            "approved_by": "ana@acme.example"
+          }
         ]
       },
       {
-        "month": "2026-11", "label": "November 2026",
-        "items": [{ "id": "d3", "title": "Acme Demo for small teams", "link": "https://acme.example/small-teams", "published_at": "2026-11-20T10:00:00+00:00", "approved_by": "ben@acme.example" }]
+        "month": "2026-11",
+        "label": "November 2026",
+        "items": [
+          {
+            "id": "d3",
+            "title": "Acme Demo for small teams",
+            "link": "https://acme.example/small-teams",
+            "published_at": "2026-11-20T10:00:00+00:00",
+            "approved_by": "ben@acme.example"
+          }
+        ]
       }
-    ]
+    ],
+    "fixes": {
+      "count": 1,
+      "items": [
+        {
+          "id": "k5",
+          "title": "Mark the questions and answers on this page",
+          "page": "https://www.acme.example/faq",
+          "before": "The page shows 4 questions and answers, but nothing that marks them as questions and answers.",
+          "before_at": "2026-12-01T09:00:00+00:00",
+          "after": "The questions and answers are in the data of the page.",
+          "verified_at": "2026-12-05T14:20:00+00:00",
+          "approved_by": "ana@acme.example"
+        }
+      ]
+    }
   },
   "draft": {
-    "id": "t1", "title": "How Acme Demo plans a launch week", "description": "A short page that answers one question buyers ask.",
+    "id": "t1",
+    "title": "How Acme Demo plans a launch week",
+    "description": "A short page that answers one question buyers ask.",
     "body": "## Plan the week\n\nAcme Demo helps a team plan a launch week in one afternoon.\n\n- Pick the goal\n- Share the plan\n\nRead more on [our site](https://acme.example).",
-    "status": "awaiting_approval", "version": 2, "facts_needed": [], "unsupported_claims": [], "claims_checked": 6,
-    "can_decide": true, "blocked_reason": null, "can_reject": true, "can_ask_for_changes": true, "asked_for_changes": null, "decision": null
+    "status": "awaiting_approval",
+    "version": 2,
+    "facts_needed": [],
+    "unsupported_claims": [],
+    "claims_checked": 6,
+    "can_decide": true,
+    "blocked_reason": null,
+    "can_reject": true,
+    "can_ask_for_changes": true,
+    "asked_for_changes": null,
+    "decision": null
+  },
+  "ticket_drafts": {
+    "decide": {
+      "id": "k1",
+      "title": "Tell AI tools who your company is",
+      "description": "Add a short block of data to the head of this page. It lists your company name, your website address, your logo and your social profiles.",
+      "body": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+      "status": "awaiting_approval",
+      "version": 2,
+      "facts_needed": [],
+      "unsupported_claims": [],
+      "claims_checked": 6,
+      "can_decide": true,
+      "blocked_reason": null,
+      "can_reject": true,
+      "can_ask_for_changes": false,
+      "asked_for_changes": null,
+      "decision": null,
+      "ticket": {
+        "stage": "decide",
+        "page": "https://www.acme.example/",
+        "what_changes": "Add a short block of data to the head of this page. It lists your company name, your website address, your logo and your social profiles.",
+        "why": "AI tools can read your company name, logo and profiles straight from the page, so they are less likely to get them wrong.",
+        "before": {
+          "summary": "No data about your company was found on this page.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "",
+        "proposal": "",
+        "code": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+        "code_language": "html",
+        "how_to_apply": "Give this code to the person who looks after your website. It goes inside the head of the page. Then press the button below.",
+        "address": "",
+        "left_out": [],
+        "apply_method": "manual",
+        "verification": null,
+        "can_mark_done": false,
+        "checks_left": 5
+      }
+    },
+    "decide_with_note": {
+      "id": "k1",
+      "title": "Write the description of this page",
+      "description": "Set the short description of this page to the text we wrote for you. Search results and AI tools read it.",
+      "body": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+      "status": "awaiting_approval",
+      "version": 2,
+      "facts_needed": [],
+      "unsupported_claims": [],
+      "claims_checked": 6,
+      "can_decide": true,
+      "blocked_reason": null,
+      "can_reject": true,
+      "can_ask_for_changes": false,
+      "asked_for_changes": null,
+      "decision": null,
+      "ticket": {
+        "stage": "decide",
+        "page": "https://www.acme.example/pricing",
+        "what_changes": "Set the short description of this page to the text we wrote for you. Search results and AI tools read it.",
+        "why": "A clear description tells AI tools and search results what this page is about.",
+        "before": {
+          "summary": "The page has no description.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "",
+        "proposal": "Plans and prices of Acme Demo for small teams, from the free plan to the team plan.",
+        "code": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+        "code_language": "html",
+        "how_to_apply": "Give this code to the person who looks after your website. It goes inside the head of the page. Then press the button below.",
+        "address": "",
+        "left_out": [
+          "We left out the price, because the fact about it does not say which currency it is in."
+        ],
+        "apply_method": "manual",
+        "verification": null,
+        "can_mark_done": false,
+        "checks_left": 5
+      }
+    },
+    "apply": {
+      "id": "k1",
+      "title": "Let AI crawlers read your website",
+      "description": "Your robots.txt file stops these AI crawlers from reading your site: GPTBot. If you did this on purpose, please reject this ticket. If not, replace their part of the file with the lines below.",
+      "body": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+      "status": "approved",
+      "version": 2,
+      "facts_needed": [],
+      "unsupported_claims": [],
+      "claims_checked": 6,
+      "can_decide": false,
+      "blocked_reason": null,
+      "can_reject": true,
+      "can_ask_for_changes": false,
+      "asked_for_changes": null,
+      "decision": {
+        "decision": "approved",
+        "by": "ana@acme.example",
+        "at": "2026-12-04T10:00:00+00:00",
+        "reason": null
+      },
+      "ticket": {
+        "stage": "apply",
+        "page": "https://www.acme.example/",
+        "what_changes": "Your robots.txt file stops these AI crawlers from reading your site: GPTBot. If you did this on purpose, please reject this ticket. If not, replace their part of the file with the lines below.",
+        "why": "An AI tool cannot read pages that its crawler is not allowed to open.",
+        "before": {
+          "summary": "The file blocks these crawlers: GPTBot.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "",
+        "proposal": "",
+        "code": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+        "code_language": "html",
+        "how_to_apply": "Open the robots.txt file of your website. Replace the part for each crawler named below, or add it. Do this only if you want AI tools to read your site. Then press the button below.",
+        "address": "https://www.acme.example/robots.txt",
+        "left_out": [],
+        "apply_method": "manual",
+        "verification": null,
+        "can_mark_done": true,
+        "checks_left": 5
+      }
+    },
+    "checking": {
+      "id": "k1",
+      "title": "Add an llms.txt file to your website",
+      "description": "Add a plain text file called llms.txt at the top level of your website. It lists your main pages with one line about each.",
+      "body": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+      "status": "executed",
+      "version": 2,
+      "facts_needed": [],
+      "unsupported_claims": [],
+      "claims_checked": 6,
+      "can_decide": false,
+      "blocked_reason": null,
+      "can_reject": true,
+      "can_ask_for_changes": false,
+      "asked_for_changes": null,
+      "decision": {
+        "decision": "approved",
+        "by": "ana@acme.example",
+        "at": "2026-12-04T10:00:00+00:00",
+        "reason": null
+      },
+      "ticket": {
+        "stage": "checking",
+        "page": "https://www.acme.example/",
+        "what_changes": "Add a plain text file called llms.txt at the top level of your website. It lists your main pages with one line about each.",
+        "why": "AI tools that look for this file can find your main pages in one place.",
+        "before": {
+          "summary": "Your website has no llms.txt file.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "We could not find the llms.txt file at its address yet.",
+        "proposal": "",
+        "code": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+        "code_language": "html",
+        "how_to_apply": "Give this code to the person who looks after your website. It goes inside the head of the page. Then press the button below.",
+        "address": "",
+        "left_out": [],
+        "apply_method": "manual",
+        "verification": {
+          "passed": false,
+          "checked_at": "2026-12-06T09:00:00+00:00",
+          "after": ""
+        },
+        "can_mark_done": true,
+        "checks_left": 4
+      }
+    },
+    "done": {
+      "id": "k1",
+      "title": "Tell AI tools who your company is",
+      "description": "Add a short block of data to the head of this page. It lists your company name, your website address, your logo and your social profiles.",
+      "body": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+      "status": "verified",
+      "version": 2,
+      "facts_needed": [],
+      "unsupported_claims": [],
+      "claims_checked": 6,
+      "can_decide": false,
+      "blocked_reason": null,
+      "can_reject": true,
+      "can_ask_for_changes": false,
+      "asked_for_changes": null,
+      "decision": {
+        "decision": "approved",
+        "by": "ana@acme.example",
+        "at": "2026-12-04T10:00:00+00:00",
+        "reason": null
+      },
+      "ticket": {
+        "stage": "done",
+        "page": "https://www.acme.example/",
+        "what_changes": "Add a short block of data to the head of this page. It lists your company name, your website address, your logo and your social profiles.",
+        "why": "AI tools can read your company name, logo and profiles straight from the page, so they are less likely to get them wrong.",
+        "before": {
+          "summary": "No data about your company was found on this page.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "",
+        "proposal": "",
+        "code": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+        "code_language": "html",
+        "how_to_apply": "Give this code to the person who looks after your website. It goes inside the head of the page. Then press the button below.",
+        "address": "",
+        "left_out": [],
+        "apply_method": "manual",
+        "verification": {
+          "passed": true,
+          "checked_at": "2026-12-06T09:00:00+00:00",
+          "after": "The data is on the page and it reads correctly."
+        },
+        "can_mark_done": false,
+        "checks_left": 5
+      }
+    }
   }
 }

@@ -77,6 +77,7 @@ export const adminApi = (token) => ({
   diagnoses: () => call(token, 'GET', '/diagnoses?limit=20'),
   tasks: (workspaceId, state) => call(token, 'GET', `/workspaces/${workspaceId}/tasks${state ? `?status=${encodeURIComponent(state)}` : ''}`),
   plan: (workspaceId, diagnosisId) => call(token, 'POST', `/workspaces/${workspaceId}/plan`, { diagnosis_id: diagnosisId }),
+  makeFixTickets: (workspaceId) => call(token, 'POST', `/workspaces/${workspaceId}/fix-tickets`),
   task: (taskId) => call(token, 'GET', `/tasks/${encodeURIComponent(taskId)}`),
   retry: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/retry`),
   write: (taskId) => call(token, 'POST', `/tasks/${encodeURIComponent(taskId)}/write`),

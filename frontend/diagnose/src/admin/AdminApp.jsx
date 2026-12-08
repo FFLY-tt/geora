@@ -330,10 +330,18 @@ export default function AdminApp() {
               >
                 生成任务
               </button>
+              <button
+                type="button"
+                className="button"
+                disabled={busy || !workspaceId}
+                onClick={() => act(async () => { await api.current.makeFixTickets(workspaceId); await loadList() })}
+              >
+                生成修复单
+              </button>
             </div>
             {workspace ? (
               <p className="hint">
-                任务会生成给 <External>{workspace.name}</External>。同一次诊断再生成一遍，不会多出任务。
+                任务会生成给 <External>{workspace.name}</External>。同一次诊断再生成一遍，不会多出任务。修复单会去读这家公司的网站，已经有的不会重复生成，每次用掉一个每日名额。
               </p>
             ) : (
               <p className="hint">还没有公司。请先在事实库里建一家。</p>
