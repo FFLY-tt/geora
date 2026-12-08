@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from api.admin_text import AdminRoute
+from api.agent_routes import give_back_places, take_places
 from api.auth import Person, acting_person, current_user, require_admin, require_task, require_workspace, token_is_valid
 from agent import draft_writer, planning
 from agent.connectors import wordpress
@@ -39,6 +40,7 @@ NEED_FACTS = "Fill in or remove every missing fact before approving."
 NEED_FRESH_CHECK = "The facts of this draft have not been checked since it was changed. Check them again first."
 ASKED_OPEN = "The customer asked for changes. Answer the request before this draft is decided."
 NEED_CHANGE_FIRST = "Change the draft first. The customer asked for changes."
+TICKET_NOT_EDITABLE = "A fix ticket cannot be edited. Reject it, and make the tickets again after the website changes."
 NEED_CHECK = "This draft still has claims with no fact behind them. Please confirm that you checked every one."
 
 
@@ -198,6 +200,29 @@ async def read_task(task_id: str) -> dict:
     return await asyncio.to_thread(_detail, task_id)
 
 
+# -- fix tickets --
+
+
+@router.post("/workspaces/{workspace_id}/fix-tickets", status_code=202, dependencies=[*WORKSPACE, *OWNER])
+async def make_fix_tickets(workspace_id: int) -> dict:
+    """
+    Read the website of the company and make its fix tickets. A run takes one place of the day of the workspace and one of the total
+    (the same limits as the other agent tools), and a second click while the first run is waiting shares it and takes no place.
+    Tickets that exist already are not made again.
+    """
+    await _need_workspace(workspace_id)
+    key = f"make_fix_tickets:{workspace_id}"
+    waiting = await asyncio.to_thread(agent_jobs.latest_for_key, key)
+    if waiting is not None and waiting.status in agent_jobs.ACTIVE:
+        return {"job": _job_json(waiting), "created": False}
+    await asyncio.to_thread(take_places, workspace_id)
+    job, created = await asyncio.to_thread(agent_jobs.enqueue, "make_fix_tickets", workspace_id, key, {})
+    if not created:
+        await asyncio.to_thread(give_back_places, workspace_id)  # another click got there first: one run, one place
+    logger.info("Workspace %s: fix tickets requested (job %s, %s)", workspace_id, job.id, "queued" if created else "already queued")
+    return {"job": _job_json(job), "created": created}
+
+
 # -- writing --
 
 
@@ -246,7 +271,9 @@ async def edit_draft(task_id: str, body: EditBody, person: Person = Depends(acti
     changes = {k: v for k, v in (("title", body.title), ("description", body.description), ("body", body.body)) if v is not None}
     if not changes:
         raise HTTPException(status_code=422, detail="Please change at least one part of the draft.")
-    await asyncio.to_thread(_task_or_404, task_id)
+    task = await asyncio.to_thread(_task_or_404, task_id)
+    if (task.content or {}).get("ticket"):
+        raise HTTPException(status_code=409, detail=TICKET_NOT_EDITABLE)
     try:
         await asyncio.to_thread(tasks.edit_draft, task_id, person.name, changes, body.base_version)
     except tasks.StaleVersion:

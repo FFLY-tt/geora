@@ -20,13 +20,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from agent import draft_writer, planning
+from agent import draft_writer, fix_tickets, planning
 from api.auth import Person, acting_person, current_user, require_workspace
 from api.task_routes import NEED_REASON, OLD_VERSION, _decide
 from diagnosis import tracking_trend
 from shared import task_states
 from shared.db.models import Workspace
-from shared.db.repositories import change_requests, facts, tasks, users
+from shared.db.repositories import agent_jobs, change_requests, facts, tasks, users
 from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
@@ -45,6 +45,11 @@ CUSTOMER_SOURCE = "customer"
 ASKED_TEXT = "You asked for changes. We will bring this draft back to you."
 NOT_WAITING = "This draft is not waiting for you."
 PUBLISHED_STATES = (task_states.EXECUTED, task_states.MEASURED)
+NOT_A_TICKET = "We could not find this change."
+NOT_APPROVED_YET = "Please approve this change first."
+CHECKED_ENOUGH = "We have checked this change several times. Please ask our team to look at it."
+CHECKING_TEXT = "We are looking at your page now."
+CHECK_FAILED_TEXT = "We could not see the change on your page yet."
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
 
@@ -144,12 +149,64 @@ def _blocked(task: tasks.TaskView, asked: bool) -> str | None:
     return None
 
 
+def _ticket_of(task: tasks.TaskView) -> dict:
+    ticket = (task.content or {}).get("ticket")
+    return ticket if isinstance(ticket, dict) else {}
+
+
+def _stage(task: tasks.TaskView) -> str:
+    """Where a fix ticket is: decide (waiting for the customer), apply (approved, the customer makes the change), checking, done or ended."""
+    return {
+        task_states.AWAITING_APPROVAL: "decide", task_states.APPROVED: "apply", task_states.EXECUTED: "checking",
+        task_states.VERIFIED: "done", task_states.MEASURED: "done",
+    }.get(task.status, "ended")
+
+
+def _ticket_summary(task: tasks.TaskView) -> dict:
+    """The part of a ticket the lists show: the page, what changes, why, and what we found before. The code is not in it."""
+    ticket = _ticket_of(task)
+    verification = ticket.get("verification") or {}
+    return {
+        "stage": _stage(task), "page": ticket.get("page_url") or "", "what_changes": ticket.get("what_changes") or "", "why": ticket.get("why") or "",
+        "before": {"summary": (ticket.get("before") or {}).get("summary") or "", "checked_at": (ticket.get("before") or {}).get("checked_at")},
+        "problem": verification.get("reason") or "" if verification and not verification.get("passed") else "",
+        "proposal": ticket.get("proposal") or "",
+    }
+
+
 def _waiting_item(task: tasks.TaskView) -> dict:
-    return {"id": task.id, "title": _title(task), "description": _draft_of(task).get("description") or ""}
+    item = {"id": task.id, "title": _title(task), "description": _draft_of(task).get("description") or ""}
+    if _ticket_of(task):
+        item["ticket"] = _ticket_summary(task)
+    return item
 
 
 def _month(moment: datetime) -> tuple[str, str]:
     return f"{moment.year}-{moment.month:02d}", f"{MONTHS[moment.month - 1]} {moment.year}"
+
+
+def _fixes(workspace_id: int) -> dict:
+    """
+    The fix tickets whose change was found on the live page, with the proof: what we found before, what we found after, and when. A
+    ticket without a passed check, an approval and a time is not listed, so the number on top is the number of rows.
+    """
+    rows = []
+    for task in tasks.list_for_workspace(workspace_id, limit=1000):
+        ticket = _ticket_of(task)
+        verification = ticket.get("verification") or {}
+        approval = tasks.get_approval(task.id) if ticket else None
+        when = tasks.verified_at(task.id) if ticket else None
+        if task.status not in (task_states.VERIFIED, task_states.MEASURED) or not verification.get("passed") or approval is None or approval.decision != "approved" or when is None:
+            continue
+        rows.append({
+            "id": task.id, "title": _title(task), "page": ticket.get("page_url") or "", "before": (ticket.get("before") or {}).get("summary") or "",
+            "before_at": (ticket.get("before") or {}).get("checked_at"), "after": verification.get("after") or "", "verified_at": when.isoformat(),
+            "approved_by": approval.approver, "_when": when,
+        })
+    rows.sort(key=lambda r: r["_when"], reverse=True)
+    for row in rows:
+        row.pop("_when")
+    return {"count": len(rows), "items": rows}
 
 
 def _delivered(workspace_id: int) -> dict:
@@ -172,7 +229,7 @@ def _delivered(workspace_id: int) -> dict:
     for row in rows:
         key, label = _month(row.pop("_when"))
         months.setdefault(key, {"month": key, "label": label, "items": []})["items"].append(row)
-    return {"count": len(rows), "months": list(months.values())}
+    return {"count": len(rows), "months": list(months.values()), "fixes": _fixes(workspace_id)}
 
 
 def _home(workspace_id: int) -> dict:
@@ -188,6 +245,13 @@ def _home(workspace_id: int) -> dict:
     for item in with_us:
         request = change_requests.open_for(item["id"])
         item["reason"] = request.reason if request else ""
+    # A fix ticket the customer approved waits for them to make the change. After they say it is made, it stays with us until the check passes.
+    for status, target in ((task_states.APPROVED, waiting), (task_states.EXECUTED, with_us)):
+        for task in tasks.list_for_workspace(workspace_id, status, limit=200):
+            if _ticket_of(task) and planning.line_is_open(task.kind):
+                item = _waiting_item(task)
+                item["reason"] = item["ticket"]["problem"]
+                target.append(item)
     return {"company": company, "this_week": _this_week(workspace_id), "waiting": waiting, "with_us": with_us, "delivered": _delivered(workspace_id)}
 
 
@@ -215,6 +279,7 @@ def _detail(workspace_id: int, task_id: str) -> dict:
     asked = change_requests.open_for(task_id)
     blocked = _blocked(task, asked is not None)
     approval = tasks.get_approval(task_id)
+    ticket = _ticket_of(task)
     return {
         "id": task.id, "title": _title(task), "description": draft.get("description") or "", "body": draft.get("body") or "",
         "status": task.status, "version": tasks.current_version(task_id),
@@ -225,9 +290,25 @@ def _detail(workspace_id: int, task_id: str) -> dict:
         "can_decide": blocked is None, "blocked_reason": blocked,
         "can_add_facts": task.status == task_states.AWAITING_APPROVAL,
         "can_reject": task.status == task_states.AWAITING_APPROVAL and asked is None,
-        "can_ask_for_changes": task.status == task_states.AWAITING_APPROVAL and asked is None,
+        # A fix ticket is not edited by the team, so there is nothing to ask for: the customer approves it or rejects it.
+        "can_ask_for_changes": task.status == task_states.AWAITING_APPROVAL and asked is None and not ticket,
+        "ticket": _ticket_detail(task) if ticket else None,
         "asked_for_changes": None if asked is None else {"reason": asked.reason, "by": asked.requested_by, "at": asked.created_at.isoformat()},
         "decision": None if approval is None else {"decision": approval.decision, "by": approval.approver, "at": approval.decided_at.isoformat(), "reason": approval.reason},
+    }
+
+
+def _ticket_detail(task: tasks.TaskView) -> dict:
+    """A fix ticket in full: what the lists show, the code, how to apply it, and where the check is."""
+    ticket = _ticket_of(task)
+    verification = ticket.get("verification") or {}
+    checks = int(verification.get("checks") or 0)
+    return {
+        **_ticket_summary(task), "code": ticket.get("code") or "", "code_language": ticket.get("code_language") or "text",
+        "how_to_apply": ticket.get("how_to_apply") or "", "address": (ticket.get("expected") or {}).get("address") or "", "left_out": ticket.get("left_out") or [], "apply_method": ticket.get("apply_method") or "manual",
+        "verification": {"passed": bool(verification.get("passed")), "checked_at": verification.get("checked_at"), "after": verification.get("after") or ""} if verification else None,
+        "can_mark_done": task.status in (task_states.APPROVED, task_states.EXECUTED) and checks < fix_tickets.VERIFY_MAX_CHECKS and ticket.get("apply_method", "manual") == "manual",
+        "checks_left": max(0, fix_tickets.VERIFY_MAX_CHECKS - checks),
     }
 
 
@@ -305,4 +386,31 @@ async def add_fact(workspace_id: int, task_id: str, body: FactBody, person: Pers
         await asyncio.to_thread(change_requests.add_line, task_id, reason)
     tasks.log(task_id, "fact_added", f"by {person.name}", {"version": body.version, "request": request.id, "created": created})
     logger.info("Task %s: customer fact added by user %s (workspace %s, request %s)", task_id, person.user_id, workspace_id, request.id)
+    return await asyncio.to_thread(_detail, workspace_id, task_id)
+
+
+@router.post("/workspaces/{workspace_id}/tickets/{task_id}/done", dependencies=WORKSPACE)
+async def ticket_done(workspace_id: int, task_id: str, person: Person = Depends(acting_person)) -> dict:
+    """
+    The customer says an approved fix ticket is changed on their website (or asks us to check again). The ticket moves to executed and
+    the worker opens the page to see the change. Saying it twice shares one check. A ticket is checked at most five times. Nothing
+    here costs money: the check only reads one or two pages of the customer's own website.
+    """
+    task = await asyncio.to_thread(_task_of, workspace_id, task_id)
+    ticket = _ticket_of(task)
+    if not ticket or ticket.get("apply_method", "manual") != "manual":
+        raise HTTPException(status_code=404, detail=NOT_A_TICKET)
+    if task.status in (task_states.VERIFIED, task_states.MEASURED):
+        return await asyncio.to_thread(_detail, workspace_id, task_id)
+    if task.status not in (task_states.APPROVED, task_states.EXECUTED):
+        raise HTTPException(status_code=409, detail=NOT_APPROVED_YET)
+    checks = int((ticket.get("verification") or {}).get("checks") or 0)
+    if checks >= fix_tickets.VERIFY_MAX_CHECKS:
+        raise HTTPException(status_code=409, detail=CHECKED_ENOUGH)
+    try:
+        _, created = await asyncio.to_thread(tasks.mark_executed, task_id, person.name)
+    except task_states.InvalidMove:
+        raise HTTPException(status_code=409, detail=NOT_APPROVED_YET) from None
+    job, queued = await asyncio.to_thread(agent_jobs.enqueue, "verify_ticket", workspace_id, f"verify_ticket:{task_id}:{checks}", {"task_id": task_id})
+    logger.info("Task %s: change %s by user %s, check %s (job %s, %s)", task_id, "marked" if created else "was already marked", person.user_id, checks + 1, job.id, "queued" if queued else "already queued")
     return await asyncio.to_thread(_detail, workspace_id, task_id)

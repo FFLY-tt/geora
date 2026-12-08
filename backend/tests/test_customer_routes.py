@@ -70,7 +70,7 @@ class HomeTests(CustomerCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["company"]["name"], "Acme Demo")
         self.assertEqual([w["id"] for w in body["waiting"]], [task_id])
-        self.assertEqual(body["delivered"], {"count": 0, "months": []})
+        self.assertEqual(body["delivered"], {"count": 0, "months": [], "fixes": {"count": 0, "items": []}})
         self.assertIsNone(body["this_week"])
 
     def test_this_week_says_a_state_and_a_direction(self):
@@ -304,7 +304,7 @@ class DeliveredTests(CustomerCase):
         self.publish(self.one, approve=False)  # nobody approved it
         approved_only = self.waiting(self.one)
         tasks.decide(approved_only, "ana@acme.example", "approved", None, 1, None)  # approved, not published
-        self.assertEqual(self.rows(), {"count": 0, "months": []})
+        self.assertEqual(self.rows(), {"count": 0, "months": [], "fixes": {"count": 0, "items": []}})
 
     def test_rows_are_grouped_by_month_newest_first(self):
         old, new = self.publish(self.one, "https://acme.example/old"), self.publish(self.one, "https://acme.example/new")

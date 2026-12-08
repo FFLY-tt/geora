@@ -58,7 +58,7 @@ class SpendingIsForOwnersTests(PermissionCase):
             ("POST", f"{tracking}/draft/questions/0/regenerate", {"actor": "x", "revision": 0}), ("POST", f"{tracking}/rounds/r1/retry", None),
             ("PUT", f"{base}/facts/pricing", {"value": "x", "source": "https://acme.example", "added_by": "x"}), ("DELETE", f"{base}/facts/pricing", None),
             ("PUT", f"{base}/brand-voice", {"tone": "plain"}), ("POST", f"{base}/fact-check", {"text": "We have 40 customers."}),
-            ("POST", f"{base}/plan", {"diagnosis_id": "x"}),
+            ("POST", f"{base}/plan", {"diagnosis_id": "x"}), ("POST", f"{base}/fix-tickets", None),
             ("POST", f"/api/admin/tasks/{task_id}/write", None), ("POST", f"/api/admin/tasks/{task_id}/retry", None),
             ("PUT", f"/api/admin/tasks/{task_id}/draft", {"base_version": 1, "body": "New"}),
             ("PUT", "/api/admin/question-sets/categories/x/competitors", {"selected": [], "added": [], "removed": []}),
