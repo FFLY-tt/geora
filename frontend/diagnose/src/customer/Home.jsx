@@ -1,6 +1,7 @@
 import { External } from '../admin/Markdown'
 import { siteName } from '../utils/text'
-import { addressText, beforeText, clean, dateText, fixesText, pagesText, stageText, thisWeek, titleText } from './words'
+import { apiAddress } from './api'
+import { PLUGIN_STEPS, addressText, beforeText, clean, dateText, fixesText, pagesText, stageText, thisWeek, titleText } from './words'
 
 function Line({ pieces }) {
   return (
@@ -174,12 +175,33 @@ export function Delivered({ delivered }) {
   )
 }
 
+/** Where the customer gets the WordPress plugin. It lets us apply an approved change for them. */
+export function Settings({ pluginUrl }) {
+  if (!pluginUrl) return null
+  return (
+    <section className="panel" aria-label="Settings">
+      <h2>Settings</h2>
+      <h3>Your WordPress site</h3>
+      <p className="hint">If your website runs on WordPress, our plugin lets us make the changes you approve. We only change what you approved.</p>
+      <ol className="plain-list">
+        {PLUGIN_STEPS.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <a className="button" href={apiAddress(pluginUrl)} download>
+        Download the plugin
+      </a>
+    </section>
+  )
+}
+
 export default function Home({ home, onOpen }) {
   return (
     <>
       <ThisWeek week={home.this_week} name={home.company.name} />
       <Waiting waiting={home.waiting} withUs={home.with_us} onOpen={onOpen} />
       <Delivered delivered={home.delivered} />
+      <Settings pluginUrl={home.plugin_url} />
     </>
   )
 }

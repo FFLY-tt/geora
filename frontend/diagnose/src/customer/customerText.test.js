@@ -176,6 +176,24 @@ describe('the fix tickets follow the text rules', () => {
     })
   }
 
+  test('the settings section has the three steps and the download link', () => {
+    const markup = renderToStaticMarkup(createElement(Home.Settings, { pluginUrl: demo.plugin_url }))
+    const seen = visibleText(markup)
+    for (const step of words.PLUGIN_STEPS) assert.ok(seen.all.includes(step), step)
+    assert.ok(markup.includes(`href="${demo.plugin_url}"`) && seen.all.includes('Download the plugin'))
+    assertRules(seen, 'settings')
+    assert.equal(renderToStaticMarkup(createElement(Home.Settings, { pluginUrl: '' })), '')
+  })
+
+  test('the lines of the steps when we change the page for the customer', () => {
+    const lines = [
+      words.stageText({ stage: 'apply', auto: 'queued' }), words.stageText({ stage: 'apply', note: demo.ticket_drafts.plugin_missing.ticket.note }),
+      words.stageText({ stage: 'checking', applied_by: 'geora', problem: '' }),
+    ]
+    assert.ok(lines[0].includes('We are changing your WordPress page') && lines[1].includes('by hand') && lines[2].includes('We changed your page'))
+    for (const line of lines) assertRules({ all: line, ours: line }, line)
+  })
+
   test('the code is not drawn until it is asked for, so the list and the page stay plain', () => {
     for (const draft of Object.values(demo.ticket_drafts)) assert.ok(!renderToStaticMarkup(ticketPage(draft)).includes('ld+json'))
     assert.ok(!renderToStaticMarkup(createElement(Home.default, { home: homeOf(demo.mentioned), onOpen: noop })).includes('ld+json'))

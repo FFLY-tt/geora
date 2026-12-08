@@ -234,6 +234,18 @@ describe('the buttons of the fix ticket page', () => {
     assert.equal(requests[0].path, `/api/workspaces/${WORKSPACE}/tickets/t1/done`)
   })
 
+  test('while we change the page for the customer there is no button to press', async () => {
+    const screen = await openTicket('auto_waiting', 'Let AI crawlers read your website')
+    assert.ok(screen.getByText('We are changing your page'))
+    assert.equal(screen.queryByRole('button', { name: 'I made this change' }), null)
+  })
+
+  test('when the plugin is missing the note is shown and the customer can do it by hand', async () => {
+    const screen = await openTicket('plugin_missing', 'Let AI crawlers read your website')
+    assert.ok(screen.getByText(/not installed on your site yet/))
+    assert.equal(screen.getByRole('button', { name: 'I made this change' }).disabled, false)
+  })
+
   test('a ticket that was checked and found shows the proof and no button', async () => {
     const screen = await openTicket('done', 'Tell AI tools who your company is')
     assert.ok(screen.getByText(/We found the change on your page on December 6, 2026\./))
