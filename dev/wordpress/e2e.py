@@ -12,7 +12,8 @@ Options: --static-front makes the front page a fixed page, as many company sites
 What is not like production, only inside this process:
 - The database is geora_test, and it is emptied first. The development database is never touched.
 - Pages on 127.0.0.1 may be opened. The service refuses that address (shared/outbound_http.py) and has no setting to allow it.
-- No model key is set, so no money is spent. The tickets use their fixed sentences.
+- No key is needed and no model is called, so no money is spent. The model is replaced by fixed sentences, and the fact check of
+  those sentences by one that finds nothing wrong. The keys of the providers are emptied for this process.
 - With --serve every request is signed in as the demo customer.
 """
 
@@ -40,7 +41,7 @@ from cryptography.fernet import Fernet  # noqa: E402
 
 os.environ.update(
     SECRETS_KEY=Fernet.generate_key().decode(), WORDPRESS_ALLOW_LOCAL="true", ADMIN_TOKEN=secrets.token_hex(16),
-    OWNER_EMAILS=OWNER, ENABLED_WORK_LINES="content,technical",
+    OWNER_EMAILS=OWNER, ENABLED_WORK_LINES="content,technical", DEEPSEEK_API_KEY="", PERPLEXITY_API_KEY="", ANTHROPIC_API_KEY="",
 )
 sys.path.insert(0, str(ROOT / "backend"))
 
@@ -48,6 +49,7 @@ import requests  # noqa: E402
 import uvicorn  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from agent import fix_tickets  # noqa: E402
 from api.main import app  # noqa: E402
 from shared import outbound_http, task_states  # noqa: E402
 from shared.config import settings  # noqa: E402
@@ -56,6 +58,15 @@ from shared.db.models import Workspace  # noqa: E402
 from shared.db.repositories import tasks, users  # noqa: E402
 from tests import _db  # noqa: E402
 from worker import agent_runner  # noqa: E402
+
+
+DESCRIPTION = "Acme Demo helps small teams plan their work, share it and finish it on time."
+
+
+def fixed_model() -> None:
+    """The two places where a run of fix tickets would ask a model."""
+    fix_tickets._ask = lambda system, user: {"reasons": {}, "description": DESCRIPTION}
+    fix_tickets.fact_check.check_claims = lambda workspace_id, text: {"claims": [], "flagged": [], "method_version": "e2e"}
 
 
 def step(title: str) -> None:
@@ -135,6 +146,7 @@ def main() -> None:
     expect(requests.get(SITE, timeout=30).status_code == 200, f"WordPress answers at {SITE}")
     # The default connection of the service, with this one address allowed for this process only.
     outbound_http._shared_client = outbound_http.OutboundClient(settings.outbound, outbound_http.AddressPolicy(allow_addresses=frozenset({"127.0.0.1"})))
+    fixed_model()
     workspace = prepare_database()
     cookie = customer_cookie(workspace)
     api = start_api(cookie)
@@ -153,6 +165,7 @@ def main() -> None:
     expect(reply.status_code == 200, f"the connection was saved (answer {reply.status_code})")
     status = requests.get(f"{SITE}/wp-json/geora/v1/status", auth=(WP_USER, password), timeout=30).json()
     expect(status.get("plugin") == "geora-connector", f"the plugin answers: version {status.get('version')}")
+    expect(status.get("permalink_structure") == "/%postname%/", "the plugin says how the site writes its links")
 
     step("2. Publish a demo draft")
     draft = {"title": "Plan a launch week with Acme Demo", "description": "A short plan.", "body": "Acme Demo helps a team plan a launch week.",
@@ -177,6 +190,11 @@ def main() -> None:
         print(f"   {ticket['type']:20} {ticket['page_url']}")
     organization = next((i for i, t in tickets.items() if t["type"] == "organization_schema"), None)
     expect(organization, "there is an organization_schema ticket")
+    kinds = {t["type"] for t in tickets.values()}
+    expect({"organization_schema", "faq_schema", "meta_description", "llms_txt"} <= kinds, "there are tickets for the four kinds the plugin applies")
+    listing = next(t["code"] for t in tickets.values() if t["type"] == "llms_txt")
+    print("\n".join(f"   | {line}" for line in listing.splitlines()))
+    expect("Skip to content" not in listing and "– Acme Demo" not in listing, "llms.txt has no skip link and no repeated site name")
     expect("ld+json" not in requests.get(f"{SITE}/", timeout=30).text or "Organization" not in requests.get(f"{SITE}/", timeout=30).text, "before: the home page has no company data")
 
     step("4. Approve every ticket as the customer, then let the worker apply and check")
@@ -189,7 +207,8 @@ def main() -> None:
         after = now.content["ticket"]
         verdict = after.get("verification") or {}
         print(f"   {after['type']:20} status={now.status:9} auto={after.get('auto', '-'):7} {verdict.get('after') or verdict.get('reason') or after.get('plugin_note') or ''}")
-    expect(tasks.get(organization).status == task_states.VERIFIED, "the organization_schema ticket is verified on the live page")
+    for task_id, ticket in tickets.items():
+        expect(tasks.get(task_id).status == task_states.VERIFIED, f"verified on the live page: {ticket['type']} {ticket['page_url']}")
 
     step("5. The delivery list")
     delivered = home()["delivered"]
@@ -198,6 +217,14 @@ def main() -> None:
         print(f"   {fix['title']}: before '{fix['before']}' after '{fix['after']}' checked {fix['verified_at']}")
     expect(delivered["count"] == 1, "the published page is in Delivered")
     expect(organization in [f["id"] for f in delivered["fixes"]["items"]], "the organization_schema fix is in Delivered")
+
+    step("6. A site with plain links")
+    wp("option", "update", "permalink_structure", "")
+    try:
+        plain = requests.get(f"{SITE}/?rest_route=/geora/v1/status", auth=(WP_USER, password), timeout=30).json()
+        expect(plain.get("permalink_structure") == "", "the plugin reports plain links")
+    finally:
+        wp("option", "update", "permalink_structure", "/%postname%/")
 
     print("\nEnd to end passed.", flush=True)
     if SERVE:
