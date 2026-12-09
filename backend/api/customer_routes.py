@@ -197,21 +197,16 @@ def _fixes(workspace_id: int) -> dict:
     ticket without a passed check, an approval and a time is not listed, so the number on top is the number of rows.
     """
     rows = []
-    for task in tasks.list_for_workspace(workspace_id, limit=1000):
+    for task, approval, when in tasks.verified_tickets(workspace_id, fix_tickets.TICKET_KIND):
         ticket = _ticket_of(task)
         verification = ticket.get("verification") or {}
-        approval = tasks.get_approval(task.id) if ticket else None
-        when = tasks.verified_at(task.id) if ticket else None
-        if task.status not in (task_states.VERIFIED, task_states.MEASURED) or not verification.get("passed") or approval is None or approval.decision != "approved" or when is None:
+        if not verification.get("passed"):
             continue
         rows.append({
             "id": task.id, "title": _title(task), "page": ticket.get("page_url") or "", "before": (ticket.get("before") or {}).get("summary") or "",
             "before_at": (ticket.get("before") or {}).get("checked_at"), "after": verification.get("after") or "", "verified_at": when.isoformat(),
-            "approved_by": approval.approver, "_when": when,
+            "approved_by": approval.approver,
         })
-    rows.sort(key=lambda r: r["_when"], reverse=True)
-    for row in rows:
-        row.pop("_when")
     return {"count": len(rows), "items": rows}
 
 
@@ -221,7 +216,7 @@ def _delivered(workspace_id: int) -> dict:
     we know when. A task without any of these is not listed, so the number on top is the number of rows.
     """
     rows = []
-    for task in tasks.list_for_workspace(workspace_id, limit=1000):
+    for task in tasks.list_for_workspace(workspace_id, limit=1000, without_kind=fix_tickets.TICKET_KIND):
         if task.status not in PUBLISHED_STATES:
             continue
         published = (task.content or {}).get("published") or {}
@@ -244,7 +239,10 @@ def _home(workspace_id: int) -> dict:
         company = {"name": workspace.name, "domain": workspace.domain}
     asked = change_requests.open_task_ids(workspace_id)
     waiting, with_us = [], []
-    for task in tasks.list_for_workspace(workspace_id, task_states.AWAITING_APPROVAL, limit=200):
+    # Drafts and fix tickets are read apart, so many drafts never push a ticket off the page.
+    decide = tasks.list_for_workspace(workspace_id, task_states.AWAITING_APPROVAL, without_kind=fix_tickets.TICKET_KIND)
+    decide += tasks.list_for_workspace(workspace_id, task_states.AWAITING_APPROVAL, kind=fix_tickets.TICKET_KIND)
+    for task in decide:
         if not _draft_of(task) or not planning.line_is_open(task.kind):
             continue
         (with_us if task.id in asked else waiting).append(_waiting_item(task))
@@ -253,7 +251,7 @@ def _home(workspace_id: int) -> dict:
         item["reason"] = request.reason if request else ""
     # A fix ticket the customer approved waits for them to make the change. After they say it is made, it stays with us until the check passes.
     for status, target in ((task_states.APPROVED, waiting), (task_states.EXECUTED, with_us)):
-        for task in tasks.list_for_workspace(workspace_id, status, limit=200):
+        for task in tasks.list_for_workspace(workspace_id, status, kind=fix_tickets.TICKET_KIND):
             if _ticket_of(task) and planning.line_is_open(task.kind):
                 item = _waiting_item(task)
                 item["reason"] = item["ticket"]["problem"]

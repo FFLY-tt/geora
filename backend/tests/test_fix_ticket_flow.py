@@ -509,6 +509,17 @@ class MadeAgainTests(FlowCase):
         self.assertEqual(tasks.create_planned(self.one, planned), ([], 1))
 
 
+class ManyDraftsTests(FlowCase):
+    def test_many_other_tasks_never_push_a_fix_ticket_off_the_page(self):
+        task_id = self.add()
+        self.approve(task_id)
+        for number in range(205):
+            tasks.create_ticket(self.one, "comparison", f"Page {number}", {"draft": {"title": f"Page {number}"}}, f"d:{number}")
+        with session_scope() as session:
+            session.execute(update(Task).where(Task.kind == "comparison").values(status=task_states.APPROVED, updated_at=datetime.now(timezone.utc) + timedelta(days=1)))
+        self.assertIn(task_id, [w["id"] for w in self.home()["waiting"]])
+
+
 class AdminWordsTests(unittest.TestCase):
     def test_the_messages_the_team_can_see_are_turned_into_chinese(self):
         import re

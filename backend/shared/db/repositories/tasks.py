@@ -428,21 +428,37 @@ def update_ticket(task_id: str, **fields) -> TaskView:
         return _task(row)
 
 
-def verified_at(task_id: str) -> datetime | None:
-    """When the change of a ticket was found on the live page: the time of the newest verified line of its log."""
+def verified_tickets(workspace_id: int, kind: str) -> list[tuple[TaskView, ApprovalView, datetime]]:
+    """
+    The tickets whose change was found on the live page, each with its approval and the time of its newest verified log line,
+    newest first. One query for all of them. A ticket without an approval or without that line is left out.
+    """
+    when = select(TaskLog.task_id, func.max(TaskLog.id).label("line")).where(TaskLog.event == "verified").group_by(TaskLog.task_id).subquery()
+    query = (
+        select(Task, Approval, TaskLog.created_at)
+        .join(Approval, Approval.task_id == Task.id)
+        .join(when, when.c.task_id == Task.id)
+        .join(TaskLog, TaskLog.id == when.c.line)
+        .where(Task.workspace_id == workspace_id, Task.kind == kind, Task.status.in_((task_states.VERIFIED, task_states.MEASURED)), Approval.decision == "approved")
+        .order_by(TaskLog.created_at.desc(), Task.id)
+    )
     with session_scope() as session:
-        return session.scalar(select(TaskLog.created_at).where(TaskLog.task_id == task_id, TaskLog.event == "verified").order_by(TaskLog.id.desc()).limit(1))
+        return [(_task(task), _approval(approval), at) for task, approval, at in session.execute(query)]
 
 
 # -- listing, and the versions of a draft --
 
 
-def list_for_workspace(workspace_id: int, status: str | None = None, limit: int = 200) -> list[TaskView]:
-    """The tasks of a workspace, newest change first. `status` keeps only the tasks in that state."""
+def list_for_workspace(workspace_id: int, status: str | None = None, limit: int = 200, kind: str | None = None, without_kind: str | None = None) -> list[TaskView]:
+    """The tasks of a workspace, newest change first. `status` keeps only that state, `kind` only that type, `without_kind` all other types."""
     with session_scope() as session:
         query = select(Task).where(Task.workspace_id == workspace_id)
         if status:
             query = query.where(Task.status == status)
+        if kind:
+            query = query.where(Task.kind == kind)
+        if without_kind:
+            query = query.where(Task.kind != without_kind)
         rows = session.scalars(query.order_by(Task.updated_at.desc(), Task.id).limit(limit)).all()
         return [_task(r) for r in rows]
 
