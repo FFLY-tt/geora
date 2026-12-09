@@ -73,6 +73,7 @@ After the launch:
 - T2.7 Re-measure after a page is live. The weekly tracking already measures the overall trend. A before and after for one page waits until
   there are 4 weeks of data after the launch. It may only say how much the overall rate changed since the page went live and whether that is
   more than the normal wobble. It must never say the page caused the change.
+- Fix tickets for internal links (part of the first goal of T3.2, moved here on 2026-12-08).
 - T3.1 Links and PR line, first version.
 - Not numbered: the customer confirms the tracking questions (T4.9, waits for the customer page), the weekly round after the
   baseline for a customer, the 4 week parallel run of a changed question set (D27).
@@ -111,7 +112,8 @@ After the launch:
 
 ### T3.2 Technical fix line, first version (size M, needed for the launch)
 - **Goal.** Produce change tickets for schema, meta tags, `llms.txt` and internal links, in plain words,
-  through approval. Opening a GitHub pull request is not in this version.
+  through approval. Opening a GitHub pull request is not in this version. Tickets for internal links moved to after the
+  launch (2026-12-08).
 - **Accept when.** For geora's own site the tickets list each file or page, the exact change and the
   reason; each ticket goes through approval; nothing is changed on the site automatically.
 - **Also.** A very small WordPress plugin that registers the custom fields for the schema data and prints the
@@ -159,7 +161,10 @@ After the launch:
   Behind a proxy set TRUST_FORWARDED_FOR=true, or every visitor looks like the same IP and they use up each other's places.
 - **Also.** Before the first real visitor (decided 2026-12-07): set CONTACT_URL in the production environment to a contact address made for this
   or to a booking link, never a personal email, because the address is sent to every visitor with the result. The Caddy file must also pass
-  `/api/reports` (the share link of a prospect report), and set ENABLED_WORK_LINES on purpose (content and technical at the launch).
+  `/api/reports` (the share link of a prospect report), and set ENABLED_WORK_LINES=content,technical on purpose (confirmed 2026-12-08).
+- **Also.** geora's own website is WordPress, on the same Hetzner server as geora (decided 2026-12-08). Caddy splits by domain: the main
+  domain goes to WordPress and the app subdomain goes to geora. WordPress installs security updates by itself, has only the plugins it
+  needs, limits sign in to its admin pages and uses strong passwords.
 - **Cost.** Build: M. Run: the VPS, about 5 to 10 euro a month [ASSUMPTION].
 - **Depends on.** T1.4, T1.5.
 
@@ -178,6 +183,8 @@ After the launch:
   assumptions in this plan.
 - **Also.** This is where the WordPress connector (T2.6) is tested against a real WordPress site: geora's own
   WordPress website. The test on WordPress Playground is not done. Decided 2026-12-01.
+- **Also.** Customer zero runs the whole real flow on that WordPress website, including a fix ticket applied by the geora plugin
+  (decided 2026-12-08). A local WordPress for development is in `dev/wordpress/`.
 - **Cost.** Build: M. Run: the real number is the output of this task.
 - **Depends on.** T4.1 to T4.5 and the tasks before.
 
