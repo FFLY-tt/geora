@@ -12,6 +12,8 @@ MIGRATE=1
 
 step() { echo; echo "==> $*"; }
 [ -f "$ENV_FILE" ] || { echo "$ENV_FILE is missing. Copy deploy/.env.production.example and fill it in." >&2; exit 1; }
+sa_file="$(grep -E '^VERTEX_SA_FILE=' "$ENV_FILE" | cut -d= -f2- || true)"
+[ -n "$sa_file" ] && [ -f "$sa_file" ] || { echo "VERTEX_SA_FILE in $ENV_FILE must name the service account file on this server (deploy/README.md, section 11)." >&2; exit 1; }
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "There are changes on the server that are not in git. Stop." >&2; exit 1; }
 export GEORA_TAG="$(git rev-parse --short=10 HEAD)"
 echo "Code version: $GEORA_TAG"

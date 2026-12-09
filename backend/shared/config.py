@@ -394,9 +394,8 @@ def _load_answer_engine() -> str:
     value = (os.getenv("ANSWER_ENGINE") or "perplexity").strip().lower()
     if value not in ANSWER_ENGINES:
         raise ValueError(f"ANSWER_ENGINE must be one of {', '.join(ANSWER_ENGINES)}")
-    if value == "vertex_gemini" and running_in_production():
-        # The free diagnosis and paid tracking use the same engine, Perplexity (docs/08, 3.6). Gemini is for the owner's Mac.
-        raise ValueError("ANSWER_ENGINE=vertex_gemini is a development engine and is refused when GEORA_ENV=production")
+    # Production uses vertex_gemini too, so the free diagnosis and the weekly tracking use the same yardstick as the baselines. In production
+    # the service account file it needs is checked at the start (production_problems).
     return value
 
 
@@ -476,7 +475,14 @@ def production_problems(config: "Settings", environ=None) -> list[str]:
     need("CONTACT_URL", bool(config.contact_url), "the result page sends it to every visitor, so use a shared address or a booking link")
     need("ENABLED_WORK_LINES", bool((environ.get("ENABLED_WORK_LINES") or "").strip()), "write the open lines of work on purpose")
     need("TRUST_FORWARDED_FOR", (environ.get("TRUST_FORWARDED_FOR") or "").strip() != "", "behind the proxy every visitor would look like one IP")
-    need("PERPLEXITY_API_KEY", bool(config.perplexity_api_key), "the free diagnosis could not ask questions")
+    if config.answer_engine == "perplexity":
+        need("PERPLEXITY_API_KEY", bool(config.perplexity_api_key), "the free diagnosis could not ask questions")
+    if "vertex_gemini" in (config.answer_engine, config.draft_writer):
+        need("VERTEX_PROJECT_ID", bool(config.vertex_project_id), "Gemini needs the Google Cloud project")
+        path = (environ.get("GOOGLE_APPLICATION_CREDENTIALS") or "").strip()
+        need("GOOGLE_APPLICATION_CREDENTIALS", bool(path), "Gemini on a server signs in with a service account file, not with a person")
+        if path and not os.path.isfile(path):
+            problems.append("GOOGLE_APPLICATION_CREDENTIALS names a file that does not exist in this container")
     need("DEEPSEEK_API_KEY", bool(config.deepseek_api_key), "the free diagnosis could not judge pages")
     return problems
 

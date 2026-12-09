@@ -2,11 +2,13 @@
 #   {$SITE_DOMAIN} and www.{$SITE_DOMAIN}  the website of geora (WordPress)
 #   {$APP_DOMAIN}                         the app: the free diagnosis, the share links, sign in, the customer pages.
 #
-# /admin and the routes of the team are on the same app address, but only for a connection that comes from a private address
-# (ADMIN_DOOR_RANGES, default private_ranges). An SSH tunnel to this server's port 443 looks like that. A request from the internet
-# comes from a Cloudflare address, which is never private, so it gets "Not found". The check is on the address of the connection itself,
-# not on a header, so a visitor cannot write it. The sign in cookie belongs to the app address, so the same login works in the tunnel
-# (the login is Google only in production, the admin token is off there).
+# /admin and the routes of the team are on the same app address, but only for a connection that comes from ONE address: the gateway of
+# the network "edge" (ADMIN_DOOR_RANGES, 172.30.0.1/32, fixed in docker-compose.prod.yml). A connection from the server itself, which is
+# what an SSH tunnel to port 443 is, reaches caddy from that address. Nothing else is on the edge network except caddy, and a request from
+# the internet comes from its own public address, so it gets "Not found". WordPress is on another network and cannot reach caddy as the
+# gateway. The check is on the address of the connection, not on a header, so a visitor cannot write it. The sign in cookie belongs to the
+# app address, so the same Google login works in the tunnel (the admin token is off in production).
+# /api/health shows the names of what failed only through the same door (the header X-Geora-Door, added here and removed everywhere else).
 #
 # Cloudflare sits in front. CF-Connecting-IP is believed only when the request comes from a Cloudflare address (cloudflare_ips.caddy),
 # and the api gets one clean X-Forwarded-For with that visitor address in it (TRUST_FORWARDED_FOR=true).
@@ -30,6 +32,7 @@
 
 (to_api) {
 	reverse_proxy api:8000 {
+		header_up -X-Geora-Door
 		header_up X-Forwarded-For {client_ip}
 		header_up -X-Real-IP
 		transport http {
@@ -70,12 +73,23 @@
 	import security_headers
 	# The token of /admin is off in production. A copy sent to this address is thrown away before the api sees it.
 	request_header -X-Admin-Token
+	request_header -X-Geora-Door
 
-	@outside not remote_ip {$ADMIN_DOOR_RANGES:private_ranges}
+	@outside not remote_ip {$ADMIN_DOOR_RANGES:172.30.0.1/32}
 
 	# What visitors and customers need.
-	@api_open path /api/diagnoses /api/diagnoses/* /api/capture-lead /api/auth/* /api/me /api/reports/* /api/workspaces/* /api/health
+	@api_open path /api/diagnoses /api/diagnoses/* /api/capture-lead /api/auth/* /api/me /api/reports/* /api/workspaces/*
 	handle @api_open {
+		import to_api
+	}
+	# The health check: the word ok or fail for everyone, the details only through the tunnel door.
+	@health path /api/health
+	handle @health {
+		@door remote_ip {$ADMIN_DOOR_RANGES:172.30.0.1/32}
+		reverse_proxy @door api:8000 {
+			header_up X-Geora-Door tunnel
+			header_up X-Forwarded-For {client_ip}
+		}
 		import to_api
 	}
 

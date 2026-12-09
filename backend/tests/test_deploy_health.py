@@ -19,6 +19,7 @@ from shared.db.repositories import backups
 from tests._asgi import call
 from tests._db import DatabaseTestCase
 
+TUNNEL = {"X-Geora-Door": "tunnel"}
 COMPLETE_ENV = {
     "ENABLED_WORK_LINES": "content,technical", "TRUST_FORWARDED_FOR": "true",
 }
@@ -29,7 +30,7 @@ def _complete(**overrides) -> Settings:
         perplexity_api_key=SecretStr("p"), deepseek_api_key=SecretStr("d"), database_url=SecretStr("postgresql+psycopg://u:p@db/geora"),
         secrets_key=SecretStr("k"), google_oauth_client_id="id", google_oauth_client_secret=SecretStr("s"),
         oauth_redirect_url="https://app.example.com/api/auth/callback", owner_emails=("founder@example.com",),
-        contact_url="https://example.com/talk",
+        contact_url="https://example.com/talk", answer_engine="perplexity", draft_writer="anthropic",
     )
     values.update(overrides)
     return Settings(**values)
@@ -106,6 +107,12 @@ class HealthTests(DatabaseTestCase):
             status, headers, body = call(api_main.app, "GET", "/api/health")
         finally:
             db_session.set_database_url(self._url)
+        self.assertEqual((status, body), (503, {"status": "fail"}))  # from the internet: nothing but the word
+        db_session.set_database_url("postgresql+psycopg://geora_app:secretpw@127.0.0.1:1/geora_test")
+        try:
+            status, _, body = call(api_main.app, "GET", "/api/health", headers={"X-Geora-Door": "tunnel"})
+        finally:
+            db_session.set_database_url(self._url)
         self.assertEqual(status, 503)
         self.assertEqual(body["failed"], {"database": "database cannot be reached"})
         self.assertNotIn("secretpw", str(body))
@@ -113,7 +120,7 @@ class HealthTests(DatabaseTestCase):
 
     def test_migrations_that_are_not_the_newest_fail(self):
         with patch.object(health_routes, "newest_migration", return_value="9999"):
-            status, _, body = call(api_main.app, "GET", "/api/health")
+            status, _, body = call(api_main.app, "GET", "/api/health", headers=TUNNEL)
         self.assertEqual((status, body["failed"]), (503, {"migrations": "migrations are not the newest"}))
 
     def test_tables_that_were_never_migrated_fail(self):
@@ -122,7 +129,7 @@ class HealthTests(DatabaseTestCase):
 
     def test_an_empty_plugin_zip_fails(self):
         with patch.object(health_routes, "plugin_zip", return_value=b""):
-            status, _, body = call(api_main.app, "GET", "/api/health")
+            status, _, body = call(api_main.app, "GET", "/api/health", headers=TUNNEL)
         self.assertEqual((status, body["failed"]), (503, {"plugin": "plugin zip is empty"}))
 
     def test_missing_plugin_files_fail(self):
@@ -140,8 +147,13 @@ class HealthTests(DatabaseTestCase):
 
     def test_a_stale_backup_makes_the_health_check_fail(self):
         with patch.dict(os.environ, {"GEORA_ENV": "production"}), patch.object(backups, "last_good_age", return_value=timedelta(hours=40)):
-            status, _, body = call(api_main.app, "GET", "/api/health")
+            status, _, body = call(api_main.app, "GET", "/api/health", headers=TUNNEL)
         self.assertEqual((status, body["failed"]), (503, {"backup": "backup is too old"}))
+
+    def test_a_header_that_says_tunnel_is_the_only_way_to_see_the_names(self):
+        with patch.object(health_routes, "plugin_zip", return_value=b""):
+            for headers in (None, {"X-Geora-Door": "yes"}, {"X-Geora-Door": ""}):
+                self.assertEqual(call(api_main.app, "GET", "/api/health", headers=headers)[::2], (503, {"status": "fail"}))
 
 
 def _missing_table(*args, **kwargs):

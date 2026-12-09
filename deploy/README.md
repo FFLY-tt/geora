@@ -31,7 +31,7 @@
 cp deploy/.env.production.example deploy/.env.production
 ```
 
-打开 `deploy/.env.production`，按里面的说明填。试一遍时这样填：`SITE_DOMAIN=geora.localhost`，`APP_DOMAIN=app.geora.localhost`，`CADDY_GLOBAL=local_certs`，`BACKUP_REMOTE=/backups`，其余的随便填一个长随机值（`openssl rand -hex 24`）。`SECRETS_KEY` 要用下面这条做：
+打开 `deploy/.env.production`，按里面的说明填。试一遍时这样填：`SITE_DOMAIN=geora.localhost`，`APP_DOMAIN=app.geora.localhost`，`CADDY_GLOBAL=local_certs`，`BACKUP_REMOTE=/backups`，`ANSWER_ENGINE=vertex_gemini`，`VERTEX_PROJECT_ID` 随便填，`VERTEX_SA_FILE` 填一个随便什么内容的假文件路径（例如 `echo '{}' > /tmp/fake-sa.json`，试一遍不会真的去问 Gemini），其余的随便填一个长随机值（`openssl rand -hex 24`）。`SECRETS_KEY` 要用下面这条做：
 
 ```
 backend/venv/bin/python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -108,14 +108,16 @@ deploy/dc.sh logs --tail 100 api
 
 把 `api` 换成 `worker`、`caddy`、`backup`、`postgres`、`wordpress` 看别的。每条日志带诊断编号，可以顺着一个诊断查。
 
-健康检查（任何地方都能开）：https://app.你的域名/api/health
+健康检查：https://app.你的域名/api/health
 
-- 返回 `{"status":"ok"}`：一切正常。
-- 返回 503 和 `failed`：里面写了哪一项坏了。
+- 公网上看到的只有两种：`{"status":"ok"}` 一切正常，或者 503 `{"status":"fail"}` 有东西坏了。不会告诉外人是哪一项。
+- 具体哪一项坏了，要走隧道（第 8 节）打开同一个地址，或者在服务器上看日志里的 `Health check failed` 那一行。
   - `database cannot be reached`：数据库连不上。看 postgres 的日志。
   - `migrations are not the newest`：代码比数据库新。跑 `deploy/deploy.sh`。
   - `plugin zip is empty`：镜像没带上插件。重新构建。
   - `backup is too old` 或 `no backup yet`：超过 36 小时没有成功的备份。看 backup 的日志，再手动备份一次（第 7 节）。
+
+外部监控：用 UptimeRobot 免费版，每 5 分钟看一次这个地址，不是 200 就发邮件给你。这一步在 PR BB 的上线检查表里，由你自己注册。
 
 ## 7. 备份和恢复
 
@@ -175,7 +177,7 @@ rm /tmp/age.key
 
 ## 8. 打开 /admin（只能走 SSH 隧道）
 
-`/admin` 和 `/api/admin` 在公网上打开是「Not found」。它们只对「从服务器自己的私有地址来的连接」开门，SSH 隧道就是这样的连接。登录还是用 Google，用的是 `OWNER_EMAILS` 里的邮箱。
+`/admin` 和 `/api/admin` 在公网上打开是「Not found」。它们只对一个地址开门：`172.30.0.1`。这是 docker 里 `edge` 网络的网关，从服务器自己出发的连接（SSH 隧道就是）进 caddy 时就是这个地址。公网来的请求带的是它自己的公网地址；官网和别的容器在别的网络里，来的地址也不是这个。登录还是用 Google，用的是 `OWNER_EMAILS` 里的邮箱。
 
 1. 先在普通浏览器里登录一次：打开 https://app.你的域名/api/auth/login 。登录完会跳到一个「Not found」页面，这是对的，登录已经成功。
 2. 「你的 Mac」开隧道，不要关这个终端：
@@ -193,6 +195,8 @@ open -na "Google Chrome" --args --user-data-dir="$HOME/.geora-admin-chrome" --ho
 4. 这个 Chrome 窗口是一个全新的窗口，还没登录过。在里面也做一次第 1 步，再回到 `:8443/admin/`。登录状态在 `SESSION_DAYS` 天内有效。
 
 用完关掉隧道的终端（Ctrl+C）就行。
+
+不要改 `deploy/docker-compose.prod.yml` 里 `edge` 网络的地址，也不要让别的容器加入 `edge` 网络。`backend/tests/test_deploy_files.py` 里有测试盯着这两件事。
 
 ## 9. 更新 Cloudflare 的地址列表
 
@@ -213,3 +217,38 @@ git diff deploy/cloudflare_ips.caddy
 ## 10. 设置项
 
 所有设置项的名字和说明在 `deploy/.env.production.example`。真文件 `deploy/.env.production` 只放在服务器上，权限 `chmod 600`，不提交、不发给任何人、不贴进聊天。缺了必需的设置，api 和 worker 不会启动，日志里写着缺哪一个。
+
+## 11. Gemini 的服务账号（你自己在 Google Cloud 控制台做，我不看密钥）
+
+生产和你的 Mac 用同一个回答引擎：Vertex AI 上的 Gemini。你的 Mac 用你自己的登录，服务器上不能用人的登录，要用一个「服务账号」，它只有一把密钥文件，只能调用 Vertex AI。
+
+1. 打开 Google Cloud 控制台，选和你 Mac 上 `VERTEX_PROJECT_ID` 同一个项目。
+2. 左边菜单：IAM 和管理，服务账号，创建服务账号。名字写 `geora-prod-gemini`。
+3. 授权这一步，只选一个角色：`Vertex AI User`（Vertex AI 用户）。别的角色都不要加。
+4. 创建完，点进这个服务账号，选「密钥」，添加密钥，创建新密钥，类型选 JSON。浏览器会下载一个 `.json` 文件。
+5. 把文件传到服务器，放在仓库外面的目录，只给 root 和 docker 能读：
+
+「你的 Mac」：
+
+```
+scp ~/Downloads/<下载的文件>.json 你的用户@服务器:/tmp/vertex-sa.json
+```
+
+「服务器」：
+
+```
+sudo install -d -m 700 /opt/geora-secrets
+```
+
+```
+sudo install -m 600 /tmp/vertex-sa.json /opt/geora-secrets/vertex-sa.json && rm /tmp/vertex-sa.json
+```
+
+6. 回到你的 Mac，删掉下载的文件（回收站也清掉）。密钥只在服务器上这一份。
+7. 在服务器的 `deploy/.env.production` 里写：`VERTEX_SA_FILE=/opt/geora-secrets/vertex-sa.json`，`VERTEX_PROJECT_ID=<项目编号>`。这个文件只读挂进 api 和 worker 两个容器，别的容器看不到。
+8. 不要把文件内容贴进任何聊天、任何文件、任何 git。
+
+**每 90 天换一次密钥。** 在日历里加一个提醒。换法：在同一个服务账号上创建一把新的 JSON 密钥，按第 5 步放到服务器上（同一个路径，换掉旧文件），再 `deploy/dc.sh up -d api worker`；确认免费诊断还能跑以后，回控制台把旧密钥删掉。
+
+`GEMINI_MAX_DIAGNOSES_PER_DAY` 默认是 10，这是给你的 Mac 用的。服务器上要自己选一个数，写进 `.env.production`，这个数是每天能开始的免费诊断的上限，也是 Gemini 花费的上限之一。
+

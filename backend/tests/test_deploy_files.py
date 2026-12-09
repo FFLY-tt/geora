@@ -3,7 +3,10 @@ The deploy files (deploy/): what can be checked without Docker. The CI job "depl
 and starts the api with an empty production setup. These tests keep the promises that matter for security from being edited away.
 """
 
+import json
+import os
 import re
+import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -55,7 +58,8 @@ class CaddyfileTests(unittest.TestCase):
     text = (DEPLOY / "Caddyfile").read_text()
 
     def test_the_team_routes_are_guarded_by_the_address_of_the_connection(self):
-        self.assertIn("@outside not remote_ip {$ADMIN_DOOR_RANGES:private_ranges}", self.text)
+        self.assertIn("@outside not remote_ip {$ADMIN_DOOR_RANGES:172.30.0.1/32}", self.text)
+        self.assertNotIn("private_ranges", self.text)  # not "any private address": only the gateway of the edge network
         for name in ("@team_api", "@team_pages"):
             block = self.text[self.text.index(f"handle {name}"):]
             self.assertIn('respond @outside "Not found" 404', block.split("}")[0], name)
@@ -81,6 +85,75 @@ class CaddyfileTests(unittest.TestCase):
         compose = (DEPLOY / "docker-compose.prod.yml").read_text()
         ports = re.findall(r'^\s+- "([^"]+:\d+(?:/udp)?)"\s*$', compose, re.M)
         self.assertEqual(sorted(ports), ["0.0.0.0:443:443", "0.0.0.0:443:443/udp", "0.0.0.0:80:80"])
+
+
+def _compose_config():
+    """The compose file as docker resolves it, or None when docker is not here (the CI job and a Mac with Docker both have it)."""
+    if shutil.which("docker") is None:
+        return None
+    env = {**os.environ, "POSTGRES_PASSWORD": "x", "WORDPRESS_DB_PASSWORD": "x", "MARIADB_ROOT_PASSWORD": "x", "SITE_DOMAIN": "a.example",
+           "APP_DOMAIN": "app.a.example", "VERTEX_SA_FILE": str(DEPLOY / "Caddyfile")}
+    result = subprocess.run(["docker", "compose", "--profile", "tools", "-f", str(DEPLOY / "docker-compose.prod.yml"), "config", "--format", "json"],
+                            capture_output=True, text=True, env=env, cwd=ROOT)
+    if result.returncode != 0:
+        return None
+    return json.loads(result.stdout)
+
+
+GEORA_SECRETS = {"SECRETS_KEY", "GOOGLE_OAUTH_CLIENT_SECRET", "TURNSTILE_SECRET_KEY", "IP_HASH_SALT", "PERPLEXITY_API_KEY", "DEEPSEEK_API_KEY",
+                 "ANTHROPIC_API_KEY", "DATABASE_URL", "GOOGLE_APPLICATION_CREDENTIALS"}
+BACKUP_SECRETS = {"RCLONE_CONFIG_R2_SECRET_ACCESS_KEY", "RCLONE_CONFIG_R2_ACCESS_KEY_ID", "BACKUP_AGE_PUBLIC_KEY", "MYSQL_PWD"}
+SA_TARGET = "/run/secrets/vertex-sa.json"
+
+
+class ComposeStructureTests(unittest.TestCase):
+    """The networks and the settings of each container, as docker reads the file."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.config = _compose_config()
+        if cls.config is None:
+            raise unittest.SkipTest("docker compose is not available")
+        cls.services = cls.config["services"]
+
+    def nets(self, name):
+        return set(self.services[name]["networks"])
+
+    def test_only_caddy_is_on_the_edge_network_and_its_address_range_is_fixed(self):
+        self.assertEqual([n for n in self.services if "edge" in self.nets(n)], ["caddy"])
+        self.assertEqual(self.config["networks"]["edge"]["ipam"]["config"], [{"subnet": "172.30.0.0/24", "gateway": "172.30.0.1"}])
+        self.assertEqual(self.services["caddy"]["networks"]["edge"]["gw_priority"], 1000)
+        self.assertEqual(self.services["caddy"]["environment"]["ADMIN_DOOR_RANGES"], "172.30.0.1/32")
+
+    def test_wordpress_and_its_database_cannot_reach_the_product(self):
+        for name in ("wordpress", "mariadb"):
+            self.assertEqual(self.nets(name), {"wp"}, name)
+        for name in ("api", "worker", "postgres", "migrate"):
+            self.assertEqual(self.nets(name), {"app"}, name)
+        self.assertEqual(self.nets("caddy"), {"edge", "app", "wp"})
+        self.assertEqual(self.nets("backup"), {"app", "wp"})
+
+    def test_only_caddy_publishes_ports(self):
+        self.assertEqual([n for n, svc in self.services.items() if svc.get("ports")], ["caddy"])
+
+    def test_the_settings_of_each_container(self):
+        env = {name: set(svc.get("environment", {})) for name, svc in self.services.items()}
+        for name in ("wordpress", "mariadb", "postgres", "caddy"):
+            self.assertFalse((GEORA_SECRETS | BACKUP_SECRETS) & env[name], name)
+        self.assertEqual(env["caddy"], {"SITE_DOMAIN", "APP_DOMAIN", "CADDY_GLOBAL", "ADMIN_DOOR_RANGES"})
+        for name in ("api", "worker", "migrate"):
+            self.assertFalse(BACKUP_SECRETS & env[name], name)
+            self.assertFalse({"WORDPRESS_DB_PASSWORD", "MARIADB_ROOT_PASSWORD", "POSTGRES_PASSWORD"} & env[name], name)
+        self.assertFalse(GEORA_SECRETS & env["backup"])
+        self.assertFalse(any(svc.get("env_file") for svc in self.services.values()), "no container is given the whole settings file")
+
+    def test_the_service_account_file_is_read_only_and_only_for_the_api_and_the_worker(self):
+        for name, svc in self.services.items():
+            targets = {v["target"]: v for v in svc.get("volumes", [])}
+            if name in ("api", "worker", "migrate"):
+                self.assertTrue(targets[SA_TARGET]["read_only"], name)
+            else:
+                self.assertNotIn(SA_TARGET, targets, name)
 
 
 class ScriptTests(unittest.TestCase):

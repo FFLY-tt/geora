@@ -1,21 +1,71 @@
 # geora on one server. Start and update with deploy/deploy.sh (see deploy/README.md). Needs deploy/.env.production next to it.
-#   docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml up -d
-# Nothing here is published except caddy on 80 and 443. /admin answers only to a connection from a private address (an SSH tunnel), see the Caddyfile.
+# Nothing here is published except caddy on 80 and 443 (IPv4 only, on purpose: through the IPv6 proxy of Docker a connection from the
+# internet could look like a local one, and that would open the admin door).
+#
+# Three networks, so that a hacked part cannot reach the others:
+#   edge  only caddy. Fixed address range: the gateway 172.30.0.1 is where a connection from the server itself (the SSH tunnel) comes
+#         from, and it is the only address that opens /admin (deploy/Caddyfile).
+#   app   caddy, api, worker, postgres, backup. The product.
+#   wp    caddy, wordpress, mariadb, backup. The website. WordPress cannot reach the api, the worker or postgres.
+# Each container gets only the settings it needs, written out below. The file .env.production is read by compose, not handed on whole.
 
 name: geora
+
+x-logs: &logs
+  driver: json-file
+  options: {max-size: "10m", max-file: "5"}
+
+# The settings of the api, the worker and the migration. Nothing of the backup (R2 keys) or of WordPress is in here.
+x-product-env: &product-env
+  GEORA_ENV: production
+  DATABASE_URL: postgresql+psycopg://geora_app:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/geora
+  SECRETS_KEY: ${SECRETS_KEY:-}
+  GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+  GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+  OAUTH_REDIRECT_URL: ${OAUTH_REDIRECT_URL:-}
+  OWNER_EMAILS: ${OWNER_EMAILS:-}
+  SESSION_DAYS: ${SESSION_DAYS:-}
+  CONTACT_URL: ${CONTACT_URL:-}
+  ENABLED_WORK_LINES: ${ENABLED_WORK_LINES:-}
+  TRUST_FORWARDED_FOR: ${TRUST_FORWARDED_FOR:-}
+  TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+  IP_HASH_SALT: ${IP_HASH_SALT:-}
+  ANSWER_ENGINE: ${ANSWER_ENGINE:-}
+  DRAFT_WRITER: ${DRAFT_WRITER:-}
+  PERPLEXITY_API_KEY: ${PERPLEXITY_API_KEY:-}
+  DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  # Gemini signs in with a service account file that lives outside the repository and is mounted read only into the api and the worker.
+  VERTEX_PROJECT_ID: ${VERTEX_PROJECT_ID:-}
+  VERTEX_LOCATION: ${VERTEX_LOCATION:-}
+  VERTEX_GEMINI_MODEL: ${VERTEX_GEMINI_MODEL:-}
+  VERTEX_GEMINI_THINKING_LEVEL: ${VERTEX_GEMINI_THINKING_LEVEL:-}
+  GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/vertex-sa.json
+  GEMINI_MAX_DIAGNOSES_PER_DAY: ${GEMINI_MAX_DIAGNOSES_PER_DAY:-}
+  FREE_DIAGNOSIS_DAILY_BUDGET_USD: ${FREE_DIAGNOSIS_DAILY_BUDGET_USD:-}
+  FREE_DIAGNOSIS_PER_IP_PER_DAY: ${FREE_DIAGNOSIS_PER_IP_PER_DAY:-}
+  PROSPECT_DAILY_BUDGET_USD: ${PROSPECT_DAILY_BUDGET_USD:-}
+  PROSPECT_LINK_DAYS: ${PROSPECT_LINK_DAYS:-}
+  AGENT_TOOL_PER_WORKSPACE_PER_DAY: ${AGENT_TOOL_PER_WORKSPACE_PER_DAY:-}
+  AGENT_TOOL_TOTAL_PER_DAY: ${AGENT_TOOL_TOTAL_PER_DAY:-}
+  PROVIDER_DAILY_CALL_LIMITS: ${PROVIDER_DAILY_CALL_LIMITS:-}
+  BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-}
 
 x-backend: &backend
   image: geora-backend:${GEORA_TAG:-local}
   restart: unless-stopped
   pull_policy: never  # the image is built by the api service, one build for the api, the worker and the migration
-  env_file: .env.production
-  environment: &backend-env
-    GEORA_ENV: production
-    DATABASE_URL: postgresql+psycopg://geora_app:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/geora
+  environment: *product-env
+  volumes:
+    - type: bind
+      source: ${VERTEX_SA_FILE:?VERTEX_SA_FILE is not set}
+      target: /run/secrets/vertex-sa.json
+      read_only: true
   depends_on:
     postgres:
       condition: service_healthy
-  networks: [internal]
+  networks: [app]
   # Only the api answers on a port. The image check (port 8000) would mark the worker unhealthy, so it is off here and set again in the api.
   healthcheck:
     disable: true
@@ -23,9 +73,7 @@ x-backend: &backend
   tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
-  logging: &logs
-    driver: json-file
-    options: {max-size: "10m", max-file: "5"}
+  logging: *logs
 
 services:
   caddy:
@@ -36,10 +84,8 @@ services:
       SITE_DOMAIN: ${SITE_DOMAIN:?SITE_DOMAIN is not set}
       APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is not set}
       CADDY_GLOBAL: ${CADDY_GLOBAL:-}
-      ADMIN_DOOR_RANGES: ${ADMIN_DOOR_RANGES:-private_ranges}
+      ADMIN_DOOR_RANGES: ${ADMIN_DOOR_RANGES:-172.30.0.1/32}
     ports:
-      # IPv4 only, on purpose: through the IPv6 proxy of Docker a connection from the internet can look like a private address,
-      # and that would open the admin door (see the Caddyfile). Cloudflare reaches the server over IPv4.
       - "0.0.0.0:80:80"
       - "0.0.0.0:443:443"
       - "0.0.0.0:443:443/udp"
@@ -47,14 +93,16 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [api, wordpress]
-    networks: [internal]
+    networks:
+      edge:
+        gw_priority: 1000  # the default route, and so the published ports, go through this network: the tunnel arrives from its gateway
+      app: {}
+      wp: {}
     logging: *logs
 
   api:
     <<: *backend
     build: {context: .., dockerfile: deploy/Dockerfile, target: backend}
-    environment:
-      <<: *backend-env
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/live', timeout=4)"]
       interval: 30s
@@ -64,13 +112,11 @@ services:
 
   worker:
     <<: *backend
-    environment:
-      <<: *backend-env
     command: ["python", "-m", "worker"]
     # The worker finishes the step it is on after SIGTERM and puts the job back in the queue (CLAUDE.md). Give it time.
     stop_grace_period: 120s
 
-  # One run, on purpose and by hand: docker compose ... run --rm migrate. The containers never migrate when they start.
+  # One run, on purpose and by hand: deploy/dc.sh run --rm migrate. The containers never migrate when they start.
   migrate:
     <<: *backend
     profiles: [tools]
@@ -92,7 +138,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-    networks: [internal]
+    networks: [app]
     logging: *logs
 
   mariadb:
@@ -110,7 +156,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-    networks: [internal]
+    networks: [wp]
     logging: *logs
 
   wordpress:
@@ -132,15 +178,14 @@ services:
     depends_on:
       mariadb:
         condition: service_healthy
-    networks: [internal]
+    networks: [wp]
     logging: *logs
 
-  # Every night: a dump of both databases and the files of WordPress, encrypted, sent to R2. deploy/backup/README is deploy/README.md.
+  # Every night: a dump of both databases and the files of WordPress, encrypted, sent to R2. See deploy/README.md.
   backup:
     build: ./backup
     image: geora-backup:${GEORA_TAG:-local}
     restart: unless-stopped
-    env_file: .env.production
     environment:
       PGHOST: postgres
       PGUSER: geora_app
@@ -148,16 +193,30 @@ services:
       PGDATABASE: geora
       MYSQL_HOST: mariadb
       MYSQL_PWD: ${MARIADB_ROOT_PASSWORD:?MARIADB_ROOT_PASSWORD is not set}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_AGE_PUBLIC_KEY: ${BACKUP_AGE_PUBLIC_KEY:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      RCLONE_CONFIG_R2_TYPE: ${RCLONE_CONFIG_R2_TYPE:-s3}
+      RCLONE_CONFIG_R2_PROVIDER: ${RCLONE_CONFIG_R2_PROVIDER:-Cloudflare}
+      RCLONE_CONFIG_R2_ENDPOINT: ${RCLONE_CONFIG_R2_ENDPOINT:-}
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${RCLONE_CONFIG_R2_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${RCLONE_CONFIG_R2_SECRET_ACCESS_KEY:-}
     volumes:
       - wordpress_data:/wordpress:ro
     depends_on:
       postgres:
         condition: service_healthy
-    networks: [internal]
+    networks: [app, wp]
     logging: *logs
 
 networks:
-  internal:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
+  app: {}
+  wp: {}
 
 volumes:
   postgres_data:

@@ -99,6 +99,7 @@ jobs:
       MARIADB_ROOT_PASSWORD: ci
       SITE_DOMAIN: geora.example
       APP_DOMAIN: app.geora.example
+      VERTEX_SA_FILE: ${{ github.workspace }}/deploy/Caddyfile
     steps:
       - uses: actions/checkout@v4
 

@@ -3,8 +3,10 @@ The health checks.
 
 /api/health/live  the process answers. Docker uses it to decide whether to restart a container. It touches nothing else.
 /api/health       the service can really work: the database answers, the tables are at the newest migration, the WordPress plugin zip
-                  is not empty and, in production, the last good backup is not too old. Any failure answers 503. The answer names the
-                  checks that failed and nothing else: no address, no key, no path.
+                  is not empty and, in production, the last good backup is not too old. Any failure answers 503. From the internet the
+                  answer is only {"status": "ok"} or {"status": "fail"}. The names of the failed checks (no address, no key, no path) are
+                  shown only when caddy says the request came through the tunnel door (the header X-Geora-Door, which caddy removes from
+                  every other request, see deploy/Caddyfile).
 """
 
 import asyncio
@@ -14,7 +16,7 @@ from pathlib import Path
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
@@ -25,6 +27,10 @@ from shared.db.repositories import backups
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# Set by caddy for a request that came through the tunnel door and removed by caddy from every other request.
+DOOR_HEADER = "x-geora-door"
+DOOR_VALUE = "tunnel"
 
 _ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -92,10 +98,13 @@ async def live() -> dict:
 
 
 @router.get("/api/health")
-async def health() -> JSONResponse:
+async def health(request: Request) -> JSONResponse:
     checks = await asyncio.to_thread(run_checks)
     failed = {name: reason for name, reason in checks.items() if reason not in ("ok", "not checked")}
     if failed:
         logger.error("Health check failed: %s", failed)
-        return JSONResponse(status_code=503, content={"status": "failing", "failed": failed}, headers={"Retry-After": "30"})
+        content: dict = {"status": "fail"}
+        if request.headers.get(DOOR_HEADER) == DOOR_VALUE:
+            content["failed"] = failed
+        return JSONResponse(status_code=503, content=content, headers={"Retry-After": "30"})
     return JSONResponse(content={"status": "ok"})
