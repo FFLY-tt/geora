@@ -4,7 +4,7 @@
  */
 
 if ( ! defined( 'GEORA_CONNECTOR_VERSION' ) ) {
-	define( 'GEORA_CONNECTOR_VERSION', '1.0.0' );
+	define( 'GEORA_CONNECTOR_VERSION', '1.1.0' );
 }
 
 /**

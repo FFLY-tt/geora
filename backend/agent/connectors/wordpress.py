@@ -185,6 +185,11 @@ NOTE_OLD = "The plugin on your site is out of date. Please install the newest on
 NOTE_LOGIN = "WordPress did not accept our login. Please ask us to check the connection. Until then, please make this change by hand."
 NOTE_OTHER = "We could not change the page by ourselves. Please make this change by hand."
 NOTE_PERMISSION = "The WordPress user we use may not make this change. It needs an administrator. Until then, please make this change by hand."
+NOTE_PLAIN_LINKS = (
+    "Your WordPress site uses plain links, so the llms.txt file may not open. You can fix this in two ways. "
+    "In WordPress, open Settings, then Permalinks, choose Post name and save. We have already given the text to our plugin. "
+    "Or put a file called llms.txt with the text below at the top level of your website. Then press the button below."
+)
 NOTE_HAS_DESCRIPTION = "Your page already has a description from your theme or another plugin. We did not add a second one. Please change it by hand."
 # What our plugin says when it will not make a change, as a sentence for the customer.
 PLUGIN_NOTES = {
@@ -196,7 +201,7 @@ _JSON_LD = re.compile(r'<script type="application/ld\+json">\s*(.*?)\s*</script>
 
 
 class PluginProblem(WordPressError):
-    """The plugin is missing or too old. `note` is the plain sentence for the customer. Trying again will not help."""
+    """The plugin or the settings of the site stop the change. `note` is the plain text for the customer. Trying again will not help."""
 
     def __init__(self, message: str, note: str):
         super().__init__(message, permanent=True)
@@ -276,6 +281,10 @@ def apply_ticket(idempotency_key: str, for_task: str, **_) -> dict:
         site.call("POST", f"{base}/meta-description", body={"url": ticket["page_url"], "description": expected["description"]})
     else:
         site.call("POST", f"{base}/llms", body={"url": ticket["page_url"], "content": expected["content"]})
+        # An empty structure means plain links: many servers then answer /llms.txt themselves, before WordPress can. The text is
+        # saved first, so it appears by itself once the customer changes the setting. A plugin that does not report it says nothing.
+        if status.get("permalink_structure") == "":
+            raise PluginProblem("The site uses plain permalinks, so llms.txt may not reach the plugin.", NOTE_PLAIN_LINKS)
     logger.info("Task %s: %s applied on %s through the plugin %s", for_task, kind, urlsplit(site.site).hostname, status.get("version"))
     return {"kind": kind, "plugin_version": status.get("version"), "seo_plugin": status.get("seo_plugin") or ""}
 

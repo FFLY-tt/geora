@@ -2,7 +2,7 @@
 /**
  * Plugin Name: geora connector
  * Description: Lets geora put approved structured data, page descriptions and an llms.txt file on this site. Nothing changes until you approve it in geora.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
@@ -128,6 +128,8 @@ function geora_rest_routes() {
 					'version'    => GEORA_CONNECTOR_VERSION,
 					'seo_plugin' => geora_seo_plugin(),
 					'llms_file'  => file_exists( ABSPATH . 'llms.txt' ),
+					// Empty means plain links. geora then asks the owner to check the llms.txt file by hand.
+					'permalink_structure' => (string) get_option( 'permalink_structure' ),
 				);
 			},
 		)

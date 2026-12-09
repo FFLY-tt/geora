@@ -41,6 +41,7 @@ class FakePlugin:
         self.saved: list[tuple[str, dict]] = []
         self.fail_with: list[int] = []
         self.seo, self.refuse = "yoast", None
+        self.permalinks: str | None = "/%postname%/"  # None: a plugin that does not report them
         import base64
 
         expected = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
@@ -71,7 +72,8 @@ class FakePlugin:
                     return self.send(404, {"code": "rest_no_route"})
                 route = path.rsplit("/", 1)[1]
                 if route == "status" and method == "GET":
-                    return self.send(200, {"plugin": "geora-connector", "version": site.version, "seo_plugin": site.seo, "llms_file": False})
+                    extra = {} if site.permalinks is None else {"permalink_structure": site.permalinks}
+                    return self.send(200, {"plugin": "geora-connector", "version": site.version, "seo_plugin": site.seo, "llms_file": False, **extra})
                 if method == "POST" and site.refuse:
                     return self.send(site.refuse[0], {"code": site.refuse[1]})
                 if method == "POST" and route in ("jsonld", "meta-description", "llms"):
@@ -284,6 +286,37 @@ class ApplyTests(PluginCase):
             self.approve(task_id)
             self.drain()
             self.assertEqual(tasks.get(task_id).content["ticket"]["plugin_note"], note, code)
+
+    def test_plain_links_make_the_llms_ticket_a_manual_one_with_the_reason_and_two_ways_out(self):
+        self.plugin.permalinks = ""
+        task_id = self.run_apply(LLMS)
+        task = tasks.get(task_id)
+        self.assertEqual((task.status, task.content["ticket"]["auto"]), (task_states.APPROVED, "failed"))
+        note = task.content["ticket"]["plugin_note"]
+        self.assertEqual(note, wordpress.NOTE_PLAIN_LINKS)
+        for words in ("plain links", "two ways", "Post name", "top level of your website"):
+            self.assertIn(words, note)
+        self.assertEqual([route for route, _ in self.plugin.saved], ["llms"], "the text is there for when the setting is changed")
+        self.assertEqual(self.jobs("verify_ticket"), [])
+        detail = self.send(self.ana, "GET", f"/api/workspaces/{self.one}/drafts/{task_id}")[2]["ticket"]
+        self.assertEqual((detail["can_mark_done"], detail["note"]), (True, note))
+
+    def test_plain_links_do_not_stop_the_other_kinds_and_an_old_report_changes_nothing(self):
+        self.plugin.permalinks = ""
+        task_id = self.run_apply(ORGANIZATION)
+        self.assertEqual(tasks.get(task_id).status, task_states.EXECUTED)
+        self.plugin.permalinks = None
+        self.approve(self.add(self.item(LLMS)))
+        self.drain()
+        self.assertEqual(self.plugin.saved[-1][0], "llms")
+        self.assertNotIn(wordpress.NOTE_PLAIN_LINKS, json.dumps([t.content for t in tasks.list_for_workspace(self.one)]))
+
+    def test_the_note_about_plain_links_follows_the_text_rules(self):
+        for sentence in re.split(r"(?<=\.) ", wordpress.NOTE_PLAIN_LINKS):
+            self.assertEqual(fix_tickets.plain_problems(sentence), [], sentence)
+
+    def test_the_plugin_reports_how_the_site_writes_its_links(self):
+        self.assertIn("'permalink_structure' => (string) get_option( 'permalink_structure' )", (PLUGIN / "geora-connector.php").read_text())
 
     def test_a_fix_ticket_cannot_be_published_as_a_post(self):
         self.connect()
