@@ -1,0 +1,102 @@
+# One caddy for everything that comes in.
+#   {$SITE_DOMAIN} and www.{$SITE_DOMAIN}  the website of geora (WordPress)
+#   {$APP_DOMAIN}                         the app: the free diagnosis, the share links, sign in, the customer pages.
+#
+# /admin and the routes of the team are on the same app address, but only for a connection that comes from a private address
+# (ADMIN_DOOR_RANGES, default private_ranges). An SSH tunnel to this server's port 443 looks like that. A request from the internet
+# comes from a Cloudflare address, which is never private, so it gets "Not found". The check is on the address of the connection itself,
+# not on a header, so a visitor cannot write it. The sign in cookie belongs to the app address, so the same login works in the tunnel
+# (the login is Google only in production, the admin token is off there).
+#
+# Cloudflare sits in front. CF-Connecting-IP is believed only when the request comes from a Cloudflare address (cloudflare_ips.caddy),
+# and the api gets one clean X-Forwarded-For with that visitor address in it (TRUST_FORWARDED_FOR=true).
+# Locally CADDY_GLOBAL is "local_certs" (certificates made by caddy itself). On the server it is empty.
+{
+	{$CADDY_GLOBAL}
+	servers {
+		import /etc/caddy/cloudflare_ips.caddy
+		client_ip_headers CF-Connecting-IP X-Forwarded-For
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+(to_api) {
+	reverse_proxy api:8000 {
+		header_up X-Forwarded-For {client_ip}
+		header_up -X-Real-IP
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 120s
+		}
+	}
+}
+
+(pages) {
+	root * /srv/app
+	encode zstd gzip
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@html not path /assets/*
+	header @html Cache-Control "no-cache"
+	handle /workspace* {
+		rewrite * /workspace/index.html
+		file_server
+	}
+	handle {
+		file_server
+	}
+}
+
+# ---------- the website ----------
+{$SITE_DOMAIN}, www.{$SITE_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+	reverse_proxy wordpress:80 {
+		header_up X-Forwarded-For {client_ip}
+		header_up X-Forwarded-Proto https
+	}
+}
+
+# ---------- the app ----------
+{$APP_DOMAIN} {
+	import security_headers
+	# The token of /admin is off in production. A copy sent to this address is thrown away before the api sees it.
+	request_header -X-Admin-Token
+
+	@outside not remote_ip {$ADMIN_DOOR_RANGES:private_ranges}
+
+	# What visitors and customers need.
+	@api_open path /api/diagnoses /api/diagnoses/* /api/capture-lead /api/auth/* /api/me /api/reports/* /api/workspaces/* /api/health
+	handle @api_open {
+		import to_api
+	}
+
+	# What only the team needs: the admin page and its routes, the queue, the tools. Through the tunnel only.
+	@team_api path /api/admin /api/admin/* /api/health/queue /api/technical-package /api/answer-capsules
+	handle @team_api {
+		respond @outside "Not found" 404
+		import to_api
+	}
+	@team_pages path /admin /admin/*
+	handle @team_pages {
+		respond @outside "Not found" 404
+		rewrite * /admin/index.html
+		root * /srv/app
+		file_server
+	}
+
+	# Every other /api address and the api documentation are not found from anywhere.
+	@closed path /api/* /docs /docs/* /redoc /openapi.json
+	handle @closed {
+		respond "Not found" 404
+	}
+	import pages
+}

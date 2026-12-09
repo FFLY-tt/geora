@@ -1,0 +1,165 @@
+# geora on one server. Start and update with deploy/deploy.sh (see deploy/README.md). Needs deploy/.env.production next to it.
+#   docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml up -d
+# Nothing here is published except caddy on 80 and 443. /admin answers only to a connection from a private address (an SSH tunnel), see the Caddyfile.
+
+name: geora
+
+x-backend: &backend
+  image: geora-backend:${GEORA_TAG:-local}
+  restart: unless-stopped
+  pull_policy: never  # the image is built by the api service, one build for the api, the worker and the migration
+  env_file: .env.production
+  environment: &backend-env
+    GEORA_ENV: production
+    DATABASE_URL: postgresql+psycopg://geora_app:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/geora
+  depends_on:
+    postgres:
+      condition: service_healthy
+  networks: [internal]
+  # Only the api answers on a port. The image check (port 8000) would mark the worker unhealthy, so it is off here and set again in the api.
+  healthcheck:
+    disable: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: &logs
+    driver: json-file
+    options: {max-size: "10m", max-file: "5"}
+
+services:
+  caddy:
+    build: {context: .., dockerfile: deploy/Dockerfile, target: web, args: {VITE_TURNSTILE_SITE_KEY: "${TURNSTILE_SITE_KEY:-}"}}
+    image: geora-web:${GEORA_TAG:-local}
+    restart: unless-stopped
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?SITE_DOMAIN is not set}
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is not set}
+      CADDY_GLOBAL: ${CADDY_GLOBAL:-}
+      ADMIN_DOOR_RANGES: ${ADMIN_DOOR_RANGES:-private_ranges}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, wordpress]
+    networks: [internal]
+    logging: *logs
+
+  api:
+    <<: *backend
+    build: {context: .., dockerfile: deploy/Dockerfile, target: backend}
+    environment:
+      <<: *backend-env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/live', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    <<: *backend
+    environment:
+      <<: *backend-env
+    command: ["python", "-m", "worker"]
+    # The worker finishes the step it is on after SIGTERM and puts the job back in the queue (CLAUDE.md). Give it time.
+    stop_grace_period: 120s
+
+  # One run, on purpose and by hand: docker compose ... run --rm migrate. The containers never migrate when they start.
+  migrate:
+    <<: *backend
+    profiles: [tools]
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    read_only: false
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: geora_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
+      POSTGRES_DB: geora
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U geora_app -d geora"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    logging: *logs
+
+  mariadb:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${WORDPRESS_DB_PASSWORD:?WORDPRESS_DB_PASSWORD is not set}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?MARIADB_ROOT_PASSWORD is not set}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    logging: *logs
+
+  wordpress:
+    image: wordpress:6-apache
+    restart: unless-stopped
+    environment:
+      WORDPRESS_DB_HOST: mariadb
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${WORDPRESS_DB_PASSWORD:?WORDPRESS_DB_PASSWORD is not set}
+      # WordPress sits behind caddy and Cloudflare: it must know the page is https, and it must not let files be edited from the admin.
+      WORDPRESS_CONFIG_EXTRA: |
+        if (isset($$_SERVER['HTTP_X_FORWARDED_PROTO']) && $$_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') { $$_SERVER['HTTPS'] = 'on'; }
+        define('DISALLOW_FILE_EDIT', true);
+        define('WP_AUTO_UPDATE_CORE', true);
+        define('FORCE_SSL_ADMIN', true);
+    volumes:
+      - wordpress_data:/var/www/html
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    networks: [internal]
+    logging: *logs
+
+  # Every night: a dump of both databases and the files of WordPress, encrypted, sent to R2. deploy/backup/README is deploy/README.md.
+  backup:
+    build: ./backup
+    image: geora-backup:${GEORA_TAG:-local}
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      PGHOST: postgres
+      PGUSER: geora_app
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
+      PGDATABASE: geora
+      MYSQL_HOST: mariadb
+      MYSQL_PWD: ${MARIADB_ROOT_PASSWORD:?MARIADB_ROOT_PASSWORD is not set}
+    volumes:
+      - wordpress_data:/wordpress:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+    logging: *logs
+
+networks:
+  internal:
+
+volumes:
+  postgres_data:
+  mariadb_data:
+  wordpress_data:
+  caddy_data:
+  caddy_config:

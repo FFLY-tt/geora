@@ -52,3 +52,6 @@ backend/*.egg-info/
 
 # Local api and worker logs and process ids (scripts/dev.sh)
 .dev/
+
+# The settings of the production server: never committed (the example next to it is)
+deploy/.env.production

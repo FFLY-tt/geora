@@ -88,3 +88,44 @@ jobs:
 
       - name: Run the tests of the plain functions
         run: php wordpress-plugin/geora-connector/tests/run.php
+
+  deploy-files:
+    name: deploy files
+    runs-on: ubuntu-latest
+    env:
+      # Fake values, only to let docker compose read the files. Nothing starts with them.
+      POSTGRES_PASSWORD: ci
+      WORDPRESS_DB_PASSWORD: ci
+      MARIADB_ROOT_PASSWORD: ci
+      SITE_DOMAIN: geora.example
+      APP_DOMAIN: app.geora.example
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the compose file
+        run: |
+          touch deploy/.env.production
+          docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml config -q
+
+      - name: Build the images (this also stops when the plugin zip is empty or the pages do not build)
+        run: |
+          docker build -f deploy/Dockerfile --target backend -t geora-backend:ci .
+          docker build -f deploy/Dockerfile --target web -t geora-web:ci .
+          docker build -t geora-backup:ci deploy/backup
+
+      - name: Check the Caddyfile
+        run: |
+          docker run --rm -e SITE_DOMAIN -e APP_DOMAIN -e CADDY_GLOBAL=local_certs geora-web:ci \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Production refuses to start without its settings, and says which ones
+        run: |
+          set +e
+          out=$(docker run --rm -e GEORA_ENV=production geora-backend:ci python -c "import api.main" 2>&1)
+          status=$?
+          echo "$out" | tail -3
+          [ "$status" -ne 0 ] || { echo "The api started without its production settings"; exit 1; }
+          echo "$out" | grep -q "SECRETS_KEY is not set" || { echo "The message does not name the missing setting"; exit 1; }
+
+      - name: The scripts are valid bash
+        run: for f in deploy/*.sh deploy/backup/*.sh; do bash -n "$f"; done
