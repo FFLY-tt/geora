@@ -30,9 +30,11 @@ function decode(text) {
 /**
  * The text of rendered markup: { all, ours }. `all` is everything a visitor can read, including
  * placeholders and labels. `ours` leaves out the text marked data-external, which is words from
- * other websites (page titles, quotes, addresses) that we did not write.
+ * other websites (page titles, quotes, addresses) that we did not write. A code block, a <pre>
+ * marked data-code, is in neither: it is the one exception to the text rules (CLAUDE.md).
  */
-export function visibleText(markup) {
+export function visibleText(rendered) {
+  const markup = rendered.replace(/<pre[^>]*data-code="true"[^>]*>[\s\S]*?<\/pre>/g, ' ')
   const attributes = [...markup.matchAll(/\s(?:placeholder|aria-label|title|alt)="([^"]*)"/g)].map((match) => decode(match[1]))
   const clean = (html) => decode(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' '))
   const squeeze = (text) => text.replace(/\s+/g, ' ').trim()

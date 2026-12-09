@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { External } from '../admin/Markdown'
+import CodeBlock from './CodeBlock'
 import { Decision } from './DraftPage'
 import { TicketFacts } from './Home'
 import { dateText } from './words'
@@ -27,11 +28,7 @@ function Code({ ticket }) {
         </button>
         {copied ? <span className="hint">Copied.</span> : null}
       </div>
-      {shown ? (
-        <pre>
-          <External>{ticket.code}</External>
-        </pre>
-      ) : null}
+      {shown ? <CodeBlock code={ticket.code} /> : null}
     </div>
   )
 }
