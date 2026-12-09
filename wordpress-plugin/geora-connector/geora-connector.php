@@ -118,7 +118,10 @@ function geora_rest_routes() {
 		'/status',
 		array(
 			'methods'             => 'GET',
-			'permission_callback' => $admin,
+			// An editor may ask, because changing a page needs no more than that. Each change checks its own right.
+			'permission_callback' => function () {
+				return current_user_can( 'edit_posts' );
+			},
 			'callback'            => function () {
 				return array(
 					'plugin'     => 'geora-connector',
@@ -195,6 +198,9 @@ function geora_rest_routes() {
 			'methods'             => 'POST',
 			'permission_callback' => $admin,
 			'callback'            => function ( $request ) {
+				if ( null === geora_resolve( $request['url'] ) ) {
+					return new WP_Error( 'geora_no_page', 'This address is not a page of this site.', array( 'status' => 404 ) );
+				}
 				if ( file_exists( ABSPATH . 'llms.txt' ) ) {
 					return new WP_Error( 'geora_llms_file', 'A real llms.txt file exists on this site and is not replaced.', array( 'status' => 409 ) );
 				}

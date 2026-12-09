@@ -429,6 +429,14 @@ class EvidenceTests(DatabaseTestCase):
         self.assertEqual(self.evidence(ROBOTS, robots("User-agent: GPTBot\nDisallow: /\n\nSitemap: https://acme.example/sitemap.xml\n")), first)
         self.assertNotEqual(self.evidence(ROBOTS, robots("User-agent: GPTBot\nDisallow: /\n\nUser-agent: ClaudeBot\nDisallow: /\n")), first)
 
+    def test_other_data_and_another_description_leave_a_ticket_as_it_was(self):
+        def pricing(head):
+            return {"https://acme.example/pricing": Reply(page(head, "<h1>Pricing</h1><p>" + LONG + "</p>"))}
+
+        old = '<meta name="description" content="Plans and prices of Acme Demo for small teams.">'
+        new = '<meta name="description" content="A new text about the plans of Acme Demo."><script type="application/ld+json">{"@type": "FAQPage"}</script>'
+        self.assertEqual(self.evidence(PRODUCT, pricing(old)), self.evidence(PRODUCT, pricing(new)))
+
     def test_a_date_inside_the_data_of_a_page_changes_nothing(self):
         def home(date):
             block = f'<script type="application/ld+json">{{"@type": "WebPage", "dateModified": "{date}"}}</script>'

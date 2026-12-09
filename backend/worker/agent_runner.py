@@ -130,6 +130,10 @@ def apply_ticket_job(job: agent_jobs.AgentJobView) -> dict:
         raise JobFailed("This task belongs to another workspace.")
     if task.status != task_states.APPROVED:
         if task.status in (task_states.EXECUTED, task_states.VERIFIED, task_states.MEASURED):
+            ticket = (task.content or {}).get("ticket") or {}
+            if task.status == task_states.EXECUTED and not ticket.get("verification"):
+                # A worker that stopped right after the change may not have asked for the check. Asking twice shares one job.
+                agent_jobs.enqueue("verify_ticket", job.workspace_id, f"verify_ticket:{task_id}:0", {"task_id": task_id})
             return {"task_id": task_id, "repeat": True}
         raise JobFailed("This change is not approved.")
     registry = ToolRegistry()

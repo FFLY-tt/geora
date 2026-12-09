@@ -14,7 +14,7 @@ A very small WordPress plugin. It lets geora put on your site only what you appr
 - Does not change robots.txt. We only suggest changes to it.
 
 ## Who can change what
-The plugin uses the normal WordPress rules. Only a user who can edit a post can change it. Site wide settings need an administrator. geora uses an application password of a user you choose.
+The plugin uses the normal WordPress rules. Only a user who can edit a post can change it. The home page without a fixed page, and the llms.txt file, need an administrator. We suggest you give us an administrator. geora uses an application password of a user you choose.
 
 ## Remove it
 Deactivate and delete the plugin in WordPress. It removes everything it saved.

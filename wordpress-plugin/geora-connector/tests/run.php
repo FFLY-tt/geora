@@ -50,6 +50,7 @@ check( 'empty llms text is refused', null === geora_clean_llms( '   ' ) );
 // description
 check( 'a description is cleaned', 'A b' === geora_clean_description( "  <b>A</b>\n b " ) );
 check( 'a long description is refused', null === geora_clean_description( str_repeat( 'a', 400 ) ) );
+check( 'letters are counted, not bytes', null !== geora_clean_description( str_repeat( 'é', 300 ) ) && null === geora_clean_description( str_repeat( 'é', 321 ) ) );
 check( 'the meta tag is escaped', false === strpos( geora_meta_tag( 'Say "hi" <now>' ), '"hi"' ) && false !== strpos( geora_meta_tag( 'Say "hi"' ), '&quot;hi&quot;' ) );
 check( 'no tag for an empty description', '' === geora_meta_tag( '' ) );
 

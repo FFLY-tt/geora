@@ -41,6 +41,7 @@ NEED_FRESH_CHECK = "The facts of this draft have not been checked since it was c
 ASKED_OPEN = "The customer asked for changes. Answer the request before this draft is decided."
 NEED_CHANGE_FIRST = "Change the draft first. The customer asked for changes."
 TICKET_NOT_EDITABLE = "A fix ticket cannot be edited. You can reject it."
+TICKET_NOT_A_POST = "A fix ticket is not published as a post."
 NEED_CHECK = "This draft still has claims with no fact behind them. Please confirm that you checked every one."
 
 
@@ -345,6 +346,8 @@ async def disconnect_wordpress(workspace_id: int) -> dict:
 async def publish_task(task_id: str) -> dict:
     """Publish an approved task to the WordPress site of its company. Pressing twice shares one job. Nothing else can publish."""
     task = await asyncio.to_thread(_task_or_404, task_id)
+    if (task.content or {}).get("ticket"):
+        raise HTTPException(status_code=409, detail=TICKET_NOT_A_POST)  # its text is code, and the plugin applies it
     if task.status == task_states.EXECUTED:
         return await asyncio.to_thread(_detail, task_id)  # already published: the answer is what was stored
     if task.status != task_states.APPROVED:

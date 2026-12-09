@@ -39,9 +39,9 @@ SCHEMA_NOTE = "The site needs an SEO plugin or a theme that shows the schema, an
 class WordPressError(Exception):
     """A plain sentence for the person. `permanent` is True when trying again will not help (a wrong password, a bad address)."""
 
-    def __init__(self, message: str, permanent: bool = False):
+    def __init__(self, message: str, permanent: bool = False, status: int | None = None, code: str = ""):
         super().__init__(message)
-        self.permanent = permanent
+        self.permanent, self.status, self.code = permanent, status, code
 
 
 def normalize_site_url(value: str) -> str:
@@ -66,6 +66,14 @@ def _http() -> outbound_http.OutboundClient:
         policy = outbound_http.AddressPolicy(allow_addresses=frozenset({"127.0.0.1", "::1"}) if settings.wordpress_allow_local else frozenset())
         _client = outbound_http.OutboundClient(dataclasses.replace(settings.outbound, max_retries=0), policy)
     return _client
+
+
+def _error_code(response: requests.Response) -> str:
+    """The short name WordPress or our plugin gives an error, or an empty text."""
+    try:
+        return str(response.json().get("code") or "")
+    except (ValueError, AttributeError):
+        return ""
 
 
 class _Site:
@@ -97,17 +105,17 @@ class _Site:
                 continue
             break
         if response.status_code in (401, 403):
-            raise WordPressError("The site did not accept the user name or the application password.", permanent=True)
+            raise WordPressError("The site did not accept the user name or the application password.", permanent=True, status=response.status_code, code=_error_code(response))
         if response.status_code == 404 and missing_ok:
             return response
         if response.status_code == 404:
-            raise WordPressError("We could not find the WordPress api at this address.", permanent=True)
+            raise WordPressError("We could not find the WordPress api at this address.", permanent=True, status=404, code=_error_code(response))
         if response.status_code in (301, 302, 307, 308):
             raise WordPressError("The site sends visitors to another address. Use the final address of the site.", permanent=True)
         if response.status_code >= 500 or response.status_code == 429:
             raise WordPressError(f"The site had a problem (code {response.status_code}). We will try again.")
         if response.status_code >= 400:
-            raise WordPressError(f"The site refused the post (code {response.status_code}).", permanent=True)
+            raise WordPressError(f"The site refused the post (code {response.status_code}).", permanent=True, status=response.status_code, code=_error_code(response))
         return response
 
     def json(self, response: requests.Response):
@@ -176,6 +184,14 @@ NOTE_NOT_INSTALLED = "Our WordPress plugin is not installed on your site yet. Yo
 NOTE_OLD = "The plugin on your site is out of date. Please install the newest one from the settings section of this page. Until then, please make this change by hand."
 NOTE_LOGIN = "WordPress did not accept our login. Please ask us to check the connection. Until then, please make this change by hand."
 NOTE_OTHER = "We could not change the page by ourselves. Please make this change by hand."
+NOTE_PERMISSION = "The WordPress user we use may not make this change. It needs an administrator. Until then, please make this change by hand."
+NOTE_HAS_DESCRIPTION = "Your page already has a description from your theme or another plugin. We did not add a second one. Please change it by hand."
+# What our plugin says when it will not make a change, as a sentence for the customer.
+PLUGIN_NOTES = {
+    "geora_llms_file": "Your website already has its own llms.txt file. We did not replace it. Please change the file by hand.",
+    "geora_home_seo": "Please set the description of your home page in your SEO plugin. We cannot set it for you.",
+    "geora_no_page": "WordPress does not know this address as one of its pages. Please make this change by hand.",
+}
 _JSON_LD = re.compile(r'<script type="application/ld\+json">\s*(.*?)\s*</script>', re.S)
 
 
@@ -191,7 +207,12 @@ def note_for(error: Exception) -> str:
     """The sentence a customer reads when a ticket falls back to doing it by hand."""
     if isinstance(error, PluginProblem):
         return error.note
-    if "did not accept the user name" in str(error):
+    status, code = getattr(error, "status", None), getattr(error, "code", "")
+    if code in PLUGIN_NOTES:
+        return PLUGIN_NOTES[code]
+    if status == 403:
+        return NOTE_PERMISSION
+    if status == 401:
         return NOTE_LOGIN
     return NOTE_OTHER
 
@@ -250,9 +271,11 @@ def apply_ticket(idempotency_key: str, for_task: str, **_) -> dict:
     if kind in ("json_ld", "faq"):
         site.call("POST", f"{base}/jsonld", body={"url": ticket["page_url"], "key": ticket["type"], "data": ticket_jsonld(ticket.get("code") or "")})
     elif kind == "meta":
+        if expected.get("replaces") and not status.get("seo_plugin"):
+            raise PluginProblem("The page has a description that we would not replace.", NOTE_HAS_DESCRIPTION)
         site.call("POST", f"{base}/meta-description", body={"url": ticket["page_url"], "description": expected["description"]})
     else:
-        site.call("POST", f"{base}/llms", body={"content": expected["content"]})
+        site.call("POST", f"{base}/llms", body={"url": ticket["page_url"], "content": expected["content"]})
     logger.info("Task %s: %s applied on %s through the plugin %s", for_task, kind, urlsplit(site.site).hostname, status.get("version"))
     return {"kind": kind, "plugin_version": status.get("version"), "seo_plugin": status.get("seo_plugin") or ""}
 

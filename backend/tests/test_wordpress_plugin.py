@@ -21,7 +21,7 @@ from agent.fix_tickets import FAQ, LLMS, META, ORGANIZATION, ROBOTS, make_ticket
 from api import customer_routes
 from shared import secret_box, task_states
 from shared.config import Settings
-from shared.db.models import AgentJob
+from shared.db.models import AgentJob, Task
 from shared.db.repositories import agent_jobs, tasks, wordpress as connections
 from sqlalchemy import select
 from shared.db.session import session_scope
@@ -40,6 +40,7 @@ class FakePlugin:
         self.requests: list[dict] = []
         self.saved: list[tuple[str, dict]] = []
         self.fail_with: list[int] = []
+        self.seo, self.refuse = "yoast", None
         import base64
 
         expected = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
@@ -70,7 +71,9 @@ class FakePlugin:
                     return self.send(404, {"code": "rest_no_route"})
                 route = path.rsplit("/", 1)[1]
                 if route == "status" and method == "GET":
-                    return self.send(200, {"plugin": "geora-connector", "version": site.version, "seo_plugin": "yoast", "llms_file": False})
+                    return self.send(200, {"plugin": "geora-connector", "version": site.version, "seo_plugin": site.seo, "llms_file": False})
+                if method == "POST" and site.refuse:
+                    return self.send(site.refuse[0], {"code": site.refuse[1]})
                 if method == "POST" and route in ("jsonld", "meta-description", "llms"):
                     site.saved.append((route, body))
                     return self.send(200, {"saved": True})
@@ -178,18 +181,12 @@ class ApplyTests(PluginCase):
         self.assertEqual(self.home()["delivered"]["fixes"]["count"], 1)
 
     def test_the_other_kinds_go_to_their_own_routes(self):
+        self.connect()
         for kind, route in ((META, "meta-description"), (LLMS, "llms"), (FAQ, "jsonld")):
             self.plugin.saved.clear()
-            self.connect()
-            item = next((t for t in self.made["tickets"] if t["type"] == kind), None)
-            if item is None:
-                continue
-            task_id = self.add(item)
-            self.approve(task_id)
+            self.approve(self.add(self.item(kind)))  # a kind that is not made fails here, it is not skipped
             self.drain()
-            self.assertEqual(self.plugin.saved[0][0], route, kind)
-        sent = {r: b for r, b in self.plugin.saved}
-        self.assertTrue(sent)
+            self.assertEqual([r for r, _ in self.plugin.saved], [route], kind)
 
     def test_the_description_and_the_text_sent_are_the_ones_the_customer_saw(self):
         self.connect()
@@ -201,7 +198,7 @@ class ApplyTests(PluginCase):
         llms = self.item(LLMS)
         self.approve(self.add(llms))
         self.drain()
-        self.assertEqual(self.plugin.saved[0][1], {"content": llms["content"]["ticket"]["expected"]["content"]})
+        self.assertEqual(self.plugin.saved[0][1], {"url": "https://acme.example/", "content": llms["content"]["ticket"]["expected"]["content"]})
 
     def test_a_missing_plugin_turns_the_ticket_into_a_manual_one_with_a_plain_note(self):
         self.plugin.installed = False
@@ -238,6 +235,62 @@ class ApplyTests(PluginCase):
         self.assertEqual(self.work(), "retry")
         self.assertEqual(tasks.get(task_id).content["ticket"]["auto"], "queued")
         self.assertEqual(tasks.get(task_id).status, task_states.APPROVED)
+
+    def test_when_the_tries_run_out_the_customer_gets_the_manual_steps_back(self):
+        self.connect()
+        task_id = self.approved()
+        self.assertEqual([w["id"] for w in self.home()["with_us"]], [task_id], "nothing to do for the customer while we work")
+        self.assertEqual(self.home()["waiting"], [])
+        with session_scope() as session:
+            session.query(AgentJob).filter(AgentJob.kind == "apply_ticket").update({"status": "failed"})
+        detail = self.send(self.ana, "GET", f"/api/workspaces/{self.one}/drafts/{task_id}")[2]["ticket"]
+        self.assertEqual((detail["auto"], detail["can_mark_done"], detail["note"]), ("failed", True, wordpress.NOTE_OTHER))
+        self.assertEqual([w["id"] for w in self.home()["waiting"]], [task_id])
+        self.assertEqual(self.done(task_id)[0], 200)
+
+    def test_approving_again_after_a_failure_does_not_hide_the_manual_steps(self):
+        self.plugin.installed = False
+        task_id = self.run_apply()
+        self.approve(task_id)
+        self.assertEqual(tasks.get(task_id).content["ticket"]["auto"], "failed")
+        self.assertEqual(len(self.jobs("apply_ticket")), 1)
+
+    def test_a_worker_that_stopped_before_asking_for_the_check_asks_when_the_job_runs_again(self):
+        task_id = self.run_apply()
+        with session_scope() as session:
+            session.query(AgentJob).delete()
+        agent_jobs.enqueue("apply_ticket", self.one, f"apply_ticket:{task_id}", {"task_id": task_id})
+        self.assertEqual(self.work(), "done")
+        self.assertEqual(len(self.jobs("verify_ticket")), 1)
+
+    def test_a_second_description_is_not_added_next_to_one_the_page_has(self):
+        self.plugin.seo = ""
+        item = json.loads(json.dumps(self.item(META)))
+        item["content"]["ticket"]["expected"]["replaces"] = True
+        self.connect()
+        task_id = self.add(item)
+        self.approve(task_id)
+        self.assertEqual(self.work(), "done")
+        self.assertEqual(self.plugin.saved, [])
+        self.assertEqual(tasks.get(task_id).content["ticket"]["plugin_note"], wordpress.NOTE_HAS_DESCRIPTION)
+
+    def test_the_reason_of_a_refusal_reaches_the_customer(self):
+        self.connect()
+        for status, code, note in ((409, "geora_llms_file", wordpress.PLUGIN_NOTES["geora_llms_file"]), (403, "rest_forbidden", wordpress.NOTE_PERMISSION)):
+            self.plugin.refuse = (status, code)
+            with session_scope() as session:
+                session.query(Task).delete()
+            task_id = self.add(self.item(LLMS))
+            self.approve(task_id)
+            self.drain()
+            self.assertEqual(tasks.get(task_id).content["ticket"]["plugin_note"], note, code)
+
+    def test_a_fix_ticket_cannot_be_published_as_a_post(self):
+        self.connect()
+        task_id = self.approved()
+        status, _, _ = self.send(self.founder, "POST", f"/api/admin/tasks/{task_id}/publish")
+        self.assertEqual(status, 409)
+        self.assertEqual(self.jobs("publish_wordpress"), [])
 
     def test_the_same_ticket_applied_twice_sets_the_same_value_and_runs_one_check(self):
         task_id = self.run_apply()

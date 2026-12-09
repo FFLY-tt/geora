@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from agent import draft_writer, fix_apply, fix_tickets, planning
+from agent.connectors import wordpress
 from api.auth import Person, acting_person, current_user, require_workspace
 from api.task_routes import NEED_REASON, OLD_VERSION, _decide
 from diagnosis import tracking_trend
@@ -171,11 +172,13 @@ def _ticket_summary(task: tasks.TaskView) -> dict:
     """The part of a ticket the lists show: the page, what changes, why, and what we found before. The code is not in it."""
     ticket = _ticket_of(task)
     verification = ticket.get("verification") or {}
+    auto = fix_apply.state(task)
+    note = ticket.get("plugin_note") or (wordpress.NOTE_OTHER if auto == "failed" else "")
     return {
         "stage": _stage(task), "page": ticket.get("page_url") or "", "what_changes": ticket.get("what_changes") or "", "why": ticket.get("why") or "",
         "before": {"summary": (ticket.get("before") or {}).get("summary") or "", "checked_at": (ticket.get("before") or {}).get("checked_at")},
         "problem": verification.get("reason") or "" if verification and not verification.get("passed") else "",
-        "proposal": ticket.get("proposal") or "", "auto": ticket.get("auto") or "", "note": ticket.get("plugin_note") or "",
+        "proposal": ticket.get("proposal") or "", "auto": auto, "note": note,
         "applied_by": "geora" if ticket.get("apply_method") == "wordpress_plugin" else "",
     }
 
@@ -249,13 +252,14 @@ def _home(workspace_id: int) -> dict:
     for item in with_us:
         request = change_requests.open_for(item["id"])
         item["reason"] = request.reason if request else ""
-    # A fix ticket the customer approved waits for them to make the change. After they say it is made, it stays with us until the check passes.
+    # A fix ticket the customer approved waits for them to make the change, unless we are making it. After they say it is made, it stays
+    # with us until the check passes.
     for status, target in ((task_states.APPROVED, waiting), (task_states.EXECUTED, with_us)):
         for task in tasks.list_for_workspace(workspace_id, status, kind=fix_tickets.TICKET_KIND):
             if _ticket_of(task) and planning.line_is_open(task.kind):
                 item = _waiting_item(task)
                 item["reason"] = item["ticket"]["problem"]
-                target.append(item)
+                (with_us if item["ticket"]["auto"] == "queued" else target).append(item)
     return {"company": company, "plugin_url": f"/api/workspaces/{workspace_id}/wordpress-plugin.zip", "this_week": _this_week(workspace_id), "waiting": waiting, "with_us": with_us, "delivered": _delivered(workspace_id)}
 
 
@@ -307,11 +311,12 @@ def _ticket_detail(task: tasks.TaskView) -> dict:
     ticket = _ticket_of(task)
     verification = ticket.get("verification") or {}
     checks = int(verification.get("checks") or 0)
+    summary = _ticket_summary(task)
     return {
-        **_ticket_summary(task), "code": ticket.get("code") or "", "code_language": ticket.get("code_language") or "text",
+        **summary, "code": ticket.get("code") or "", "code_language": ticket.get("code_language") or "text",
         "how_to_apply": ticket.get("how_to_apply") or "", "address": (ticket.get("expected") or {}).get("address") or "", "left_out": ticket.get("left_out") or [], "apply_method": ticket.get("apply_method") or "manual",
         "verification": {"passed": bool(verification.get("passed")), "checked_at": verification.get("checked_at"), "after": verification.get("after") or ""} if verification else None,
-        "can_mark_done": task.status in (task_states.APPROVED, task_states.EXECUTED) and checks < fix_tickets.VERIFY_MAX_CHECKS and not (task.status == task_states.APPROVED and ticket.get("auto") == "queued"),
+        "can_mark_done": task.status in (task_states.APPROVED, task_states.EXECUTED) and checks < fix_tickets.VERIFY_MAX_CHECKS and not (task.status == task_states.APPROVED and summary["auto"] == "queued"),
         "checks_left": max(0, fix_tickets.VERIFY_MAX_CHECKS - checks),
     }
 
@@ -413,7 +418,7 @@ async def ticket_done(workspace_id: int, task_id: str, person: Person = Depends(
         return await asyncio.to_thread(_detail, workspace_id, task_id)
     if task.status not in (task_states.APPROVED, task_states.EXECUTED):
         raise HTTPException(status_code=409, detail=NOT_APPROVED_YET)
-    if task.status == task_states.APPROVED and ticket.get("auto") == "queued":
+    if task.status == task_states.APPROVED and await asyncio.to_thread(fix_apply.state, task) == "queued":
         raise HTTPException(status_code=409, detail=WE_ARE_APPLYING)
     checks = int((ticket.get("verification") or {}).get("checks") or 0)
     if checks >= fix_tickets.VERIFY_MAX_CHECKS:
@@ -437,7 +442,7 @@ def plugin_zip() -> bytes:
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(PLUGIN_DIR.rglob("*")):
             relative = path.relative_to(PLUGIN_DIR)
-            if not path.is_file() or relative.parts[0] in PLUGIN_SKIP:
+            if not path.is_file() or relative.parts[0] in PLUGIN_SKIP or any(part.startswith(".") for part in relative.parts):
                 continue
             info = zipfile.ZipInfo(f"geora-connector/{relative.as_posix()}", date_time=(2026, 1, 1, 0, 0, 0))
             info.external_attr = 0o644 << 16

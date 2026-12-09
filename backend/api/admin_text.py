@@ -138,6 +138,7 @@ EXACT = {
     "This customer has used the monthly limit for calls. The round stopped.": "这个客户这个月的调用已到上限。这一轮停了。",
     "The work did not finish after several tries. Please try again later.": "这项工作试了好几次都没做完。请稍后再试。",
     "A fix ticket cannot be edited. You can reject it.": "修复单不能手动改。可以退回。",
+    "A fix ticket is not published as a post.": "修复单不能当作文章发布。",
     "We could not open your website. Please check the address and try again.": "打不开这家公司的网站。请检查网址再试。",
     "This company has no website address yet.": "这家公司还没有网址。",
     "This change is not approved.": "这项修改还没有批准。",

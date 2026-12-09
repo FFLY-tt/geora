@@ -96,7 +96,8 @@ function geora_clean_description( $text ) {
 		return null;
 	}
 	$text = trim( preg_replace( '/\s+/', ' ', strip_tags( $text ) ) );
-	return ( '' === $text || strlen( $text ) > 320 ) ? null : $text;
+	// Characters are counted, not bytes: other alphabets use more than one byte for a letter.
+	return ( '' === $text || preg_match_all( '/./u', $text ) > 320 ) ? null : $text;
 }
 
 /** The meta tag for a description. The text is escaped for an attribute. */
