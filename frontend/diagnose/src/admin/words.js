@@ -30,6 +30,13 @@ export const JOB_TEXT = {
   failed: '没做成',
 }
 
+// Why a run of fix tickets left something out (backend/agent/fix_tickets.py).
+export const SKIP_TEXT = {
+  no_model: '没有模型，页面描述这次跳过。',
+  not_usable: '模型写的页面描述没通过检查，这次跳过。',
+  thin: '网站上能读到的内容太少，llms.txt 这次不出单。',
+}
+
 export const stateText = (state) => STATE_TEXT[state] ?? '进行中'
 export const kindText = (kind) => KIND_TEXT[kind] ?? '任务'
 

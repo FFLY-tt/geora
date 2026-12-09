@@ -213,6 +213,19 @@ describe('the task list', () => {
   const list = (props = {}) =>
     renderToStaticMarkup(createElement(TaskList, { tasks, jobs: [], states, filter: '', onFilter: noop, onOpen: noop, onWrite: noop, busyId: '', ...props }))
 
+  test('says what the newest run of fix tickets left out, once for each reason', () => {
+    const skip = (why) => ({ type: 'meta_description', page_url: 'https://acme.example/', why })
+    const run = (id, skipped, status = 'done') => ({ id, kind: 'make_fix_tickets', status, result: { skipped }, error: null, created_at: '2026-12-08T10:00:00+00:00' })
+    const html = list({ jobs: [run('b', [skip('no_model'), skip('no_model'), skip('thin')]), run('a', [skip('not_usable')])] })
+    const text = visibleText(html).ours
+    assert.equal(html.split('没有模型，页面描述这次跳过。').length, 2)
+    assert.match(html, /llms\.txt 这次不出单/)
+    assert.doesNotMatch(html, /没通过检查/)
+    assertClean(text, 'with skipped tickets')
+    assert.doesNotMatch(list({ jobs: [run('c', [], 'done'), run('a', [skip('no_model')])] }), /这次跳过/)
+    assert.doesNotMatch(list({ jobs: [{ ...run('d', []), result: null, status: 'running' }] }), /这次跳过/)
+  })
+
   test('our text is plain, with running and failed jobs and with no tasks', () => {
     const jobs = [
       { id: '1', kind: 'plan', status: 'running', created_at: '2026-11-30T20:05:00Z' },

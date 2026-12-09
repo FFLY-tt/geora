@@ -199,14 +199,16 @@ def make_fix_tickets_job(job: agent_jobs.AgentJobView) -> dict:
                 made = fix_tickets.make_tickets(domain, name, job.workspace_id)
         except fix_tickets.SiteUnreachable as error:
             raise JobFailed(str(error)) from None
-        made = cache_store.save_cached(fix_tickets.CACHE_NAME, key, made)
+        # A run without a model is not kept: the team fixes the model and asks again, and gets the descriptions that day.
+        if all(item["why"] != fix_tickets.SKIP_NO_MODEL for item in made.get("skipped") or []):
+            made = cache_store.save_cached(fix_tickets.CACHE_NAME, key, made)
     added = 0
     for item in made["tickets"]:
         if tasks.create_ticket(job.workspace_id, fix_tickets.TICKET_KIND, item["title"], item["content"], item["source_key"]) is not None:
             added += 1
     existing = len(made["tickets"]) - added
     logger.info("Workspace %s: %d fix tickets made, %d existed, model %s, %s pages opened", job.workspace_id, added, existing, made.get("model"), made.get("pages_opened"))
-    return {"added": added, "existing": existing, "found": len(made["tickets"]), "model": made.get("model"), "pages_opened": made.get("pages_opened")}
+    return {"added": added, "existing": existing, "found": len(made["tickets"]), "model": made.get("model"), "pages_opened": made.get("pages_opened"), "skipped": made.get("skipped") or []}
 
 
 def verify_ticket_job(job: agent_jobs.AgentJobView) -> dict:

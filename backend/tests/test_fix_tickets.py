@@ -5,6 +5,7 @@ every value in a ticket comes from the page or the fact library, nothing is made
 breaks the rules is replaced, the number of pages opened is limited, and the live check passes only when the change is really there.
 """
 
+import contextlib
 import json
 import unittest
 from unittest.mock import patch
@@ -42,6 +43,18 @@ FAQ_BODY = (
     "<h2>Can I cancel at any time?</h2><p>Yes. You can cancel from the settings page and you keep your data for thirty days.</p>"
     "<h2>Our story</h2><p>This heading is not a question.</p>"
 )
+
+
+WRITTEN = "Acme Demo is a planning tool that helps small teams share their work and finish it on time."
+
+
+@contextlib.contextmanager
+def fake_model(description=WRITTEN, flagged=()):
+    """A model that writes the same description and no reasons, and a fact check that finds what it is told to find."""
+    check = {"claims": [], "flagged": list(flagged), "method_version": "v1", "facts_used": 0}
+    with patch("agent.fix_tickets._ask", lambda system, user: {"reasons": {}, "description": description}), \
+            patch("agent.fix_tickets.fact_check.check_claims", return_value=check):
+        yield
 
 
 class FakeSite:
@@ -106,8 +119,10 @@ class MakeTicketsTests(DatabaseTestCase):
     def test_a_site_with_every_problem_gets_one_ticket_of_each_kind_without_a_model(self):
         made = self.make()
         found = by_type(made)
-        self.assertEqual(set(found), {ORGANIZATION, PRODUCT, FAQ, META, LLMS, ROBOTS})
+        self.assertEqual(set(found), {ORGANIZATION, PRODUCT, FAQ, LLMS, ROBOTS}, "no page description is written without a model")
         self.assertEqual(made["model"], "not used")
+        self.assertEqual({(s["type"], s["why"]) for s in made["skipped"]}, {(META, "no_model")})
+        self.assertEqual([s["page_url"] for s in made["skipped"]], ["https://acme.example/", "https://acme.example/pricing"])
         keys = [t["source_key"] for t in made["tickets"]]
         self.assertEqual(len(keys), len(set(keys)), "one ticket for one type and one page")
         for item in made["tickets"]:
@@ -250,18 +265,42 @@ class ModelTests(MakeTicketsTests):
         self.assertEqual(found[META][0]["content"]["draft"]["claims_checked"], 0)
         checked.assert_called_with(self.workspace_id, written)
 
-    def test_a_description_with_a_claim_that_has_no_fact_is_replaced_by_the_words_of_the_page(self):
+    def test_a_description_with_a_claim_that_has_no_fact_makes_no_ticket(self):
         written = "Acme Demo has forty thousand happy customers and plans for small teams of every size."
         made, _ = self.make_with(self.ask(description=written), flagged=[{"claim": "forty thousand customers", "quote": "forty thousand happy customers", "verdict": "not_found", "reason": "No fact."}])
-        meta = by_type(made)[META][0]["content"]["ticket"]
-        self.assertNotIn("forty thousand", meta["code"])
-        self.assertTrue(LONG.startswith(meta["proposal"][:40]) or "Acme Demo" in meta["proposal"])
-        self.assertLessEqual(len(meta["proposal"]), fix_tickets.META_PROPOSAL_MAX)
+        self.assertNotIn(META, by_type(made))
+        self.assertEqual({s["why"] for s in made["skipped"]}, {"not_usable"})
 
-    def test_a_model_that_fails_or_gives_nonsense_still_gives_every_ticket(self):
-        for description in (RuntimeError("down"), "too short", "x" * 400, "This page will bring you guaranteed customers and leads. " * 2):
+    def test_a_model_that_fails_or_gives_nonsense_gives_every_other_ticket_and_no_description(self):
+        for description, why in ((RuntimeError("down"), "no_model"), ("too short", "not_usable"), ("x" * 400, "not_usable"),
+                                 ("AI tools will recommend this page to every small team that asks about planning work.", "not_usable")):
             made, _ = self.make_with(self.ask(description=description))
-            self.assertEqual(set(by_type(made)), {ORGANIZATION, PRODUCT, FAQ, META, LLMS, ROBOTS})
+            self.assertEqual(set(by_type(made)), {ORGANIZATION, PRODUCT, FAQ, LLMS, ROBOTS})
+            self.assertEqual({s["why"] for s in made["skipped"]}, {why}, str(description)[:30])
+
+    def test_a_missing_key_counts_as_no_model(self):
+        from shared import providers
+
+        def no_key(system, user):
+            raise providers.ProviderAuthError("no key")
+        made, _ = self.make_with(no_key)
+        self.assertNotIn(META, by_type(made))
+        self.assertEqual({s["why"] for s in made["skipped"]}, {"no_model"})
+
+    def test_the_model_reads_the_page_without_its_menus_and_skip_link(self):
+        asked = []
+
+        def keep(system, user):
+            asked.append(user)
+            return {"reasons": {}, "description": WRITTEN}
+        home = page("", '<a href="#main">Skip to content</a>' + NAV + '<main id="main"><h1>Acme Demo</h1><p>' + LONG + "</p></main><footer>All rights reserved</footer>")
+        with patch("agent.fix_tickets._ask", keep), patch("agent.fix_tickets.fact_check.check_claims", return_value={"claims": [], "flagged": [], "method_version": "v1"}), \
+                FakeSite({"https://acme.example/": Reply(home)}):
+            make_tickets("acme.example", "Acme Demo", self.workspace_id, use_model=True)
+        text = next(u for u in asked if "Address: https://acme.example/\n" in u)
+        self.assertIn("helps small teams", text)
+        for boilerplate in ("Skip to content", "LinkedIn", "All rights reserved"):
+            self.assertNotIn(boilerplate, text)
 
     def test_a_reason_that_breaks_the_rules_is_replaced_by_the_fixed_sentence(self):
         reasons = {**self.REASONS, ORGANIZATION: "This (important) change will lift your rank.", PRODUCT: "AI tools can read your product - fast.", FAQ: ""}
@@ -284,6 +323,30 @@ class ModelTests(MakeTicketsTests):
         record = made["tickets"][0]["content"]["ticket"]["skill"]
         self.assertEqual(record["name"], "ai-readability-fix")
         self.assertEqual(len(record["hash"]), 64)
+
+
+class LlmsQualityTests(MakeTicketsTests):
+    def thin(self, **extra) -> FakeSite:
+        empty = page("", "<p>Hi.</p>")
+        return FakeSite({"https://acme.example/": Reply(page("", NAV + "<p>" + LONG + "</p>")), "https://acme.example/pricing": Reply(empty), **extra})
+
+    def test_a_site_that_says_too_little_gets_no_llms_ticket_and_the_team_is_told(self):
+        made = self.make(self.thin())
+        self.assertNotIn(LLMS, by_type(made))
+        self.assertIn((LLMS, "thin"), {(s["type"], s["why"]) for s in made["skipped"]})
+
+    def test_the_same_words_on_every_page_count_once(self):
+        same = Reply(page('<meta name="description" content="Acme Demo helps small teams plan and finish their work.">', "<p>x</p>"))
+        site = FakeSite({"https://acme.example/": Reply(page('<meta name="description" content="Acme Demo helps small teams plan and finish their work.">' , NAV)), "https://acme.example/pricing": same})
+        self.assertNotIn(LLMS, by_type(self.make(site)))
+
+    def test_the_llms_text_has_no_menu_words_and_does_not_repeat_the_name_of_the_site(self):
+        body = '<a href="#c">Aller au contenu</a><p class="site-title">Acme Demo</p>' + NAV + '<main id="c"><h1>Pricing</h1><p>The team plan of Acme Demo has shared lists and one owner for each job. ' + LONG + "</p></main>"
+        pricing = Reply('<!doctype html><html><head><title>Pricing | Acme Demo</title></head><body>' + body + "</body></html>")
+        content = by_type(self.make(FakeSite({"https://acme.example/pricing": pricing})))[LLMS][0]["content"]["ticket"]["code"]
+        line = next(l for l in content.splitlines() if "/pricing)" in l)
+        self.assertTrue(line.startswith("- [Pricing](https://acme.example/pricing): The team plan of Acme Demo has"), line)
+        self.assertNotIn("Aller au contenu", content)
 
 
 class PartsTests(unittest.TestCase):

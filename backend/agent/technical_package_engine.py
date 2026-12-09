@@ -20,7 +20,7 @@ from urllib.robotparser import RobotFileParser
 import requests
 from bs4 import BeautifulSoup
 
-from shared._fetch_utils import fetch_page_text
+from agent import page_text
 from shared import outbound_http
 from shared.config import settings
 
@@ -37,6 +37,9 @@ _IMPORTANT_PAGE_KEYWORDS = [
     "case-stud", "case studies", "security", "compliance",
 ]
 MAX_IMPORTANT_PAGES = 6
+SNIPPET_CHARS = 160
+# A line of llms.txt says something when its description is at least this long.
+MIN_DESCRIPTION_CHARS = 40
 
 
 def _fetch_soup(url: str) -> tuple[BeautifulSoup, str]:
@@ -133,31 +136,32 @@ def _extract_important_pages(soup: BeautifulSoup, base_url: str) -> dict[str, st
     return seen
 
 
-def _describe_page(url: str) -> dict | None:
-    """
-    Best-effort real description for one internal page: its own meta
-    description if present, else a snippet of its actual visible text.
-    Returns None if the page can't be fetched at all — that page is then
-    silently skipped rather than failing the whole package.
-    """
+def _page_description(soup: BeautifulSoup, company_name: str) -> str | None:
+    """The page's own description, else the first words of its content (agent/page_text.py). None when it has neither."""
+    description = _meta_content(soup, "description", "og:description")
+    if description and not page_text.PLACEHOLDER.search(description):
+        return " ".join(description.split())
+    text = page_text.main_text(str(soup), company_name)
+    snippet = text[:SNIPPET_CHARS]
+    # Trim to the last whole word so we don't cut mid-word.
+    if len(text) > SNIPPET_CHARS:
+        snippet = snippet.rsplit(" ", 1)[0] + "…"
+    return snippet or None
+
+
+def _page_entry(soup: BeautifulSoup, url: str, company_name: str) -> dict:
+    """One line of llms.txt: the title without the name of the site, and the description."""
+    title = page_text.clean_title(_extract_title(soup), page_text.site_names(soup, company_name))
+    return {"url": url, "title": title or company_name, "description": _page_description(soup, company_name)}
+
+
+def _describe_page(url: str, company_name: str) -> dict | None:
+    """The entry of one internal page, or None when it can't be fetched: it is then skipped rather than failing the whole package."""
     try:
         soup, final_url = _fetch_soup(url)
     except requests.RequestException:
         return None
-
-    description = _meta_content(soup, "description", "og:description")
-    title = _extract_title(soup)
-
-    if not description:
-        text = fetch_page_text(url)
-        if text:
-            snippet = text[:160]
-            # Trim to the last whole word so we don't cut mid-word.
-            if len(text) > 160:
-                snippet = snippet.rsplit(" ", 1)[0] + "…"
-            description = snippet or None
-
-    return {"url": final_url, "title": title, "description": description}
+    return _page_entry(soup, final_url, company_name)
 
 
 def _build_json_ld(soup: BeautifulSoup, base_url: str, company_name: str) -> dict:
@@ -211,20 +215,14 @@ def _build_llms_txt(soup: BeautifulSoup, base_url: str, company_name: str) -> di
     homepage_description = _meta_content(soup, "description", "og:description")
     important_page_links = _extract_important_pages(soup, base_url)
 
-    pages = [
-        {
-            "url": base_url,
-            "title": _extract_title(soup) or company_name,
-            "description": homepage_description,
-        }
-    ]
+    pages = [_page_entry(soup, base_url, company_name)]
     for url in important_page_links:
-        info = _describe_page(url)
+        info = _describe_page(url, company_name)
         if info:
             pages.append(info)
 
     lines = [f"# {company_name}", ""]
-    if homepage_description:
+    if homepage_description and not page_text.PLACEHOLDER.search(homepage_description):
         lines.append(f"> {homepage_description}")
         lines.append("")
     lines.append("## Pages")
@@ -241,6 +239,8 @@ def _build_llms_txt(soup: BeautifulSoup, base_url: str, company_name: str) -> di
         "status": "ok",
         "content": "\n".join(lines),
         "pages_included": len(pages),
+        # Different descriptions only: a site that gives every page the same words says one thing, not many.
+        "meaningful_entries": len({d for page in pages if len(d := page.get("description") or "") >= MIN_DESCRIPTION_CHARS}),
     }
 
 

@@ -4,8 +4,10 @@ AI tools to read, each written as one ticket that changes one thing on one page.
 
 The rules find the problems and write the code. They are fixed and need no model (agent/technical_package_engine.py holds the page
 checks and builders that the old technical package route uses too). A model writes only two things: the one sentence "why" of each
-ticket, and a better page description when the page has none. Without a model every ticket still comes out, with a fixed sentence and
-a description taken from the page's own words.
+ticket, and a better page description when the page has none. Without a model the other tickets still come out with a fixed sentence,
+and no page description ticket is made: text cut from a page is not good enough to give a customer. The same holds for a description
+that fails its checks. An llms.txt ticket is made only when the file would say enough about the site. What was left out is returned in
+"skipped", for the team.
 
 What never changes:
 - Every value in the data of a ticket comes from the page itself or from the fact library. A price comes only from the library, and
@@ -30,11 +32,10 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from agent import fact_check, technical_package_engine as engine
+from agent import fact_check, page_text, technical_package_engine as engine
 from agent.fact_engine import _parse_json_object
 from agent.runtime import SkillLibrary
 from shared import outbound_http, promise_phrases, providers
-from shared._fetch_utils import extract_text_from_html
 from shared._text_format import find_report_violations
 from shared.config import settings
 from shared.db.repositories import facts as facts_repo
@@ -72,10 +73,15 @@ META_PROPOSAL_MIN, META_PROPOSAL_MAX = 70, 155
 MAX_REASON_CHARS = 220
 MAX_META_PAGES = 2
 MAX_FAQ_PAGES = 2
+# An llms.txt file with fewer lines that say something than this is not worth giving to a customer.
+MIN_LLMS_ENTRIES = 2
+# Why a ticket was left out of a run (shown to the team in /admin).
+SKIP_NO_MODEL = "no_model"
+SKIP_NOT_USABLE = "not_usable"
+SKIP_THIN = "thin"
 
 _ORGANIZATION_TYPES = {"Organization", "Corporation", "LocalBusiness", "NGO", "OnlineBusiness", "EducationalOrganization"}
 _PRODUCT_TYPES = {"SoftwareApplication", "WebApplication", "MobileApplication", "Product"}
-_PLACEHOLDER = re.compile(r"lorem ipsum|just another wordpress site|coming soon|under construction|default description|your description here", re.I)
 _PRICE_FIELDS = {"price", "pricing", "starting price", "price per month", "plan price", "monthly price"}
 _PRICE = re.compile(r"^\D{0,12}?(?P<symbol>[$£€])?\s*(?P<code1>usd|cad|eur|gbp)?\s*(?P<amount>\d[\d,]*(?:\.\d{1,2})?)\s*(?P<code2>usd|cad|eur|gbp)?\b", re.I)
 _CURRENCY_OF_SYMBOL = {"£": "GBP", "€": "EUR"}  # a dollar sign alone is not clear (USD, CAD and others), so it is not used
@@ -193,8 +199,8 @@ def _meta_description(soup: BeautifulSoup | None) -> str | None:
     return engine._meta_content(soup, "description") if soup is not None else None
 
 
-def _page_text(page: Fetched) -> str:
-    return _norm(extract_text_from_html(page.text))
+def _page_text(page: Fetched, company_name: str) -> str:
+    return page_text.main_text(page.text, company_name)
 
 
 # -- questions and answers that are already on a page --
@@ -387,7 +393,7 @@ def meta_problem(soup: BeautifulSoup | None) -> str | None:
     if not description:
         return "The page has no description."
     title = _norm(soup.title.get_text()) if soup.title else ""
-    if _PLACEHOLDER.search(description):
+    if page_text.PLACEHOLDER.search(description):
         return "The description looks like a placeholder."
     if title and description.lower() == title.lower():
         return "The description is the same as the title of the page."
@@ -396,18 +402,6 @@ def meta_problem(soup: BeautifulSoup | None) -> str | None:
     if len(description) > META_MAX:
         return f"The description is {len(description)} characters long. Most of it will be cut off."
     return None
-
-
-def fallback_description(page: Fetched) -> str | None:
-    """A description made of the page's own first words, cut at a word end. None when the page has too little text."""
-    text = _page_text(page)
-    if len(text) < META_PROPOSAL_MIN:
-        return None
-    cut = text[: META_PROPOSAL_MAX + 1]
-    if len(text) > META_PROPOSAL_MAX:
-        cut = cut.rsplit(" ", 1)[0]
-    cut = cut.rstrip(" ,;:-").rstrip()
-    return cut if len(cut) >= META_PROPOSAL_MIN else None
 
 
 def _meta_ticket(page: Fetched, problem: str, description: str, check: dict | None) -> Ticket:
@@ -420,8 +414,12 @@ def _meta_ticket(page: Fetched, problem: str, description: str, check: dict | No
     )
 
 
-def _llms(home: Fetched, company_name: str) -> Ticket:
-    content = engine._build_llms_txt(home.soup, home.url, company_name)["content"]
+def _llms(home: Fetched, company_name: str) -> Ticket | None:
+    """None when the file would say too little about the site."""
+    built = engine._build_llms_txt(home.soup, home.url, company_name)
+    if built["meaningful_entries"] < MIN_LLMS_ENTRIES:
+        return None
+    content = built["content"]
     address = f"{_origin(home.url)}/llms.txt"
     return _ticket(
         LLMS, home, what_changes="Add a plain text file called llms.txt at the top level of your website. It lists your main pages with one line about each.",
@@ -498,12 +496,12 @@ def write_reasons(tickets: list[Ticket], company_name: str, skill_body: str) -> 
     return reasons
 
 
-def write_description(page: Fetched, facts: list[facts_repo.Fact], skill_body: str) -> str:
-    """One model call for a page description. Raises when the answer is not usable (the caller then uses the page's own words)."""
+def write_description(page: Fetched, company_name: str, facts: list[facts_repo.Fact], skill_body: str) -> str:
+    """One model call for a page description. Raises ValueError when the answer is not usable."""
     title = _norm(page.soup.title.get_text()) if page.soup is not None and page.soup.title else ""
     fact_lines = "\n".join(f"- {f.field}: {f.value}" for f in facts) or "(the fact library is empty)"
     user = (
-        f'<data name="page">\nAddress: {page.url}\nTitle: {title}\nText: {_page_text(page)[:1500]}\n</data>\n\n'
+        f'<data name="page">\nAddress: {page.url}\nTitle: {title}\nText: {_page_text(page, company_name)[:1500]}\n</data>\n\n'
         f'<data name="fact_library">\n{fact_lines}\n</data>\n\nWrite the page description now. Leave reasons as an empty object.'
     )
     description = _norm(str(_ask(_system(skill_body), user).get("description") or ""))
@@ -512,19 +510,23 @@ def write_description(page: Fetched, facts: list[facts_repo.Fact], skill_body: s
     return description
 
 
-def _description_for(page: Fetched, workspace_id: int, facts: list[facts_repo.Fact], skill_body: str | None) -> tuple[str, str, dict | None] | None:
-    """(the description, who wrote it: model or page, the fact check) for a page, or None when the page has too little text."""
-    if skill_body is not None:
-        try:
-            description = write_description(page, facts, skill_body)
-            result = fact_check.check_claims(workspace_id, description)
-            if not result["flagged"]:
-                return description, "model", {"claims": len(result["claims"]), "unsupported": [], "method": result["method_version"]}
-            logger.info("Fix tickets: workspace %s: the written description had %d claims without a fact, the page's own words are used", workspace_id, len(result["flagged"]))
-        except Exception as error:
-            logger.warning("Fix tickets: workspace %s: no model description (%s), the page's own words are used", workspace_id, type(error).__name__)
-    description = fallback_description(page)
-    return (description, "page", {"claims": 0, "unsupported": [], "method": "page_text"}) if description else None
+def _description_for(page: Fetched, company_name: str, workspace_id: int, facts: list[facts_repo.Fact], skill_body: str | None) -> tuple[str, dict] | str:
+    """(the description the model wrote, its fact check) for a page, or why there is none: SKIP_NO_MODEL or SKIP_NOT_USABLE."""
+    if skill_body is None:
+        return SKIP_NO_MODEL
+    try:
+        description = write_description(page, company_name, facts, skill_body)
+        result = fact_check.check_claims(workspace_id, description)
+    except ValueError:
+        logger.warning("Fix tickets: workspace %s: the written description is not usable, no ticket for it", workspace_id)
+        return SKIP_NOT_USABLE
+    except Exception as error:
+        logger.warning("Fix tickets: workspace %s: no model description (%s), no ticket for it", workspace_id, type(error).__name__)
+        return SKIP_NO_MODEL
+    if result["flagged"]:
+        logger.info("Fix tickets: workspace %s: the written description had %d claims without a fact, no ticket for it", workspace_id, len(result["flagged"]))
+        return SKIP_NOT_USABLE
+    return description, {"claims": len(result["claims"]), "unsupported": [], "method": result["method_version"]}
 
 
 # -- the whole run --
@@ -544,7 +546,7 @@ def _link(home: Fetched, words: tuple[str, ...]) -> str | None:
 def make_tickets(domain: str, company_name: str, workspace_id: int, use_model: bool = True) -> dict:
     """
     Read the home page, robots.txt, llms.txt, the pricing page and one page of questions, and make the tickets for what is wrong.
-    Returns {"tickets": [ticket content + fields], "pages_opened": n, "model": "used" | "not used", "reasons_by": ...}.
+    Returns {"tickets": [ticket content + fields], "pages_opened": n, "model": "used" | "not used", "skipped": [{type, page_url, why}]}.
     Raises SiteUnreachable when the home page cannot be opened. Calls the model at most four times, and each call is counted in the
     api_call_log of the workspace (shared.providers).
     """
@@ -560,6 +562,7 @@ def make_tickets(domain: str, company_name: str, workspace_id: int, use_model: b
     origin = _origin(home.url)
     facts = facts_repo.list_facts(workspace_id)
     tickets: list[Ticket] = []
+    skipped: list[dict] = []
 
     def other_page(words: tuple[str, ...]) -> Fetched | None:
         target = _link(home, words)
@@ -579,9 +582,11 @@ def make_tickets(domain: str, company_name: str, workspace_id: int, use_model: b
     skill_record = {"name": skill.name, "hash": skill.content_hash} if skill else None
     meta_pages = [(p, meta_problem(p.soup)) for p in (home, pricing) if p is not None]
     for page, problem in [(p, q) for p, q in meta_pages if q][:MAX_META_PAGES]:
-        proposal = _description_for(page, workspace_id, facts, skill_body)
-        if proposal:
-            tickets.append(_meta_ticket(page, problem, proposal[0], proposal[2]))
+        proposal = _description_for(page, company_name, workspace_id, facts, skill_body)
+        if isinstance(proposal, str):
+            skipped.append({"type": META, "page_url": page.url, "why": proposal})
+        else:
+            tickets.append(_meta_ticket(page, problem, *proposal))
 
     try:
         llms = fetcher.get(f"{origin}/llms.txt")
@@ -590,7 +595,12 @@ def make_tickets(domain: str, company_name: str, workspace_id: int, use_model: b
         logger.warning("Fix tickets: workspace %s: llms.txt could not be read, no ticket for it", workspace_id)
     # A missing file is a 404, or a page of the site that answers 200 with html. A server error says nothing, so no ticket then.
     if llms is not None and (llms.status in (404, 410) or (llms.status == 200 and (llms.soup is not None or not llms.text.strip()))):
-        tickets.append(_llms(home, company_name))
+        ticket = _llms(home, company_name)
+        if ticket:
+            tickets.append(ticket)
+        else:
+            skipped.append({"type": LLMS, "page_url": home.url, "why": SKIP_THIN})
+            logger.info("Fix tickets: workspace %s: the site says too little for an llms.txt file, no ticket for it", workspace_id)
 
     try:
         robots_text, found = engine.fetch_robots(origin)
@@ -619,7 +629,7 @@ def make_tickets(domain: str, company_name: str, workspace_id: int, use_model: b
     logger.info("Fix tickets: workspace %s: %d tickets, %d pages opened, model %s", workspace_id, len(tickets), fetcher.used, by)
     return {
         "tickets": [{"type": t.type, "page_url": t.page_url, "title": t.title, "source_key": t.source_key, "content": t.content()} for t in tickets],
-        "pages_opened": fetcher.used, "model": by,
+        "pages_opened": fetcher.used, "model": by, "skipped": skipped,
     }
 
 
