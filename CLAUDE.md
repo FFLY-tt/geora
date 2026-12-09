@@ -173,6 +173,9 @@ it is true, with one sentence of why.
   may spend in one day, apart from the free budget. `PROSPECT_LINK_DAYS` is how many days a share link works. `CONTACT_URL` is where the
   button "Talk to us about weekly tracking" goes. `ENABLED_WORK_LINES` lists the lines of work open to customers (content, technical, links),
   and "What we would do first" shows only tasks of those lines.
+- Local WordPress to try the plugin (needs Docker, for example OrbStack): `scripts/wp-dev.sh up|down|reset`, site at http://127.0.0.1:8081.
+  Run `reset` in your own terminal to see a new admin password and application password. They are shown once and saved nowhere.
+  End to end on a fresh site: `GEORA_ENV=test backend/venv/bin/python dev/wordpress/e2e.py` (empties `geora_test`, spends nothing).
 - Never read, print, cat or grep the contents of `backend/.env`. To check it, list variable
   names only (`cut -d= -f1 backend/.env`) or count one name (`grep -c '^DATABASE_URL=' backend/.env`).
   Never put a key or password on a command line, in a log, or in a file that is committed.

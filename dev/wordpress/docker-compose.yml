@@ -1,0 +1,55 @@
+# A WordPress on this Mac to try the geora connector. For development only: it listens on 127.0.0.1 and nowhere else.
+# Start it with scripts/wp-dev.sh, which makes the database passwords and keeps them in .dev/wp.env (not committed).
+name: geora-wp
+
+x-wordpress: &wordpress-env
+  WORDPRESS_DB_HOST: db
+  WORDPRESS_DB_NAME: wordpress
+  WORDPRESS_DB_USER: wordpress
+  WORDPRESS_DB_PASSWORD: ${WP_DB_PASSWORD:?run scripts/wp-dev.sh}
+  # "local" lets application passwords work over http.
+  WP_ENVIRONMENT_TYPE: local
+
+x-volumes: &wordpress-volumes
+  - html:/var/www/html
+  - ../../wordpress-plugin/geora-connector:/var/www/html/wp-content/plugins/geora-connector:ro
+
+services:
+  db:
+    image: mariadb:11.8.10
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${WP_DB_PASSWORD:?run scripts/wp-dev.sh}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  wordpress:
+    image: wordpress:7.2.0-php8.3-apache
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8081:80"
+    environment: *wordpress-env
+    volumes: *wordpress-volumes
+
+  cli:
+    image: wordpress:cli-3.0.1-php8.3
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    user: "33:33"
+    environment: *wordpress-env
+    volumes: *wordpress-volumes
+
+volumes:
+  db:
+  html:
