@@ -210,6 +210,8 @@ class Settings:
     ip_hash_salt: SecretStr | None = None
     # Behind a proxy the address of the visitor is the last one in X-Forwarded-For. Only turn this on when a proxy we run is in front.
     trust_forwarded_for: bool = False
+    # The health check says "backup is too old" when the newest good backup is older than this (production only).
+    backup_max_age_hours: float = 36.0
 
     # How many days the free result of one domain is kept and returned again for the same domain (docs/08, 3.6).
     free_result_ttl_days: int = 7
@@ -453,6 +455,41 @@ def _check_abuse_settings(site_key: str, secret: SecretStr | None, salt: SecretS
         raise ValueError("IP_HASH_SALT must be set when GEORA_ENV=production")
 
 
+def production_problems(config: "Settings", environ=None) -> list[str]:
+    """
+    What a production server is missing, one plain line for each, so the owner can fix them all in one go. Empty when nothing is missing.
+    `environ` is only for the names that must be written on purpose, not left to a default (ENABLED_WORK_LINES, TRUST_FORWARDED_FOR).
+    """
+    environ = os.environ if environ is None else environ
+    problems = []
+
+    def need(name: str, present: bool, why: str = "") -> None:
+        if not present:
+            problems.append(f"{name} is not set" + (f": {why}" if why else ""))
+
+    need("DATABASE_URL", bool(config.database_url))
+    need("SECRETS_KEY", bool(config.secrets_key), "the keys of customers could not be stored")
+    need("GOOGLE_OAUTH_CLIENT_ID", bool(config.google_oauth_client_id), "nobody could sign in")
+    need("GOOGLE_OAUTH_CLIENT_SECRET", bool(config.google_oauth_client_secret), "nobody could sign in")
+    need("OAUTH_REDIRECT_URL", bool(config.oauth_redirect_url), "the sign in could not come back")
+    need("OWNER_EMAILS", bool(config.owner_emails), "nobody could open /admin")
+    need("CONTACT_URL", bool(config.contact_url), "the result page sends it to every visitor, so use a shared address or a booking link")
+    need("ENABLED_WORK_LINES", bool((environ.get("ENABLED_WORK_LINES") or "").strip()), "write the open lines of work on purpose")
+    need("TRUST_FORWARDED_FOR", (environ.get("TRUST_FORWARDED_FOR") or "").strip() != "", "behind the proxy every visitor would look like one IP")
+    need("PERPLEXITY_API_KEY", bool(config.perplexity_api_key), "the free diagnosis could not ask questions")
+    need("DEEPSEEK_API_KEY", bool(config.deepseek_api_key), "the free diagnosis could not judge pages")
+    return problems
+
+
+def _check_production_settings(config: "Settings") -> None:
+    """In production the start stops, and says every missing setting at once. The turnstile and salt checks have their own messages."""
+    if not running_in_production():
+        return
+    problems = production_problems(config)
+    if problems:
+        raise ValueError("The production settings are not complete. " + "; ".join(problems))
+
+
 def _load_settings() -> Settings:
     """Build a Settings instance from the current process environment."""
     return Settings(
@@ -501,6 +538,7 @@ def _load_settings() -> Settings:
         turnstile_site_key=(os.getenv("TURNSTILE_SITE_KEY") or "").strip(),
         turnstile_secret_key=_secret("TURNSTILE_SECRET_KEY"),
         ip_hash_salt=_secret("IP_HASH_SALT"),
+        backup_max_age_hours=_load_number("BACKUP_MAX_AGE_HOURS", float, 36.0),
         trust_forwarded_for=(os.getenv("TRUST_FORWARDED_FOR") or "").strip().lower() in ("1", "true", "yes"),
     )
 
@@ -508,3 +546,4 @@ def _load_settings() -> Settings:
 # Single shared instance imported by every other module.
 settings = _load_settings()
 _check_abuse_settings(settings.turnstile_site_key, settings.turnstile_secret_key, settings.ip_hash_salt)
+_check_production_settings(settings)

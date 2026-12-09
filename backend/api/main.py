@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api import agent_routes, auth_routes, customer_routes, diagnose_routes, fact_routes, prospect_routes, question_set_routes, task_routes, tracking_routes
+from api import agent_routes, auth_routes, customer_routes, diagnose_routes, fact_routes, health_routes, prospect_routes, question_set_routes, task_routes, tracking_routes
 from api.admin_text import localize_error, zh
 from api.auth import require_admin
 from shared.config import settings
@@ -60,12 +60,7 @@ app.add_exception_handler(StarletteHTTPException, localize_error)
 register_validation_handler(app)
 
 
-@app.get("/api/health")
-async def health() -> dict:
-    """Liveness check: the process is up."""
-    return {"status": "ok"}
-
-
+app.include_router(health_routes.router)
 app.include_router(auth_routes.router)
 app.include_router(diagnose_routes.router)
 app.include_router(agent_routes.router)
