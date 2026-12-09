@@ -1,5 +1,5 @@
 import { External } from './Markdown'
-import { JOB_TEXT, dollars, kindText, moment, stateText } from './words'
+import { JOB_TEXT, SKIP_TEXT, dollars, kindText, moment, stateText } from './words'
 
 const JOB_NAME = { plan: '生成任务', write_draft: '写稿', make_fix_tickets: '生成修复单', verify_ticket: '核验修复单' }
 
@@ -7,6 +7,9 @@ const JOB_NAME = { plan: '生成任务', write_draft: '写稿', make_fix_tickets
 export default function TaskList({ tasks, jobs, states, filter, onFilter, onOpen, onWrite, onRetry, busyId }) {
   const active = jobs.filter((job) => job.status === 'queued' || job.status === 'running')
   const failed = jobs.filter((job) => job.status === 'failed').slice(0, 2)
+  // Only the newest run counts. The jobs come newest first.
+  const run = jobs.find((job) => job.kind === 'make_fix_tickets')
+  const skipped = [...new Set((run?.status === 'done' ? run.result?.skipped ?? [] : []).map((item) => item.why))]
   return (
     <section className="panel" aria-label="任务">
       <div className="panel-head">
@@ -31,6 +34,11 @@ export default function TaskList({ tasks, jobs, states, filter, onFilter, onOpen
       {failed.map((job) => (
         <p key={job.id} className="notice notice-bad" role="alert">
           {JOB_NAME[job.kind] ?? '这项工作'}没做成。{job.error}
+        </p>
+      ))}
+      {skipped.map((why) => (
+        <p key={why} className="notice" role="status">
+          {SKIP_TEXT[why] ?? '有一张修复单这次跳过了。'}
         </p>
       ))}
       {tasks.length === 0 ? (

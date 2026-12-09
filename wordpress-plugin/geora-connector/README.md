@@ -10,7 +10,7 @@ A very small WordPress plugin. It lets geora put on your site only what you appr
 ## What it does
 - Adds a hidden field to each post and page. geora fills it with structured data you approved. The plugin checks that it is valid JSON, and prints it in the head of the page.
 - Prints the page description you approved. If Yoast SEO or Rank Math is active, the plugin does not print anything itself. geora writes the description into their field, so there is no double tag.
-- Answers /llms.txt from the text you approved. A real llms.txt file on your server is never replaced.
+- Answers /llms.txt from the text you approved. A real llms.txt file on your server is never replaced. With plain permalinks your server may not pass /llms.txt to WordPress, so geora asks you to change the setting or add the file yourself.
 - Does not change robots.txt. We only suggest changes to it.
 
 ## Who can change what

@@ -23,7 +23,7 @@ from shared.db.repositories import agent_jobs, tasks
 from shared.db.session import session_scope
 from tests._asgi import call
 from tests.test_customer_routes import CustomerCase
-from tests.test_fix_tickets import FakeSite, Reply, page
+from tests.test_fix_tickets import FakeSite, Reply, fake_model, page
 from worker import agent_runner
 
 
@@ -43,8 +43,8 @@ class FlowCase(CustomerCase):
         patcher = patch("api.auth.settings", self.settings)
         patcher.start()
         self.addCleanup(patcher.stop)
-        with FakeSite():
-            self.made = make_tickets("acme.example", "Acme Demo", self.one, use_model=False)
+        with FakeSite(), fake_model():
+            self.made = make_tickets("acme.example", "Acme Demo", self.one, use_model=True)
         self.org = next(t for t in self.made["tickets"] if t["type"] == ORGANIZATION)
         self.meta = next(t for t in self.made["tickets"] if t["type"] == META)
 
@@ -122,6 +122,19 @@ class WorkerMakesTicketsTests(FlowCase):
             results = [j.result for j in session.scalars(select(AgentJob).order_by(AgentJob.created_at))]
         self.assertEqual(results[0]["added"], len(self.made["tickets"]))
         self.assertEqual((results[1]["added"], results[1]["existing"]), (0, len(self.made["tickets"])))
+
+    def test_a_run_without_a_model_says_what_it_left_out_and_is_not_kept_for_the_day(self):
+        without = {**self.made, "skipped": [{"type": META, "page_url": "https://acme.example/", "why": "no_model"}]}
+        with patch("agent.fix_tickets.make_tickets", return_value=without) as run:
+            self.queue()
+            self.assertEqual(self.work(), "done")
+            self.queue()
+            self.assertEqual(self.work(), "done")
+        self.assertEqual(run.call_count, 2, "the team can ask again once the model works")
+        self.assertEqual(count(Task), len(self.made["tickets"]), "and the tickets still exist once")
+        with session_scope() as session:
+            result = session.scalars(select(AgentJob.result).order_by(AgentJob.created_at)).first()
+        self.assertEqual(result["skipped"], without["skipped"])
 
     def test_a_site_that_does_not_open_fails_the_job_with_one_plain_sentence_and_makes_nothing(self):
         self.queue()

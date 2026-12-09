@@ -1,0 +1,70 @@
+name: WordPress end to end
+
+# The real plugin on a real WordPress (dev/wordpress/e2e.py). It needs no key: the model is replaced by fixed sentences.
+# It runs when the plugin, the fix tickets or the WordPress code change, and once a week for what changes around them.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "wordpress-plugin/**"
+      - "backend/agent/fix_*"
+      - "backend/agent/connectors/wordpress.py"
+      - "backend/shared/wordpress*"
+      - "backend/shared/db/repositories/wordpress.py"
+      - "dev/wordpress/**"
+      - "scripts/wp-dev.sh"
+      - ".github/workflows/wordpress-e2e.yml"
+  schedule:
+    - cron: "17 6 * * 1"  # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: wordpress end to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: geora_app
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: geora_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U geora_app -d geora_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      GEORA_ENV: test
+      DATABASE_URL: postgresql+psycopg://geora_app:ci_only_password@localhost:5432/geora_test
+      TEST_DATABASE_URL: postgresql+psycopg://geora_app:ci_only_password@localhost:5432/geora_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.13"
+
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Start a fresh WordPress with the plugin
+        run: scripts/wp-dev.sh reset
+
+      - name: Run the end to end, with the front page as the list of posts
+        run: python dev/wordpress/e2e.py
+
+      - name: Show the logs of WordPress when something failed
+        if: failure()
+        run: docker compose -p geora-wp logs --tail 100 wordpress
+
+      - name: Remove the containers and their data
+        if: always()
+        run: docker compose -p geora-wp --profile tools --env-file .dev/wp.env -f dev/wordpress/docker-compose.yml down -v
