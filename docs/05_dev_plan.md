@@ -1,6 +1,6 @@
 # Development plan
 
-Rewritten after pull request #77, updated for #78 and #79. Update this file after every merged pull request (`CLAUDE.md`). The older long plan
+Rewritten after pull request #77, updated for #78 to #81. Update this file after every merged pull request (`CLAUDE.md`). The older long plan
 (weeks, old P1 to P10, the first progress table) was removed: what it said is in the git history, and the pull
 requests below hold the detail.
 
@@ -27,6 +27,7 @@ One line for each task. The numbers are pull requests. Work that is not a number
 - T2.4 Draft writer: #46, #47, #49
 - T2.5 Approval page: #48, #53
 - T2.6 WordPress publish connector: #50
+- T3.2 Technical fix line, first version, with the WordPress plugin: #80, #81. Tickets for internal links moved to after the launch.
 - T4.1 Login and workspaces: #75, #76
 - T4.2 Abuse protection and daily caps: #66, #68, #70
 - T4.8 Tiered question sets and the names rule: #54, #55, #56, #69, #71, #72
@@ -57,7 +58,6 @@ By task number. The detail of each task is below the list. Phase 3 and later is 
 
 Needed for the launch:
 
-- T3.2 Technical fix line, first version. Needed for the launch.
 - T3.4 Shared industry answers and page cache (stretch).
 - T4.3 Privacy policy and terms.
 - T4.4 Docker and VPS deployment.
@@ -110,18 +110,6 @@ After the launch:
   filter by relevance, so it stays fixed and free; an approver can also reject an unrelated task.
 - **Depends on.** T1.5, T2.1, T2.4, and the stored answers of T3.4 for a cheap run.
 
-### T3.2 Technical fix line, first version (size M, needed for the launch)
-- **Goal.** Produce change tickets for schema, meta tags, `llms.txt` and internal links, in plain words,
-  through approval. Opening a GitHub pull request is not in this version. Tickets for internal links moved to after the
-  launch (2026-12-08).
-- **Accept when.** For geora's own site the tickets list each file or page, the exact change and the
-  reason; each ticket goes through approval; nothing is changed on the site automatically.
-- **Also.** A very small WordPress plugin that registers the custom fields for the schema data and prints the
-  JSON-LD in the page. The publish connector (T2.6) cannot put schema into a page by itself, so this plugin does
-  it. Decided 2026-12-01.
-- **Cost.** Build: M. Run: small; mostly code checks and DeepSeek, cents per site [ASSUMPTION].
-- **Depends on.** T2.1.
-
 ### T3.4 Shared industry answers and page cache (size M, stretch)
 - **Goal.** Store the 15 answers per category per day and the cited pages for 7 days, and recalculate a
   result from stored data. (Old P5.) This lowers Perplexity and fetch cost and makes T3.1 cheap.
@@ -165,6 +153,8 @@ After the launch:
 - **Also.** geora's own website is WordPress, on the same Hetzner server as geora (decided 2026-12-08). Caddy splits by domain: the main
   domain goes to WordPress and the app subdomain goes to geora. WordPress installs security updates by itself, has only the plugins it
   needs, limits sign in to its admin pages and uses strong passwords.
+- **Also.** The image of the api must contain the `wordpress-plugin/` folder, because the plugin download is built from it. The health
+  check confirms that the plugin zip is not empty (decided 2026-12-08).
 - **Cost.** Build: M. Run: the VPS, about 5 to 10 euro a month [ASSUMPTION].
 - **Depends on.** T1.4, T1.5.
 
