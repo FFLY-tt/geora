@@ -18,6 +18,7 @@ What never changes:
 verify() reads the live page again after the customer changed it and says whether the change is there.
 """
 
+import hashlib
 import html
 import json
 import logging
@@ -309,12 +310,30 @@ def _script(data: dict) -> str:
     return f'<script type="application/ld+json">\n{body}\n</script>'
 
 
-def _before(summary: str, page: Fetched) -> dict:
-    return {"summary": summary, "checked_at": page.fetched_at, "status_code": page.status}
+def _evidence(value) -> str:
+    """
+    The fingerprint of what was found wrong. A ticket the customer rejected is made again only when this changes
+    (tasks.create_ticket), so it holds only what bears on the problem, never the whole page: dates and tokens in a page change all
+    the time, and a rejected ticket would come back for nothing.
+    """
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def _type_names(soup: BeautifulSoup | None) -> list[str]:
+    """The kinds of data a page has, sorted. Their values are left out, because plugins write dates into them."""
+    names = set()
+    for block in json_ld_blocks(soup):
+        kinds = block.get("@type")
+        names.update(k for k in (kinds if isinstance(kinds, list) else [kinds]) if isinstance(k, str))
+    return sorted(names)
+
+
+def _before(summary: str, page: Fetched, seen) -> dict:
+    return {"summary": summary, "checked_at": page.fetched_at, "status_code": page.status, "evidence": _evidence(seen)}
 
 
 def _ticket(kind: str, page: Fetched, **fields) -> Ticket:
-    before = _before(fields.pop("before_text"), page)
+    before = _before(fields.pop("before_text"), page, fields.pop("seen"))
     fields.setdefault("why", DEFAULT_WHY[kind])
     fields.setdefault("left_out", [])
     return Ticket(type=kind, page_url=page.url, title=TITLES[kind], before=before, **fields)
@@ -327,7 +346,7 @@ def _organization(home: Fetched, company_name: str) -> Ticket | None:
     fields = {k: data[k] for k in ("name", "url", "logo", "sameAs") if k in data}
     return _ticket(
         ORGANIZATION, home, what_changes="Add a short block of data to the head of this page. It lists your company name, your website address, your logo and your social profiles.",
-        before_text="No data about your company was found on this page.", code=_script(data), code_language="html",
+        before_text="No data about your company was found on this page.", seen=_type_names(home.soup), code=_script(data), code_language="html",
         how_to_apply=HOW_TO_APPLY_HEAD, expected={"kind": "json_ld", "ld_types": sorted(_ORGANIZATION_TYPES), "fields": fields},
     )
 
@@ -346,7 +365,7 @@ def _product(page: Fetched, company_name: str, facts: list[facts_repo.Fact]) -> 
     return _ticket(
         PRODUCT, page,
         what_changes="Add a short block of data to the head of this page. It names your product, says what it is and links it to this page." + (" It also gives the price from your facts." if offer else ""),
-        before_text="No data about your product was found on this page.", code=_script(data), code_language="html",
+        before_text="No data about your product was found on this page.", seen=[_type_names(page.soup), _norm(description)], code=_script(data), code_language="html",
         how_to_apply=HOW_TO_APPLY_HEAD, expected={"kind": "json_ld", "ld_types": sorted(_PRODUCT_TYPES), "fields": fields}, left_out=[left_out] if left_out else [],
     )
 
@@ -364,7 +383,7 @@ def _faq(page: Fetched) -> Ticket | None:
     return _ticket(
         FAQ, page,
         what_changes=f"Add a short block of data to the head of this page. It repeats the {len(pairs)} questions and answers that are already on the page, word for word.",
-        before_text=f"The page shows {len(pairs)} questions and answers, but nothing that marks them as questions and answers.", code=_script(data), code_language="html",
+        before_text=f"The page shows {len(pairs)} questions and answers, but nothing that marks them as questions and answers.", seen=[_type_names(page.soup), pairs], code=_script(data), code_language="html",
         how_to_apply=HOW_TO_APPLY_HEAD, expected={"kind": "faq", "pairs": pairs},
     )
 
@@ -404,7 +423,7 @@ def _meta_ticket(page: Fetched, problem: str, description: str, check: dict | No
     code = f'<meta name="description" content="{html.escape(description, quote=True)}">'
     return _ticket(
         META, page, what_changes="Set the short description of this page to the text we wrote for you. Search results and AI tools read it.",
-        before_text=problem, code=code, code_language="html", how_to_apply=HOW_TO_APPLY_HEAD, expected={"kind": "meta", "description": description},
+        before_text=problem, seen=_norm(_meta_description(page.soup) or ""), code=code, code_language="html", how_to_apply=HOW_TO_APPLY_HEAD, expected={"kind": "meta", "description": description},
         proposal=description, check=check,
     )
 
@@ -414,7 +433,7 @@ def _llms(home: Fetched, company_name: str) -> Ticket:
     address = f"{_origin(home.url)}/llms.txt"
     return _ticket(
         LLMS, home, what_changes="Add a plain text file called llms.txt at the top level of your website. It lists your main pages with one line about each.",
-        before_text="Your website has no llms.txt file.", code=content, code_language="text", how_to_apply=HOW_TO_APPLY_LLMS,
+        before_text="Your website has no llms.txt file.", seen="no llms.txt", code=content, code_language="text", how_to_apply=HOW_TO_APPLY_LLMS,
         expected={"kind": "llms", "address": address, "content": content},
     )
 
@@ -430,7 +449,7 @@ def _robots(home: Fetched, robots_text: str) -> Ticket | None:
     return _ticket(
         ROBOTS, home,
         what_changes=f"Your robots.txt file stops these AI crawlers from reading your site: {names}. If you did this on purpose, please reject this ticket. If not, replace their part of the file with the lines below.",
-        before_text=f"The file blocks these crawlers: {names}.", code="\n".join(lines).strip(), code_language="text", how_to_apply=HOW_TO_APPLY_ROBOTS,
+        before_text=f"The file blocks these crawlers: {names}.", seen=sorted(blocked), code="\n".join(lines).strip(), code_language="text", how_to_apply=HOW_TO_APPLY_ROBOTS,
         expected={"kind": "robots", "agents": blocked, "address": f"{_origin(home.url)}/robots.txt"},
     )
 

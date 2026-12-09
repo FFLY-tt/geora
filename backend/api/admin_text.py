@@ -137,7 +137,7 @@ EXACT = {
     "A service we need refused our request, so the round stopped. Please check the settings.": "需要用的服务拒绝了请求，所以这一轮停了。请检查设置。",
     "This customer has used the monthly limit for calls. The round stopped.": "这个客户这个月的调用已到上限。这一轮停了。",
     "The work did not finish after several tries. Please try again later.": "这项工作试了好几次都没做完。请稍后再试。",
-    "A fix ticket cannot be edited. A rejected or finished ticket is not made again.": "修复单不能手动改。退回或已完成的修复单不会重新生成。",
+    "A fix ticket cannot be edited. You can reject it.": "修复单不能手动改。可以退回。",
     "We could not open your website. Please check the address and try again.": "打不开这家公司的网站。请检查网址再试。",
     "This company has no website address yet.": "这家公司还没有网址。",
     "This change is not approved.": "这项修改还没有批准。",

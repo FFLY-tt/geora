@@ -40,7 +40,7 @@ NEED_FACTS = "Fill in or remove every missing fact before approving."
 NEED_FRESH_CHECK = "The facts of this draft have not been checked since it was changed. Check them again first."
 ASKED_OPEN = "The customer asked for changes. Answer the request before this draft is decided."
 NEED_CHANGE_FIRST = "Change the draft first. The customer asked for changes."
-TICKET_NOT_EDITABLE = "A fix ticket cannot be edited. A rejected or finished ticket is not made again."
+TICKET_NOT_EDITABLE = "A fix ticket cannot be edited. You can reject it."
 NEED_CHECK = "This draft still has claims with no fact behind them. Please confirm that you checked every one."
 
 
@@ -208,7 +208,7 @@ async def make_fix_tickets(workspace_id: int) -> dict:
     """
     Read the website of the company and make its fix tickets. A run takes one place of the day of the workspace and one of the total
     (the same limits as the other agent tools), and a second click while the first run is waiting shares it and takes no place.
-    Tickets that exist already are not made again.
+    A ticket that is still open is not made twice (tasks.create_ticket says when an ended one is made again).
     """
     await _need_workspace(workspace_id)
     key = f"make_fix_tickets:{workspace_id}"
