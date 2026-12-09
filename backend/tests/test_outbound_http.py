@@ -181,6 +181,9 @@ class _ServerTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.state = _State()
+        # The default listen queue holds 5 connections. The concurrency tests open 50 at once, so some connections were dropped
+        # and the client retried them while the first handler was still counted as in flight: sometimes 11 requests for a limit of 10.
+        ThreadingHTTPServer.request_queue_size = 128
         cls.server = ThreadingHTTPServer((LOOPBACK, 0), _make_handler(cls.state))
         cls.server.daemon_threads = True
         cls.port = cls.server.server_address[1]
@@ -473,7 +476,10 @@ class ConcurrencyTests(_ServerTestCase):
             return client.post(self.url("/hold-post"), provider=provider, json={}).status_code
 
         with ThreadPoolExecutor(max_workers=count) as pool:
-            return list(pool.map(one, range(count)))
+            statuses = list(pool.map(one, range(count)))
+        # A retry would count one request twice, so the test must see that none happened.
+        self.assertEqual(self.sleeps, [])
+        return statuses
 
     def test_fifty_requests_at_once_stay_under_the_provider_limit(self):
         statuses = self._run_many(self.client(web_concurrency=4, per_host_concurrency=50))
