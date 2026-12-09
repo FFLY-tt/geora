@@ -14,6 +14,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from agent import fix_tickets
 from agent.connectors import wordpress
@@ -68,6 +69,9 @@ class FakePlugin:
                     return self.send(401, {"code": "rest_forbidden"})
                 if site.fail_with:
                     return self.send(site.fail_with.pop(0), {"code": "oops"})
+                if site.permalinks == "":  # a server with plain links has no /wp-json and answers only on ?rest_route=
+                    path = unquote(parse_qs(urlsplit(self.path).query).get("rest_route", [""])[0])
+                    path = f"/wp-json{path}" if path else ""
                 if not site.installed or not path.startswith("/wp-json/geora/v1/"):
                     return self.send(404, {"code": "rest_no_route"})
                 route = path.rsplit("/", 1)[1]

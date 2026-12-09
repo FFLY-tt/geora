@@ -287,6 +287,19 @@ class ModelTests(MakeTicketsTests):
         self.assertNotIn(META, by_type(made))
         self.assertEqual({s["why"] for s in made["skipped"]}, {"no_model"})
 
+    def test_a_page_with_almost_no_text_is_not_given_to_the_model(self):
+        asked = []
+
+        def keep(system, user):
+            asked.append(user)
+            return {"reasons": {}, "description": WRITTEN}
+        empty = page("", NAV + '<div id="app"></div>')
+        with patch("agent.fix_tickets._ask", keep), patch("agent.fix_tickets.fact_check.check_claims", return_value={"claims": [], "flagged": [], "method_version": "v1"}), \
+                FakeSite({"https://acme.example/": Reply(empty)}):
+            made = make_tickets("acme.example", "Acme Demo", self.workspace_id, use_model=True)
+        self.assertIn(("https://acme.example/", "no_text"), {(s["page_url"], s["why"]) for s in made["skipped"]})
+        self.assertFalse([u for u in asked if "Address: https://acme.example/\n" in u])
+
     def test_the_model_reads_the_page_without_its_menus_and_skip_link(self):
         asked = []
 

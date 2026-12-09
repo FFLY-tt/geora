@@ -34,6 +34,7 @@ export const JOB_TEXT = {
 export const SKIP_TEXT = {
   no_model: '没有模型，页面描述这次跳过。',
   not_usable: '模型写的页面描述没通过检查，这次跳过。',
+  no_text: '页面上能读到的文字太少，页面描述这次跳过。',
   thin: '网站上能读到的内容太少，llms.txt 这次不出单。',
 }
 

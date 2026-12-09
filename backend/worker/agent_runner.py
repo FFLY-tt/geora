@@ -183,7 +183,8 @@ def make_fix_tickets_job(job: agent_jobs.AgentJobView) -> dict:
     """
     Read the website of a workspace and make its fix tickets (agent/fix_tickets.py). The tickets are ready for the customer when they
     are stored. Safe to repeat: the tickets of one page and type exist once (source key), and the made tickets are kept for a day,
-    so a retry of the job opens no page again and asks the model for nothing twice.
+    so a retry of the job opens no page again and asks the model for nothing twice. A run that had no model is the exception: it is
+    not kept, so a later run reads the site again.
     """
     with session_scope() as session:
         workspace = session.get(Workspace, job.workspace_id)

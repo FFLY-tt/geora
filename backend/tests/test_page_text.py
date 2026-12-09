@@ -4,6 +4,7 @@ are pages of the local WordPress of scripts/wp-dev.sh, with styles and scripts r
 site name reached a live description in the end to end run.
 """
 
+import time
 import unittest
 from pathlib import Path
 
@@ -63,6 +64,25 @@ class BoilerplateTests(unittest.TestCase):
     def test_a_wrapper_with_a_menu_like_name_around_the_whole_page_stays(self):
         self.assertEqual(clean('<div class="has-menu"><main><h1>Plans</h1><p>Body.</p></main></div>'), "Plans Body.")
         self.assertEqual(clean('<form id="aspnet"><h1>Plans</h1><p>Body.</p></form>'), "Plans Body.")
+
+    def test_wrappers_and_sections_without_a_main_heading_keep_their_text(self):
+        words = "We plan work for small teams."
+        for wrapper in ('<form id="aspnetForm"><h2>Plans</h2><p>{}</p></form>', '<div class="site-wrapper has-nav"><p>{}</p></div>',
+                        '<div class="page-with-side-menu">{} <a href="/a">More</a></div>', '<div class="gdpr-enabled"><p>{}</p></div>',
+                        '<div id="wrapper" class="cmplz-optin"><p>{}</p></div>', '<section id="gdpr"><p>{}</p></section>',
+                        '<div class="gdpr-compliance-content">{}</div>'):
+            self.assertIn(words, clean(wrapper.format(words)), wrapper)
+
+    def test_a_question_on_a_button_stays_and_other_buttons_go(self):
+        self.assertEqual(clean("<button>Can I cancel?</button><div>Yes.</div><button>Buy now</button>"), "Can I cancel? Yes.")
+
+    def test_a_search_form_goes(self):
+        self.assertEqual(clean('<form><label>Search</label><input><button>Go</button></form><p>Body.</p>'), "Body.")
+
+    def test_thousands_of_links_to_the_same_page_are_quick(self):
+        started = time.monotonic()
+        clean('<a href="#z">link</a>' * 8000)
+        self.assertLess(time.monotonic() - started, 20)
 
     def test_the_header_of_an_article_keeps_its_title(self):
         self.assertEqual(clean("<article><header><h2>A story</h2></header><p>Body.</p></article>"), "A story Body.")

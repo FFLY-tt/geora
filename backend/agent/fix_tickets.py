@@ -79,6 +79,7 @@ MIN_LLMS_ENTRIES = 2
 SKIP_NO_MODEL = "no_model"
 SKIP_NOT_USABLE = "not_usable"
 SKIP_THIN = "thin"
+SKIP_NO_TEXT = "no_text"
 
 _ORGANIZATION_TYPES = {"Organization", "Corporation", "LocalBusiness", "NGO", "OnlineBusiness", "EducationalOrganization"}
 _PRODUCT_TYPES = {"SoftwareApplication", "WebApplication", "MobileApplication", "Product"}
@@ -511,7 +512,11 @@ def write_description(page: Fetched, company_name: str, facts: list[facts_repo.F
 
 
 def _description_for(page: Fetched, company_name: str, workspace_id: int, facts: list[facts_repo.Fact], skill_body: str | None) -> tuple[str, dict] | str:
-    """(the description the model wrote, its fact check) for a page, or why there is none: SKIP_NO_MODEL or SKIP_NOT_USABLE."""
+    """(the description the model wrote, its fact check) for a page, or why there is none: one of the SKIP_ reasons."""
+    # A model that is given almost nothing makes the rest up, so it is not asked.
+    if len(_page_text(page, company_name)) < META_PROPOSAL_MIN:
+        logger.info("Fix tickets: workspace %s: a page has too little text for a description, no ticket for it", workspace_id)
+        return SKIP_NO_TEXT
     if skill_body is None:
         return SKIP_NO_MODEL
     try:
