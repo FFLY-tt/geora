@@ -38,9 +38,11 @@ services:
       CADDY_GLOBAL: ${CADDY_GLOBAL:-}
       ADMIN_DOOR_RANGES: ${ADMIN_DOOR_RANGES:-private_ranges}
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      # IPv4 only, on purpose: through the IPv6 proxy of Docker a connection from the internet can look like a private address,
+      # and that would open the admin door (see the Caddyfile). Cloudflare reaches the server over IPv4.
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+      - "0.0.0.0:443:443/udp"
     volumes:
       - caddy_data:/data
       - caddy_config:/config

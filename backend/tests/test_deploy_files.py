@@ -80,7 +80,7 @@ class CaddyfileTests(unittest.TestCase):
     def test_nothing_listens_on_the_host_except_the_web_ports(self):
         compose = (DEPLOY / "docker-compose.prod.yml").read_text()
         ports = re.findall(r'^\s+- "([^"]+:\d+(?:/udp)?)"\s*$', compose, re.M)
-        self.assertEqual(sorted(ports), ["443:443", "443:443/udp", "80:80"])
+        self.assertEqual(sorted(ports), ["0.0.0.0:443:443", "0.0.0.0:443:443/udp", "0.0.0.0:80:80"])
 
 
 class ScriptTests(unittest.TestCase):

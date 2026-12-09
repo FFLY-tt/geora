@@ -40,15 +40,17 @@ pg_dump -Fc --no-owner --no-privileges | age -r "$BACKUP_AGE_PUBLIC_KEY" > "$WOR
   || fail "the dump of the geora database failed"
 
 # 2. WordPress database. --single-transaction gives one consistent picture without locking the site.
-if [ -n "${MYSQL_HOST:-}" ]; then
+[ -n "${MYSQL_HOST:-}" ] || fail "MYSQL_HOST is not set"
+[ -d /wordpress/wp-content ] || fail "the files of WordPress are not mounted"
+if true; then
   mariadb-dump --host="$MYSQL_HOST" --user=root --single-transaction --routines --databases wordpress \
     | gzip -9 | age -r "$BACKUP_AGE_PUBLIC_KEY" > "$WORK/wordpress-db-$STAMP.sql.gz.age" \
     || fail "the dump of the WordPress database failed"
 fi
 
 # 3. The files of WordPress: uploads, plugins and themes (not the core, which comes from the image).
-if [ -d /wordpress/wp-content ]; then
-  tar -C /wordpress -czf - wp-content wp-config.php 2>/dev/null | age -r "$BACKUP_AGE_PUBLIC_KEY" > "$WORK/wordpress-files-$STAMP.tar.gz.age" \
+if true; then
+  tar -C /wordpress -czf - wp-content wp-config.php | age -r "$BACKUP_AGE_PUBLIC_KEY" > "$WORK/wordpress-files-$STAMP.tar.gz.age" \
     || fail "the archive of the WordPress files failed"
 fi
 

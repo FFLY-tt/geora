@@ -486,6 +486,10 @@ def _check_production_settings(config: "Settings") -> None:
     if not running_in_production():
         return
     problems = production_problems(config)
+    try:  # the Turnstile pair and the salt, so the owner sees every missing thing in one message
+        _check_abuse_settings(config.turnstile_site_key, config.turnstile_secret_key, config.ip_hash_salt)
+    except ValueError as error:
+        problems.append(str(error))
     if problems:
         raise ValueError("The production settings are not complete. " + "; ".join(problems))
 
@@ -545,5 +549,5 @@ def _load_settings() -> Settings:
 
 # Single shared instance imported by every other module.
 settings = _load_settings()
+_check_production_settings(settings)  # in production this also runs _check_abuse_settings
 _check_abuse_settings(settings.turnstile_site_key, settings.turnstile_secret_key, settings.ip_hash_salt)
-_check_production_settings(settings)

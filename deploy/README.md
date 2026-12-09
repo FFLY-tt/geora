@@ -17,9 +17,11 @@
 
 - 主域名和 www 是官网。`app.` 开头的子域名是 geora 本身。
 - `/admin` 不对公网开放，只能走 SSH 隧道（见第 8 节）。
+- 钥匙文件只在恢复的那几分钟放在服务器上，用完立刻删。R2 的访问密钥有删除权限：偷到服务器的人可以删掉备份，所以 R2 存储桶要再设一条「14 天后自动删除」的规则，并且不要把密钥给别处用。
+- 服务器的防火墙（ufw）只开 22、80、443。Docker 只在 IPv4 上开 80 和 443，这是故意的。
 - 每月固定成本：服务器大约 5 到 10 欧元。R2 备份在免费额度内。
 
-文件都在 `deploy/`：`Dockerfile`、`Caddyfile`、`docker-compose.prod.yml`、`.env.production.example`、`deploy.sh`、`backup/`。
+文件都在 `deploy/`。在服务器上用 `deploy/dc.sh` 代替长长的 docker compose 命令，它会带上设置文件和正确的镜像版本。文件有：`Dockerfile`、`Caddyfile`、`docker-compose.prod.yml`、`.env.production.example`、`deploy.sh`、`backup/`。
 
 ## 2. 在你的 Mac 上先试一遍（不花钱，不碰真服务器）
 
@@ -97,11 +99,11 @@ deploy/deploy.sh --no-migrate
 「服务器」：
 
 ```
-docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml ps
+deploy/dc.sh ps
 ```
 
 ```
-docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml logs --tail 100 api
+deploy/dc.sh logs --tail 100 api
 ```
 
 把 `api` 换成 `worker`、`caddy`、`backup`、`postgres`、`wordpress` 看别的。每条日志带诊断编号，可以顺着一个诊断查。
@@ -122,7 +124,7 @@ docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.y
 手动备份一次：「服务器」：
 
 ```
-docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml exec backup /usr/local/bin/backup.sh
+deploy/dc.sh exec backup /usr/local/bin/backup.sh
 ```
 
 **恢复（永远恢复到一个新数据库，不会碰正在用的）。** 钥匙文件在你的 Mac 上，先传到服务器的临时位置，用完就删：
@@ -136,13 +138,13 @@ scp geora-backup.key 你的用户@服务器:/tmp/age.key
 「服务器」，看有哪些备份：
 
 ```
-docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml run --rm --no-deps -v /tmp/age.key:/restore/age.key:ro backup /usr/local/bin/restore.sh list
+deploy/dc.sh run --rm --no-deps --user root -v /tmp/age.key:/restore/age.key:ro backup /usr/local/bin/restore.sh list
 ```
 
 恢复 geora 数据库（文件名从上面的列表里复制，新库名自己起，例如 `geora_restored`）：
 
 ```
-docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml run --rm --no-deps -v /tmp/age.key:/restore/age.key:ro backup /usr/local/bin/restore.sh geora <文件名> geora_restored
+deploy/dc.sh run --rm --no-deps --user root -v /tmp/age.key:/restore/age.key:ro backup /usr/local/bin/restore.sh geora <文件名> geora_restored
 ```
 
 恢复官网数据库同理，把 `geora` 换成 `wordpress`，新库名例如 `wp_restored`。
@@ -150,7 +152,7 @@ docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.y
 看恢复出来的东西对不对：
 
 ```
-docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml exec postgres psql -U geora_app -d geora_restored -c "SELECT count(*) FROM workspaces"
+deploy/dc.sh exec postgres psql -U geora_app -d geora_restored -c "SELECT count(*) FROM workspaces"
 ```
 
 用完删掉钥匙：

@@ -59,6 +59,13 @@ class ProductionStartTests(unittest.TestCase):
         with patch.dict(os.environ, {"GEORA_ENV": "development"}):
             config._check_production_settings(Settings(perplexity_api_key=None, deepseek_api_key=None))
 
+    def test_the_turnstile_and_salt_problems_come_in_the_same_message(self):
+        with patch.dict(os.environ, {"GEORA_ENV": "production"}), self.assertRaises(ValueError) as caught:
+            config._check_production_settings(Settings(perplexity_api_key=None, deepseek_api_key=None))
+        message = str(caught.exception)
+        self.assertIn("TURNSTILE_SITE_KEY", message)
+        self.assertIn("SECRETS_KEY", message)
+
     def test_the_message_has_no_value_of_a_secret(self):
         with patch.dict(os.environ, {"GEORA_ENV": "production"}), self.assertRaises(ValueError) as caught:
             config._check_production_settings(_complete(contact_url="", secrets_key=None))

@@ -23,6 +23,7 @@ step "2/5 Start the databases"
 "${COMPOSE[@]}" up -d postgres mariadb
 "${COMPOSE[@]}" up -d --wait postgres mariadb
 
+FIRST_DEPLOY=0
 if [ "$MIGRATE" = 1 ]; then
   step "3/5 Back up first"
   # A first deploy has no tables yet: there is nothing to save, and the backup table does not exist.
@@ -30,9 +31,15 @@ if [ "$MIGRATE" = 1 ]; then
     "${COMPOSE[@]}" run --rm backup /usr/local/bin/backup.sh
   else
     echo "No tables yet. Skipped."
+    FIRST_DEPLOY=1
   fi
   step "4/5 Migrate the database"
   "${COMPOSE[@]}" run --rm migrate
+  if [ "$FIRST_DEPLOY" = 1 ]; then
+    # The health check fails while there is no good backup, so the first one is made now that the table exists.
+    echo "First deploy: the first backup, so that the health check can say ok."
+    "${COMPOSE[@]}" run --rm backup /usr/local/bin/backup.sh
+  fi
 else
   step "3/5 and 4/5 Skipped: --no-migrate"
 fi
