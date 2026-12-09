@@ -558,6 +558,29 @@ one question out of fifteen fails. A question that fails alone should cost one m
 **Not chosen.** Asking the whole set again when one question fails (the cost and the time of the first design). A longer limit for the request
 (the browser still waits). Keeping the empty places out of the draft (the checks would not say what is missing).
 
+## D36. One server, docker compose, and /admin behind an SSH tunnel
+
+**Decision.** geora runs on one Hetzner cloud server (Ubuntu 24.04, 2 vCPU and 4 GB, in Ashburn or Hillsboro). Docker compose runs caddy, the api,
+the worker, postgres 16, and WordPress with MariaDB for geora's own website. The api and the worker are one image with two start commands, run as
+a user that is not root. Containers never migrate when they start: `deploy/deploy.sh` backs up, then runs `alembic upgrade head` as its own step.
+Caddy splits by name: the main domain and www go to WordPress, the app subdomain goes to geora, and only a list of routes is open there (the free
+diagnosis, share links, sign in, `/api/me`, the customer pages). Cloudflare is in front (orange cloud, SSL Full strict). Caddy believes
+`CF-Connecting-IP` only from Cloudflare's address ranges and gives the api one clean `X-Forwarded-For`, so `TRUST_FORWARDED_FOR=true` is safe.
+`/admin`, `/api/admin`, the queue and the agent tools answer only to a connection that comes from a private address, which is what an SSH tunnel
+to the server's port 443 looks like. The check is on the address of the connection, so a visitor cannot write it. The production start check
+(`shared/config.py`, `production_problems`) lists every missing setting at once. The backup is a nightly dump of both databases and the files of
+WordPress, encrypted with an age public key (the private key never sits on the server), sent to Cloudflare R2 and kept 14 days. Every run writes a
+row in `backup_runs`, and `/api/health` fails with "backup is too old" after 36 hours without a good one. Decided 2026-12-09.
+
+**Reason.** One small server is enough for the first customers and costs about 5 to 10 euro a month. Separate containers keep a bug in one part from
+taking down the others. The first plan was a second caddy port on 127.0.0.1 for `/admin`, but the sign in cookie belongs to the app address and the
+admin token is off in production, so nobody could sign in there. Serving `/admin` on the app address for private connections only keeps one login and
+needs no change in the api. An encrypted backup with a public key means a stolen server cannot read the old backups.
+
+**Not chosen.** Migrating when a container starts (two containers could migrate at once, and a bad migration would run before any backup). A second
+admin port on localhost (no login possible there). The admin token in production (it is a password that can leak). Backups with a key kept on the
+server (one theft would give both). Kubernetes or a managed database (cost and work are far above what the first customers need).
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.
