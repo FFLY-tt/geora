@@ -9,11 +9,11 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from shared import task_states
-from shared.db.models import Approval, ChangeRequest, Task, TaskLog, TaskStep, TaskVersion
+from shared.db.models import TASK_SOURCE_KEY_WHERE, Approval, ChangeRequest, Task, TaskLog, TaskStep, TaskVersion
 from shared.db.session import session_scope
 
 logger = logging.getLogger(__name__)
@@ -298,7 +298,7 @@ def create_planned(workspace_id: int, planned: list[dict]) -> tuple[list[TaskVie
                     id=task_id, workspace_id=workspace_id, kind=item["kind"], title=item["title"], content=item["content"],
                     status=task_states.PROPOSED, source_key=item["source_key"],
                 ).on_conflict_do_nothing(
-                    index_elements=["workspace_id", "source_key"], index_where=Task.source_key.isnot(None)
+                    index_elements=["workspace_id", "source_key"], index_where=text(TASK_SOURCE_KEY_WHERE)
                 ).returning(Task)
             ).first()
             if row is not None:
@@ -307,24 +307,69 @@ def create_planned(workspace_id: int, planned: list[dict]) -> tuple[list[TaskVie
     return added, len(planned) - len(added)
 
 
+# A ticket in one of these states has ended. The same states are left out of the unique index (models.TASK_SOURCE_KEY_WHERE).
+ENDED_TICKET_STATES = (task_states.VERIFIED, task_states.MEASURED, task_states.REJECTED, task_states.FAILED)
+CAME_BACK = "Came back: "
+
+
+def _moment(value) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _remake(previous: Task, content: dict) -> tuple[bool, bool]:
+    """
+    (make a new ticket?, did the problem come back?) after the last ticket for the same page and type ended.
+    - verified: yes, when the problem was seen after the check passed. An older reading (the kept tickets of the day) does not count.
+    - rejected: yes only when what we found is different now. The same finding stays rejected, because the customer decided.
+    - failed: yes.
+    """
+    old = (previous.content or {}).get("ticket") or {}
+    before = (content.get("ticket") or {}).get("before") or {}
+    if previous.status == task_states.REJECTED:
+        was = (old.get("before") or {}).get("evidence")
+        return bool(was and before.get("evidence") and was != before["evidence"]), False
+    if previous.status in (task_states.VERIFIED, task_states.MEASURED):
+        passed, seen = _moment((old.get("verification") or {}).get("checked_at")), _moment(before.get("checked_at"))
+        later = passed is not None and seen is not None and seen > passed
+        return later, later
+    return True, False
+
+
 def create_ticket(workspace_id: int, kind: str, title: str, content: dict, source_key: str) -> TaskView | None:
     """
-    Add one fix ticket that is ready for the customer (awaiting approval), in one step. A ticket whose source_key already exists in the
-    workspace is not added again (None), even when two runs go at once: a unique index decides. The log keeps the same moves as a task
-    that was written by hand, so its history reads the same.
+    Add one fix ticket that is ready for the customer (awaiting approval), in one step. None when nothing is added: a ticket for the
+    same page and type is still open, or the last one ended and there is no reason to ask again (_remake). A problem that came back
+    after it was verified gets a title that says so. Two runs at once add one ticket: the unique index decides. The log keeps the
+    same moves as a task that was written by hand, so its history reads the same.
     """
     if not isinstance(workspace_id, int) or isinstance(workspace_id, bool):
         raise ValueError("A task must belong to a workspace")
     task_id = str(uuid.uuid4())
     with session_scope() as session:
+        # The rows are locked, so a check that passes at the same moment cannot slip between this reading and the insert.
+        earlier = session.scalars(
+            select(Task).where(Task.workspace_id == workspace_id, Task.source_key == source_key).order_by(Task.created_at, Task.id).with_for_update()
+        ).all()
+        if any(row.status not in ENDED_TICKET_STATES for row in earlier):
+            return None
+        if earlier:
+            make, came_back = _remake(earlier[-1], content)
+            if not make:
+                return None
+            if came_back:
+                title = CAME_BACK + title
+                content = {**content, "draft": {**(content.get("draft") or {}), "title": title}}
         row = session.scalars(
             insert(Task).values(
                 id=task_id, workspace_id=workspace_id, kind=kind, title=title, content=content, status=task_states.AWAITING_APPROVAL, source_key=source_key,
-            ).on_conflict_do_nothing(index_elements=["workspace_id", "source_key"], index_where=Task.source_key.isnot(None)).returning(Task)
+            ).on_conflict_do_nothing(index_elements=["workspace_id", "source_key"], index_where=text(TASK_SOURCE_KEY_WHERE)).returning(Task)
         ).first()
         if row is None:
             return None
-        _add_log(session, task_id, "created", f"{kind} made from {source_key}", None)
+        _add_log(session, task_id, "created", f"{kind} made from {source_key}", {"after": earlier[-1].id} if earlier else None)
         for before, after in ((task_states.PROPOSED, task_states.DRAFTED), (task_states.DRAFTED, task_states.AWAITING_APPROVAL)):
             _add_log(session, task_id, "moved", f"{before} -> {after}", {"from": before, "to": after})
         return _task(row)
@@ -368,21 +413,52 @@ def record_verification(task_id: str, verification: dict) -> TaskView:
         return _task(row)
 
 
-def verified_at(task_id: str) -> datetime | None:
-    """When the change of a ticket was found on the live page: the time of the newest verified line of its log."""
+def update_ticket(task_id: str, **fields) -> TaskView:
+    """Set fields on the ticket part of a task (how it is applied, a note for the customer). Not allowed once the task is final."""
     with session_scope() as session:
-        return session.scalar(select(TaskLog.created_at).where(TaskLog.task_id == task_id, TaskLog.event == "verified").order_by(TaskLog.id.desc()).limit(1))
+        row = _locked(session, task_id)
+        ticket = dict((row.content or {}).get("ticket") or {})
+        if not ticket:
+            raise NoDraft(task_id)
+        if row.status in task_states.FINAL_STATES:
+            raise task_states.InvalidMove(task_id, row.status, "edited")
+        ticket.update(fields)
+        row.content, row.updated_at = {**(row.content or {}), "ticket": ticket}, _utcnow()
+        _add_log(session, task_id, "ticket_changed", ", ".join(sorted(fields)), None)
+        return _task(row)
+
+
+def verified_tickets(workspace_id: int, kind: str) -> list[tuple[TaskView, ApprovalView, datetime]]:
+    """
+    The tickets whose change was found on the live page, each with its approval and the time of its newest verified log line,
+    newest first. One query for all of them. A ticket without an approval or without that line is left out.
+    """
+    when = select(TaskLog.task_id, func.max(TaskLog.id).label("line")).where(TaskLog.event == "verified").group_by(TaskLog.task_id).subquery()
+    query = (
+        select(Task, Approval, TaskLog.created_at)
+        .join(Approval, Approval.task_id == Task.id)
+        .join(when, when.c.task_id == Task.id)
+        .join(TaskLog, TaskLog.id == when.c.line)
+        .where(Task.workspace_id == workspace_id, Task.kind == kind, Task.status.in_((task_states.VERIFIED, task_states.MEASURED)), Approval.decision == "approved")
+        .order_by(TaskLog.created_at.desc(), Task.id)
+    )
+    with session_scope() as session:
+        return [(_task(task), _approval(approval), at) for task, approval, at in session.execute(query)]
 
 
 # -- listing, and the versions of a draft --
 
 
-def list_for_workspace(workspace_id: int, status: str | None = None, limit: int = 200) -> list[TaskView]:
-    """The tasks of a workspace, newest change first. `status` keeps only the tasks in that state."""
+def list_for_workspace(workspace_id: int, status: str | None = None, limit: int = 200, kind: str | None = None, without_kind: str | None = None) -> list[TaskView]:
+    """The tasks of a workspace, newest change first. `status` keeps only that state, `kind` only that type, `without_kind` all other types."""
     with session_scope() as session:
         query = select(Task).where(Task.workspace_id == workspace_id)
         if status:
             query = query.where(Task.status == status)
+        if kind:
+            query = query.where(Task.kind == kind)
+        if without_kind:
+            query = query.where(Task.kind != without_kind)
         rows = session.scalars(query.order_by(Task.updated_at.desc(), Task.id).limit(limit)).all()
         return [_task(r) for r in rows]
 

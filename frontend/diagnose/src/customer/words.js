@@ -68,7 +68,15 @@ export const fixesText = (count) => (count === 1 ? '1 fix checked on your websit
 
 /** The one line that says where a fix ticket is, for the list. Empty when there is nothing to say. */
 export function stageText(ticket) {
-  if (ticket.stage === 'apply') return 'You approved this. The next step is yours: make the change, then tell us.'
+  if (ticket.stage === 'apply' && ticket.auto === 'queued') return 'You approved this. We are changing your WordPress page for you.'
+  if (ticket.stage === 'apply') return ticket.note ? `You approved this. ${ticket.note}` : 'You approved this. The next step is yours: make the change, then tell us.'
+  if (ticket.stage === 'checking' && ticket.applied_by) return ticket.problem ? ticket.problem : 'We changed your page. We are checking it now.'
   if (ticket.stage === 'checking') return ticket.problem ? ticket.problem : 'You told us it is done. We are checking your page.'
   return ''
 }
+
+export const PLUGIN_STEPS = [
+  'In your WordPress site, go to Plugins, then Add New Plugin, then Upload Plugin.',
+  'Choose the file you downloaded and press Install Now.',
+  'Press Activate. Then tell us, and we check that it works before we change anything.',
+]

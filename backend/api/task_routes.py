@@ -17,7 +17,7 @@ from sqlalchemy import select
 from api.admin_text import AdminRoute
 from api.agent_routes import give_back_places, take_places
 from api.auth import Person, acting_person, current_user, require_admin, require_task, require_workspace, token_is_valid
-from agent import draft_writer, planning
+from agent import draft_writer, fix_apply, planning
 from agent.connectors import wordpress
 from shared import secret_box, task_states
 from shared.db.models import Workspace
@@ -40,7 +40,8 @@ NEED_FACTS = "Fill in or remove every missing fact before approving."
 NEED_FRESH_CHECK = "The facts of this draft have not been checked since it was changed. Check them again first."
 ASKED_OPEN = "The customer asked for changes. Answer the request before this draft is decided."
 NEED_CHANGE_FIRST = "Change the draft first. The customer asked for changes."
-TICKET_NOT_EDITABLE = "A fix ticket cannot be edited. A rejected or finished ticket is not made again."
+TICKET_NOT_EDITABLE = "A fix ticket cannot be edited. You can reject it."
+TICKET_NOT_A_POST = "A fix ticket is not published as a post."
 NEED_CHECK = "This draft still has claims with no fact behind them. Please confirm that you checked every one."
 
 
@@ -208,7 +209,7 @@ async def make_fix_tickets(workspace_id: int) -> dict:
     """
     Read the website of the company and make its fix tickets. A run takes one place of the day of the workspace and one of the total
     (the same limits as the other agent tools), and a second click while the first run is waiting shares it and takes no place.
-    Tickets that exist already are not made again.
+    A ticket that is still open is not made twice (tasks.create_ticket says when an ended one is made again).
     """
     await _need_workspace(workspace_id)
     key = f"make_fix_tickets:{workspace_id}"
@@ -345,6 +346,8 @@ async def disconnect_wordpress(workspace_id: int) -> dict:
 async def publish_task(task_id: str) -> dict:
     """Publish an approved task to the WordPress site of its company. Pressing twice shares one job. Nothing else can publish."""
     task = await asyncio.to_thread(_task_or_404, task_id)
+    if (task.content or {}).get("ticket"):
+        raise HTTPException(status_code=409, detail=TICKET_NOT_A_POST)  # its text is code, and the plugin applies it
     if task.status == task_states.EXECUTED:
         return await asyncio.to_thread(_detail, task_id)  # already published: the answer is what was stored
     if task.status != task_states.APPROVED:
@@ -390,7 +393,11 @@ async def approve(task_id: str, body: ApproveBody, request: Request, person: Per
     team = token_is_valid(x_admin_token) or (user is not None and user.is_owner)
     if isinstance(draft, dict) and draft.get("unsupported_claims") and not (body.confirmed_unsupported_claims and team):
         raise HTTPException(status_code=422, detail=NEED_CHECK)
-    return await _decide(task_id, "approved", person, body.version)
+    result = await _decide(task_id, "approved", person, body.version)
+    approved = await asyncio.to_thread(tasks.get, task_id)
+    if approved.status == task_states.APPROVED:
+        await asyncio.to_thread(fix_apply.queue, approved)
+    return result
 
 
 @router.post("/tasks/{task_id}/reject", dependencies=TASK)

@@ -7,9 +7,10 @@ and the model is replaced. Two requests at once are tried with real threads.
 import json
 import threading
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from agent import fix_tickets
 from agent.fix_tickets import META, ORGANIZATION, make_tickets
@@ -264,12 +265,6 @@ class CustomerSeesTicketsTests(FlowCase):
         self.assertEqual(status, 422)
         self.assertEqual(tasks.get(task_id).status, task_states.AWAITING_APPROVAL)
 
-    def test_a_rejected_ticket_stays_rejected_and_is_not_made_again(self):
-        task_id = self.add()
-        self.assertEqual(self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/reject", {"version": 1, "reason": "We block them on purpose."})[0], 200)
-        self.assertIsNone(tasks.create_ticket(self.one, fix_tickets.TICKET_KIND, self.org["title"], self.org["content"], self.org["source_key"]))
-        self.assertEqual(self.home()["waiting"], [])
-
     def test_tickets_of_a_line_that_is_not_open_are_not_shown(self):
         self.add()
         with patch("agent.planning.settings", Settings(perplexity_api_key=None, deepseek_api_key=None, enabled_work_lines=("content",))):
@@ -414,6 +409,115 @@ class MarkAndCheckTests(FlowCase):
         self.assertEqual(self.home()["delivered"]["fixes"]["count"], 1)
         with self.assertRaises(task_states.InvalidMove):
             tasks.move(task_id, task_states.EXECUTED)
+
+
+class MadeAgainTests(FlowCase):
+    """When a ticket of a page has ended, a later reading may or may not make a new one."""
+
+    def later(self, item=None, evidence: str | None = None) -> dict:
+        """The same ticket as a later reading of the site would make it."""
+        item = json.loads(json.dumps(item or self.org))
+        before = item["content"]["ticket"]["before"]
+        before["checked_at"] = (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()
+        if evidence:
+            before["evidence"] = evidence
+        return item
+
+    def make(self, item):
+        return tasks.create_ticket(self.one, fix_tickets.TICKET_KIND, item["title"], item["content"], item["source_key"])
+
+    def verified(self) -> str:
+        task_id = self.add()
+        self.approve(task_id)
+        self.done(task_id)
+        with self.site_with_the_change():
+            self.work()
+        self.assertEqual(tasks.get(task_id).status, task_states.VERIFIED)
+        return task_id
+
+    def rejected(self) -> str:
+        task_id = self.add()
+        self.assertEqual(self.send(self.ana, "POST", f"/api/workspaces/{self.one}/drafts/{task_id}/reject", {"version": 1, "reason": "We block them on purpose."})[0], 200)
+        return task_id
+
+    def test_a_problem_that_comes_back_after_it_was_verified_gets_a_new_ticket_that_says_so(self):
+        old = self.verified()
+        new = self.make(self.later())
+        self.assertEqual(new.title, "Came back: " + self.org["title"])
+        home = self.home()
+        self.assertEqual([(w["id"], w["title"]) for w in home["waiting"]], [(new.id, new.title)])
+        self.assertEqual([f["id"] for f in home["delivered"]["fixes"]["items"]], [old], "what was delivered stays delivered")
+
+    def test_a_measured_ticket_counts_as_verified_and_the_words_are_not_said_twice(self):
+        tasks.move(self.verified(), task_states.MEASURED)
+        first = self.make(self.later())
+        self.approve(first.id)
+        self.done(first.id)
+        with self.site_with_the_change():
+            self.work()
+        self.assertEqual(self.make(self.later()).title, "Came back: " + self.org["title"])
+
+    def test_the_kept_reading_of_the_day_does_not_bring_back_a_verified_ticket(self):
+        self.verified()  # self.org was read before the check passed
+        self.assertIsNone(self.make(self.org))
+        self.assertEqual(count(Task), 1)
+
+    def test_a_rejected_ticket_is_not_made_again_while_what_we_found_is_the_same(self):
+        self.rejected()
+        self.assertIsNone(self.make(self.later()))
+        self.assertEqual(self.home()["waiting"], [])
+
+    def test_a_rejected_ticket_is_made_again_when_what_we_found_changed(self):
+        self.rejected()
+        new = self.make(self.later(evidence="something else"))
+        self.assertEqual(new.title, self.org["title"], "it did not come back, it is different")
+        self.assertIsNone(self.make(self.later(evidence="a third finding")), "one open ticket at a time")
+
+    def test_a_rejected_ticket_from_before_the_fingerprint_stays_rejected(self):
+        item = json.loads(json.dumps(self.org))
+        del item["content"]["ticket"]["before"]["evidence"]
+        task_id = self.add(item)
+        tasks.decide(task_id, "ana@acme.example", "rejected", reason="No.")
+        self.assertIsNone(self.make(self.later()))
+
+    def test_an_open_ticket_is_not_made_twice_even_when_what_we_found_changed(self):
+        self.add()
+        self.assertIsNone(self.make(self.later(evidence="something else")))
+
+    def test_a_failed_ticket_is_made_again(self):
+        tasks.fail(self.add(), "It broke.")
+        self.assertIsNotNone(self.make(self.later()))
+
+    def test_two_runs_at_once_after_a_verified_ticket_make_one(self):
+        self.verified()
+        item, results, barrier = self.later(), [], threading.Barrier(6)
+
+        def run():
+            barrier.wait()
+            results.append(self.make(item))
+
+        threads = [threading.Thread(target=run) for _ in range(6)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(len([r for r in results if r is not None]), 1)
+        self.assertEqual(count(Task), 2)
+
+    def test_a_planned_task_that_ended_keeps_its_key(self):
+        planned = [{"kind": "comparison", "title": "A page", "content": {}, "source_key": "d:comparison:x"}]
+        added, _ = tasks.create_planned(self.one, planned)
+        tasks.fail(added[0].id, "No.")
+        self.assertEqual(tasks.create_planned(self.one, planned), ([], 1))
+
+
+class ManyDraftsTests(FlowCase):
+    def test_many_other_tasks_never_push_a_fix_ticket_off_the_page(self):
+        task_id = self.add()
+        self.approve(task_id)
+        for number in range(205):
+            tasks.create_ticket(self.one, "comparison", f"Page {number}", {"draft": {"title": f"Page {number}"}}, f"d:{number}")
+        with session_scope() as session:
+            session.execute(update(Task).where(Task.kind == "comparison").values(status=task_states.APPROVED, updated_at=datetime.now(timezone.utc) + timedelta(days=1)))
+        self.assertIn(task_id, [w["id"] for w in self.home()["waiting"]])
 
 
 class AdminWordsTests(unittest.TestCase):

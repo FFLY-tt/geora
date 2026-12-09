@@ -430,6 +430,140 @@
         "can_mark_done": false,
         "checks_left": 5
       }
+    },
+    "auto_waiting": {
+      "id": "k1",
+      "title": "Let AI crawlers read your website",
+      "description": "Your robots.txt file stops these AI crawlers from reading your site: GPTBot. If you did this on purpose, please reject this ticket. If not, replace their part of the file with the lines below.",
+      "body": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+      "status": "approved",
+      "version": 2,
+      "facts_needed": [],
+      "unsupported_claims": [],
+      "claims_checked": 6,
+      "can_decide": false,
+      "blocked_reason": null,
+      "can_reject": true,
+      "can_ask_for_changes": false,
+      "asked_for_changes": null,
+      "decision": {
+        "decision": "approved",
+        "by": "ana@acme.example",
+        "at": "2026-12-04T10:00:00+00:00",
+        "reason": null
+      },
+      "ticket": {
+        "stage": "apply",
+        "page": "https://www.acme.example/",
+        "what_changes": "Your robots.txt file stops these AI crawlers from reading your site: GPTBot. If you did this on purpose, please reject this ticket. If not, replace their part of the file with the lines below.",
+        "why": "An AI tool cannot read pages that its crawler is not allowed to open.",
+        "before": {
+          "summary": "The file blocks these crawlers: GPTBot.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "",
+        "proposal": "",
+        "code": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+        "code_language": "html",
+        "how_to_apply": "Open the robots.txt file of your website. Replace the part for each crawler named below, or add it. Do this only if you want AI tools to read your site. Then press the button below.",
+        "address": "https://www.acme.example/robots.txt",
+        "left_out": [],
+        "apply_method": "manual",
+        "verification": null,
+        "can_mark_done": false,
+        "checks_left": 5,
+        "auto": "queued"
+      }
+    },
+    "plugin_missing": {
+      "id": "k1",
+      "title": "Let AI crawlers read your website",
+      "description": "Your robots.txt file stops these AI crawlers from reading your site: GPTBot. If you did this on purpose, please reject this ticket. If not, replace their part of the file with the lines below.",
+      "body": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+      "status": "approved",
+      "version": 2,
+      "facts_needed": [],
+      "unsupported_claims": [],
+      "claims_checked": 6,
+      "can_decide": false,
+      "blocked_reason": null,
+      "can_reject": true,
+      "can_ask_for_changes": false,
+      "asked_for_changes": null,
+      "decision": {
+        "decision": "approved",
+        "by": "ana@acme.example",
+        "at": "2026-12-04T10:00:00+00:00",
+        "reason": null
+      },
+      "ticket": {
+        "stage": "apply",
+        "page": "https://www.acme.example/",
+        "what_changes": "Your robots.txt file stops these AI crawlers from reading your site: GPTBot. If you did this on purpose, please reject this ticket. If not, replace their part of the file with the lines below.",
+        "why": "An AI tool cannot read pages that its crawler is not allowed to open.",
+        "before": {
+          "summary": "The file blocks these crawlers: GPTBot.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "",
+        "proposal": "",
+        "code": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+        "code_language": "html",
+        "how_to_apply": "Open the robots.txt file of your website. Replace the part for each crawler named below, or add it. Do this only if you want AI tools to read your site. Then press the button below.",
+        "address": "https://www.acme.example/robots.txt",
+        "left_out": [],
+        "apply_method": "manual",
+        "verification": null,
+        "can_mark_done": true,
+        "checks_left": 5,
+        "note": "Our WordPress plugin is not installed on your site yet. You can download it in the settings section of this page. Until then, please make this change by hand.",
+        "auto": "failed"
+      }
+    },
+    "applied_by_us": {
+      "id": "k1",
+      "title": "Add an llms.txt file to your website",
+      "description": "Add a plain text file called llms.txt at the top level of your website. It lists your main pages with one line about each.",
+      "body": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+      "status": "executed",
+      "version": 2,
+      "facts_needed": [],
+      "unsupported_claims": [],
+      "claims_checked": 6,
+      "can_decide": false,
+      "blocked_reason": null,
+      "can_reject": true,
+      "can_ask_for_changes": false,
+      "asked_for_changes": null,
+      "decision": {
+        "decision": "approved",
+        "by": "ana@acme.example",
+        "at": "2026-12-04T10:00:00+00:00",
+        "reason": null
+      },
+      "ticket": {
+        "stage": "checking",
+        "page": "https://www.acme.example/",
+        "what_changes": "Add a plain text file called llms.txt at the top level of your website. It lists your main pages with one line about each.",
+        "why": "AI tools that look for this file can find your main pages in one place.",
+        "before": {
+          "summary": "Your website has no llms.txt file.",
+          "checked_at": "2026-12-03T09:30:00+00:00"
+        },
+        "problem": "",
+        "proposal": "",
+        "code": "<script type=\"application/ld+json\">\n{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Organization\",\n  \"name\": \"Acme Demo\"\n}\n</script>",
+        "code_language": "html",
+        "how_to_apply": "Give this code to the person who looks after your website. It goes inside the head of the page. Then press the button below.",
+        "address": "",
+        "left_out": [],
+        "apply_method": "manual",
+        "verification": null,
+        "can_mark_done": true,
+        "checks_left": 4,
+        "applied_by": "geora"
+      }
     }
-  }
+  },
+  "plugin_url": "/api/workspaces/7/wordpress-plugin.zip"
 }

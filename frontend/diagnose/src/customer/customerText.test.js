@@ -26,6 +26,7 @@ let Home
 let DraftPage
 let TicketPage
 let SignIn
+let CodeBlock
 let words
 let api
 let renderer
@@ -37,6 +38,7 @@ before(async () => {
   TicketPage = (await renderer.load('/src/customer/TicketPage.jsx')).default
   SignIn = (await renderer.load('/src/customer/SignIn.jsx')).default
   words = await renderer.load('/src/customer/words.js')
+  CodeBlock = (await renderer.load('/src/customer/CodeBlock.jsx')).default
   api = await renderer.load('/src/customer/api.js')
 })
 
@@ -176,9 +178,46 @@ describe('the fix tickets follow the text rules', () => {
     })
   }
 
+  test('the settings section has the three steps and the download link', () => {
+    const markup = renderToStaticMarkup(createElement(Home.Settings, { pluginUrl: demo.plugin_url }))
+    const seen = visibleText(markup)
+    for (const step of words.PLUGIN_STEPS) assert.ok(seen.all.includes(step), step)
+    assert.ok(markup.includes(`href="${demo.plugin_url}"`) && seen.all.includes('Download the plugin'))
+    assertRules(seen, 'settings')
+    assert.equal(renderToStaticMarkup(createElement(Home.Settings, { pluginUrl: '' })), '')
+  })
+
+  test('the lines of the steps when we change the page for the customer', () => {
+    const lines = [
+      words.stageText({ stage: 'apply', auto: 'queued' }), words.stageText({ stage: 'apply', note: demo.ticket_drafts.plugin_missing.ticket.note }),
+      words.stageText({ stage: 'checking', applied_by: 'geora', problem: '' }),
+    ]
+    assert.ok(lines[0].includes('We are changing your WordPress page') && lines[1].includes('by hand') && lines[2].includes('We changed your page'))
+    for (const line of lines) assertRules({ all: line, ours: line }, line)
+  })
+
   test('the code is not drawn until it is asked for, so the list and the page stay plain', () => {
     for (const draft of Object.values(demo.ticket_drafts)) assert.ok(!renderToStaticMarkup(ticketPage(draft)).includes('ld+json'))
     assert.ok(!renderToStaticMarkup(createElement(Home.default, { home: homeOf(demo.mentioned), onOpen: noop })).includes('ld+json'))
+  })
+
+  test('a code block is left out of the text rules, and the words around it are still checked', () => {
+    const code = '<script type="application/ld+json">{"a": ["b | c / d"]}</script>'
+    const around = (before, after) => renderToStaticMarkup(createElement('div', null, createElement('p', null, before), createElement(CodeBlock, { code }), createElement('p', null, after)))
+    const clean = visibleText(around('Copy this.', 'Then press the button.'))
+    assert.equal(clean.all, 'Copy this. Then press the button.')
+    assertRules(clean, 'around a code block')
+    assert.throws(() => assertRules(visibleText(around('Copy this (now).', 'Then press.')), 'before'))
+    assert.throws(() => assertRules(visibleText(around('Copy this.', 'The cache is warm.')), 'after'))
+    assert.throws(() => assertRules(visibleText('<pre><code>a (b)</code></pre>'), 'a block without the mark is checked'))
+    assert.throws(() => assertRules(visibleText('<div data-code="true">a (b)</div>'), 'only a code block can be left out'))
+  })
+
+  test('a ticket that came back says so in plain words', () => {
+    const waiting = demo.waiting.map((item) => (item.ticket ? { ...item, title: `Came back: ${item.title}` } : item))
+    const seen = text(createElement(Home.Waiting, { waiting, withUs: [], onOpen: noop }))
+    assert.ok(seen.all.includes('Came back:'))
+    assertRules(seen, 'came back')
   })
 
   test('the list shows the four things in the same order for every ticket', () => {

@@ -69,6 +69,9 @@
   9. Exception for /admin only: the approval page at /admin is for the founder and the team, not for
      customers. Text from a draft, a fact or a website there is wrapped in data-external="true", like
      other text that is not ours. This exception does not apply to any other page.
+  10. Exception for code blocks: the rules above are for text a person reads, not for code a person copies. Code is shown only
+     with the CodeBlock component (frontend/diagnose/src/customer/CodeBlock.jsx, a pre marked data-code), and the text tests leave
+     out what is inside it. Only code goes in a code block. All text outside it is still checked.
 - The rules are checked by an automatic test, frontend/diagnose/src/pageText.test.js. It renders the
   real result page from saved real results, reads all visible text and fails when a rule is broken.
   Text written by the backend for customers is held to the same rules, see backend/shared/_text_format.py.
@@ -170,6 +173,9 @@ it is true, with one sentence of why.
   may spend in one day, apart from the free budget. `PROSPECT_LINK_DAYS` is how many days a share link works. `CONTACT_URL` is where the
   button "Talk to us about weekly tracking" goes. `ENABLED_WORK_LINES` lists the lines of work open to customers (content, technical, links),
   and "What we would do first" shows only tasks of those lines.
+- Local WordPress to try the plugin (needs Docker, for example OrbStack): `scripts/wp-dev.sh up|down|reset`, site at http://127.0.0.1:8081.
+  Run `reset` in your own terminal to see a new admin password and application password. They are shown once and saved nowhere.
+  End to end on a fresh site: `GEORA_ENV=test backend/venv/bin/python dev/wordpress/e2e.py` (empties `geora_test`, spends nothing).
 - Never read, print, cat or grep the contents of `backend/.env`. To check it, list variable
   names only (`cut -d= -f1 backend/.env`) or count one name (`grep -c '^DATABASE_URL=' backend/.env`).
   Never put a key or password on a command line, in a log, or in a file that is committed.

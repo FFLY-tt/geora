@@ -413,5 +413,37 @@ class VerifyTests(unittest.TestCase):
             self.assertEqual(plain_problems(reason), [], reason)
 
 
+class EvidenceTests(DatabaseTestCase):
+    """The fingerprint changes when the problem changes, and not when other things on the site change."""
+
+    def evidence(self, kind: str, pages: dict | None = None) -> str:
+        with FakeSite(pages):
+            made = make_tickets("acme.example", "Acme Demo", 1, use_model=False)
+        return next(t for t in made["tickets"] if t["type"] == kind)["content"]["ticket"]["before"]["evidence"]
+
+    def test_robots_follows_the_blocked_crawlers_only(self):
+        def robots(text):
+            return {"https://acme.example/robots.txt": Reply(text)}
+
+        first = self.evidence(ROBOTS)
+        self.assertEqual(self.evidence(ROBOTS, robots("User-agent: GPTBot\nDisallow: /\n\nSitemap: https://acme.example/sitemap.xml\n")), first)
+        self.assertNotEqual(self.evidence(ROBOTS, robots("User-agent: GPTBot\nDisallow: /\n\nUser-agent: ClaudeBot\nDisallow: /\n")), first)
+
+    def test_other_data_and_another_description_leave_a_ticket_as_it_was(self):
+        def pricing(head):
+            return {"https://acme.example/pricing": Reply(page(head, "<h1>Pricing</h1><p>" + LONG + "</p>"))}
+
+        old = '<meta name="description" content="Plans and prices of Acme Demo for small teams.">'
+        new = '<meta name="description" content="A new text about the plans of Acme Demo."><script type="application/ld+json">{"@type": "FAQPage"}</script>'
+        self.assertEqual(self.evidence(PRODUCT, pricing(old)), self.evidence(PRODUCT, pricing(new)))
+
+    def test_a_date_inside_the_data_of_a_page_changes_nothing(self):
+        def home(date):
+            block = f'<script type="application/ld+json">{{"@type": "WebPage", "dateModified": "{date}"}}</script>'
+            return {"https://acme.example/": Reply(page(block + NAV + "<h1>Acme Demo</h1><p>" + LONG + "</p>"))}
+
+        self.assertEqual(self.evidence(ORGANIZATION, home("2026-12-01")), self.evidence(ORGANIZATION, home("2026-12-09")))
+
+
 if __name__ == "__main__":
     unittest.main()

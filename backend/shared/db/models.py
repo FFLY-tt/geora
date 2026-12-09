@@ -319,6 +319,11 @@ def _in_list(column: str, values) -> str:
     return f"{column} IN (" + ", ".join(f"'{value}'" for value in values) + ")"
 
 
+# A source key is unique among the tasks of a workspace. A fix ticket that has ended no longer holds its key, so a new ticket can be
+# made for the same page later (tasks.create_ticket says when). Other tasks keep their key for good. Migration 0031 holds the same text.
+TASK_SOURCE_KEY_WHERE = "source_key IS NOT NULL AND NOT (kind = 'ai-readability-fix' AND status IN ('verified', 'measured', 'rejected', 'failed'))"
+
+
 class Task(Base):
     """
     One piece of work of the digital employee, for example one article. `status` moves only along the paths of
@@ -345,7 +350,7 @@ class Task(Base):
     __table_args__ = (
         CheckConstraint(_in_list("status", ALL_STATES), name="status_known"),
         Index("ix_tasks_status", "status"),
-        Index("uq_tasks_workspace_source_key", "workspace_id", "source_key", unique=True, postgresql_where=text("source_key IS NOT NULL")),
+        Index("uq_tasks_workspace_source_key", "workspace_id", "source_key", unique=True, postgresql_where=text(TASK_SOURCE_KEY_WHERE)),
     )
 
 
@@ -456,7 +461,7 @@ class AgentJob(Base):
     __tablename__ = "agent_jobs"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    # plan, write_draft, publish_wordpress, recheck_draft, make_fix_tickets or verify_ticket.
+    # plan, write_draft, publish_wordpress, recheck_draft, make_fix_tickets, verify_ticket or apply_ticket.
     kind: Mapped[str] = mapped_column(Text)
     workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="RESTRICT"))
     job_key: Mapped[str] = mapped_column(Text)
@@ -476,7 +481,7 @@ class AgentJob(Base):
         Index("uq_agent_jobs_one_active_per_key", "job_key", unique=True, postgresql_where=text("status IN ('queued', 'running')")),
         Index("ix_agent_jobs_status_run_after", "status", "run_after"),
         CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status_known"),
-        CheckConstraint("kind IN ('plan', 'write_draft', 'publish_wordpress', 'recheck_draft', 'make_fix_tickets', 'verify_ticket')", name="kind_known"),
+        CheckConstraint("kind IN ('plan', 'write_draft', 'publish_wordpress', 'recheck_draft', 'make_fix_tickets', 'verify_ticket', 'apply_ticket')", name="kind_known"),
         CheckConstraint("attempts >= 0", name="attempts_not_negative"),
     )
 

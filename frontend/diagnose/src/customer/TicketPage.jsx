@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { External } from '../admin/Markdown'
+import CodeBlock from './CodeBlock'
 import { Decision } from './DraftPage'
 import { TicketFacts } from './Home'
 import { dateText } from './words'
@@ -27,11 +28,7 @@ function Code({ ticket }) {
         </button>
         {copied ? <span className="hint">Copied.</span> : null}
       </div>
-      {shown ? (
-        <pre>
-          <External>{ticket.code}</External>
-        </pre>
-      ) : null}
+      {shown ? <CodeBlock code={ticket.code} /> : null}
     </div>
   )
 }
@@ -39,10 +36,19 @@ function Code({ ticket }) {
 function Next({ draft, busy, onDone }) {
   const ticket = draft.ticket
   const verification = ticket.verification
+  if (ticket.stage === 'apply' && ticket.auto === 'queued') {
+    return (
+      <section className="callout" aria-label="We are changing your page">
+        <h3>We are changing your page</h3>
+        <p className="hint">Our plugin on your WordPress site is making this change. Please come back in a moment. You do not need to do anything.</p>
+      </section>
+    )
+  }
   if (ticket.stage === 'apply') {
     return (
       <section className="callout" aria-label="Your next step">
         <h3>Your next step</h3>
+        {ticket.note ? <p className="notice">{ticket.note}</p> : null}
         <p>{ticket.how_to_apply}</p>
         {ticket.address ? (
           <p className="hint">
@@ -67,7 +73,7 @@ function Next({ draft, busy, onDone }) {
             {ticket.problem}
           </p>
         ) : (
-          <p className="hint">You told us the change is done. We are looking at your page now. Please come back in a moment.</p>
+          <p className="hint">{ticket.applied_by ? 'We changed your page. We are looking at it now. Please come back in a moment.' : 'You told us the change is done. We are looking at your page now. Please come back in a moment.'}</p>
         )}
         {ticket.can_mark_done ? (
           <div className="actions">

@@ -1,6 +1,9 @@
 // Calls of the customer's own pages. The browser is signed in by the cookie of the login, so no token is sent.
 const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
 
+/** A path of the api as an address the browser can open, for a link. */
+export const apiAddress = (path) => `${API_BASE_URL}${path}`
+
 export class CustomerError extends Error {
   constructor(message, status) {
     super(message)
