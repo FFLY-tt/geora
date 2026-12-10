@@ -588,6 +588,19 @@ needs no change in the api. "Any private address" was too wide (every container 
 admin port on localhost (no login possible there). The admin token in production (it is a password that can leak). Backups with a key kept on the
 server (one theft would give both). Kubernetes or a managed database (cost and work are far above what the first customers need).
 
+## D37. The server is in Nuremberg, on Ubuntu 24.04
+
+**Decided 2026-12-10 by the founder.** One Hetzner CX23 (2 vCPU, 4 GB, x86) in Nuremberg, Germany, with Ubuntu 24.04 LTS.
+
+**Why.** The United States regions have no CX23, and the CPX type with the same size costs about three times as much. That is not worth it before there
+is a customer. Cloudflare in front of the site covers most of the delay for visitors in North America. Ubuntu 24.04 is the version the deploy files were
+written and tested on. 26.04 is too new for the Docker packages and the other tools.
+
+**What follows.** Customer data is stored in Germany, and the privacy page must say so before the first customer (task for the privacy page, T1.x).
+When a customer asks in words for data in the United States, we move the server then: a new server, `bootstrap.sh`, a restore from the backup.
+
+**Not chosen.** Ashburn or Hillsboro now (three times the cost for a small gain). Ubuntu 26.04 (not tested).
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.
