@@ -1,0 +1,8 @@
+# Only for a try on your own Mac (deploy/README.md, "Try it on your Mac"). Adds one folder as the backup storage, in place of R2.
+#   docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml -f deploy/docker-compose.local.yml up -d
+services:
+  backup:
+    volumes:
+      - backup_local:/backups
+volumes:
+  backup_local:

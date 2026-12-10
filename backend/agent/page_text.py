@@ -32,6 +32,15 @@ _COOKIE_NAME = re.compile(
     r"onetrust[-_](consent|banner)|cybotcookiebot|cmplz[-_]cookiebanner|^cc-(window|banner)$",
     re.I,
 )
+# The line under the title of a post in a list: the date, the author, the categories and the comment count. It is the same on every
+# post, so it says nothing about the page. Block themes, classic themes and common builders use these names.
+_POST_META_NAME = re.compile(
+    r"(^|[-_])(post[-_](date|terms|author|author[-_]name|comments[-_]link|meta|categories|tags)|entry[-_]meta|posted[-_]on|byline|"
+    r"cat[-_]links|tags[-_]links|comments[-_]link|comments[-_]meta|taxonomy[-_]\w+|meta[-_]date|published|updated)$",
+    re.I,
+)
+# What is left of a line like that when its words are gone: a separator on its own.
+_ONLY_MARKS = re.compile(r"^[\s·•›»«‹|/\\–—-]*$")
 _BLOCKS = ["address", "article", "aside", "blockquote", "br", "dd", "details", "div", "dl", "dt", "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6",
            "li", "main", "ol", "p", "pre", "section", "summary", "table", "td", "th", "tr", "ul"]
 _NAME_ONLY_BLOCKS = ["div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "p"]
@@ -100,6 +109,8 @@ def _is_boilerplate(element) -> bool:
     names = [*classes, element.get("id") or ""]
     if any(_COOKIE_NAME.search(name) for name in names):
         return True
+    if element.name == "time" or any(_POST_META_NAME.search(name) for name in names):
+        return True
     return element.name in ("div", "ul", "ol", "section", "aside") and any(_MENU_NAME.search(name) for name in names) and _mostly_links(element)
 
 
@@ -131,6 +142,10 @@ def main_text(html: str, company_name: str = "") -> str:
         if element.decomposed:
             continue
         if _norm(element.get_text(" ")).casefold() in (headings if element.name == "h1" else repeated):
+            element.decompose()
+    # A separator that stood between two of those lines (a dot, an arrow) has nothing left to separate.
+    for element in soup.find_all(["p", "span", "div", "li"]):
+        if not element.decomposed and not element.find(["img", "a"]) and _ONLY_MARKS.match(element.get_text()):
             element.decompose()
     for tag in soup.find_all(_BLOCKS):
         tag.insert_before(" ")

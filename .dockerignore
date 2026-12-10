@@ -1,0 +1,11 @@
+.git
+.dev
+.handoff
+**/node_modules
+**/__pycache__
+backend/venv
+backend/.env
+backend/*/data
+frontend/diagnose/dist
+**/.env
+.DS_Store

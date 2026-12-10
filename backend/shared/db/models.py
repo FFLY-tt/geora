@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Computed,
     Date,
@@ -902,3 +903,17 @@ class OAuthLogin(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("ix_oauth_logins_expires_at", "expires_at"),)
+
+
+class BackupRun(Base):
+    """One run of the nightly backup (deploy/backup.sh). The health check reads the newest good one, so a backup that stopped shows up."""
+
+    __tablename__ = "backup_runs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ok: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    detail: Mapped[str] = mapped_column(Text, server_default="")
+
+    __table_args__ = (Index("ix_backup_runs_ok_finished_at", "ok", "finished_at"),)

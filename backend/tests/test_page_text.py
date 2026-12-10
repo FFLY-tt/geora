@@ -25,13 +25,31 @@ def clean(body: str, head: str = "") -> str:
 class RealWordPressPageTests(unittest.TestCase):
     def test_the_home_page_starts_with_its_content(self):
         text = real("home")
-        self.assertTrue(text.startswith("Hello world! December"), text)
-        self.assertIn("Welcome to WordPress. This is your first post.", text)
-        for boilerplate in ("Skip to content", "Acme Demo", "Posts", "Sample Page", "Pricing", "Designed with", "LinkedIn", "Search"):
+        self.assertEqual(text, "Hello world! Welcome to WordPress. This is your first post. Edit or delete it, then start writing!")
+        for boilerplate in ("Skip to content", "Acme Demo", "Posts", "Sample Page", "Pricing", "Designed with", "LinkedIn", "Search",
+                            "December", "Uncategorized", "comment", "Join the conversation", "·", "›"):
             self.assertNotIn(boilerplate, text)
 
     def test_a_page_keeps_every_sentence_and_loses_the_site_name_the_title_and_the_menus(self):
         self.assertEqual(real("pricing"), " ".join([SENTENCE] * 3))
+
+
+class PostListTests(unittest.TestCase):
+    def test_the_date_the_categories_and_the_comment_line_of_a_post_are_removed(self):
+        body = (
+            '<main><article><h2>Plans for spring</h2><div class="entry-meta"><span class="posted-on"><time>May 1, 2026</time></span>'
+            '<span class="byline">by Ana</span></div><p>We open two new offices.</p>'
+            '<span class="cat-links"><a href="/c">News</a></span><p>No comments · Be the first to comment ›</p></article></main>'
+        )
+        # The last line is plain text without a class, so it stays: only the marked lines are removed.
+        self.assertEqual(clean(body), "Plans for spring We open two new offices. No comments · Be the first to comment ›")
+
+    def test_a_separator_with_nothing_beside_it_is_removed_but_a_link_made_of_marks_stays(self):
+        self.assertEqual(clean('<main><p>One.</p><p>·</p><p><span>›</span></p><p>Two.</p></main>'), "One. Two.")
+        self.assertEqual(clean('<main><p>One.</p><p><a href="/next">›</a></p></main>'), "One. ›")
+
+    def test_a_page_that_is_the_content_is_not_removed_by_a_meta_class(self):
+        self.assertEqual(clean('<div class="post-meta"><main><p>Body.</p></main></div>'), "Body.")
 
 
 class SkipLinkTests(unittest.TestCase):

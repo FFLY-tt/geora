@@ -28,12 +28,12 @@ DOMAIN = "acme.com"
 class RouteTests(unittest.TestCase):
     def test_the_one_app_has_every_route_and_no_decide_route(self):
         paths = {route.path for route in api_main.app.routes}
-        self.assertTrue({"/api/diagnoses", "/api/diagnoses/{diagnosis_id}", "/api/capture-lead", "/api/technical-package", "/api/answer-capsules", "/api/health", "/api/health/queue"} <= paths)
+        self.assertTrue({"/api/diagnoses", "/api/diagnoses/{diagnosis_id}", "/api/capture-lead", "/api/technical-package", "/api/answer-capsules", "/api/health", "/api/health/live", "/api/health/queue"} <= paths)
         self.assertNotIn("/api/diagnose", paths)
         self.assertNotIn("/api/decide", paths)
 
-    def test_health_answers_without_the_database(self):
-        status, _, body = call(api_main.app, "GET", "/api/health")
+    def test_live_answers_without_the_database(self):
+        status, _, body = call(api_main.app, "GET", "/api/health/live")
         self.assertEqual((status, body), (200, {"status": "ok"}))
 
     def test_the_front_end_may_call_the_api_in_development(self):

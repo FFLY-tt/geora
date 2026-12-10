@@ -558,6 +558,36 @@ one question out of fifteen fails. A question that fails alone should cost one m
 **Not chosen.** Asking the whole set again when one question fails (the cost and the time of the first design). A longer limit for the request
 (the browser still waits). Keeping the empty places out of the draft (the checks would not say what is missing).
 
+## D36. One server, docker compose, and /admin behind an SSH tunnel
+
+**Decision.** geora runs on one Hetzner cloud server (Ubuntu 24.04, 2 vCPU and 4 GB, in Ashburn or Hillsboro). Docker compose runs caddy, the api,
+the worker, postgres 16, and WordPress with MariaDB for geora's own website. The api and the worker are one image with two start commands, run as
+a user that is not root. Containers never migrate when they start: `deploy/deploy.sh` backs up, then runs `alembic upgrade head` as its own step.
+Caddy splits by name: the main domain and www go to WordPress, the app subdomain goes to geora, and only a list of routes is open there (the free
+diagnosis, share links, sign in, `/api/me`, the customer pages). Cloudflare is in front (orange cloud, SSL Full strict). Caddy believes
+`CF-Connecting-IP` only from Cloudflare's address ranges and gives the api one clean `X-Forwarded-For`, so `TRUST_FORWARDED_FOR=true` is safe.
+`/admin`, `/api/admin`, the queue and the agent tools answer only to a connection that comes from one address: the gateway `172.30.0.1` of the
+fixed `edge` network, where caddy alone lives and where a connection from the server itself (an SSH tunnel to port 443) arrives. The check is on
+the address of the connection, so a visitor cannot write it. There are three networks: `edge` (caddy), `app` (caddy, api, worker, postgres,
+backup) and `wp` (caddy, WordPress, MariaDB, backup), so a hacked WordPress reaches neither the api nor postgres and cannot look like the tunnel.
+Every container gets only its own settings, written out in the compose file. `/api/health` shows the names of failed checks only through the tunnel
+address. Production answers and writes with Vertex Gemini, the same as on the owner's Mac, so the free diagnosis and the weekly tracking keep the
+yardstick of the baselines and use the Google credit that ends on 2027-02-28. It signs in with a service account that has only the Vertex AI User
+role. Its key file lives on the server outside the repository and is mounted read only into the api and the worker. Perplexity stays as an optional
+second engine. The key is renewed every 90 days. The production start check
+(`shared/config.py`, `production_problems`) lists every missing setting at once. The backup is a nightly dump of both databases and the files of
+WordPress, encrypted with an age public key (the private key never sits on the server), sent to Cloudflare R2 and kept 14 days. Every run writes a
+row in `backup_runs`, and `/api/health` fails with "backup is too old" after 36 hours without a good one. Decided 2026-12-09.
+
+**Reason.** One small server is enough for the first customers and costs about 5 to 10 euro a month. Separate containers keep a bug in one part from
+taking down the others. The first plan was a second caddy port on 127.0.0.1 for `/admin`, but the sign in cookie belongs to the app address and the
+admin token is off in production, so nobody could sign in there. Serving `/admin` on the app address for the tunnel address only keeps one login and
+needs no change in the api. "Any private address" was too wide (every container is private), so one fixed address is used. An encrypted backup with a public key means a stolen server cannot read the old backups.
+
+**Not chosen.** Migrating when a container starts (two containers could migrate at once, and a bad migration would run before any backup). A second
+admin port on localhost (no login possible there). The admin token in production (it is a password that can leak). Backups with a key kept on the
+server (one theft would give both). Kubernetes or a managed database (cost and work are far above what the first customers need).
+
 ## Open decisions
 
 These are not decided. They have a default so that work can start.
