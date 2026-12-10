@@ -126,12 +126,16 @@ it is true, with one sentence of why.
 - Python 3.13 (the same minor version as CI) and PostgreSQL 16 come from Homebrew (`brew install python@3.13 postgresql@16`).
   `postgresql@16` is keg-only: call `/opt/homebrew/opt/postgresql@16/bin/psql` or add that
   directory to PATH. Start the database with `brew services start postgresql@16` (port 5432).
-- Gemini on Vertex AI (`ANSWER_ENGINE=vertex_gemini`) is a development engine for the owner's Mac only. It signs in
-  with the Application Default Credentials from `gcloud auth application-default login`, so there is no key.
+- Gemini on Vertex AI (`ANSWER_ENGINE=vertex_gemini`) is the default engine, on the owner's Mac and in production. It answers the
+  questions and writes the drafts, so the free diagnosis and the weekly tracking use the same yardstick. On the Mac it signs in with the
+  Application Default Credentials from `gcloud auth application-default login`, so there is no key. On the server it signs in with a
+  service account file (role Vertex AI User only) that lies outside the repository and is mounted read only into the api and the worker
+  (deploy/README.md). Production refuses to start with `vertex_gemini` and no service account file.
   `VERTEX_PROJECT_ID` and `VERTEX_LOCATION` (default `global`) go in `backend/.env`, and `VERTEX_GEMINI_MODEL` and
-  `VERTEX_GEMINI_THINKING_LEVEL` (default `minimal`) can change the model and how much it thinks. Never read or print anything under `~/.config/gcloud/` or an access token. At most
-  `GEMINI_MAX_DIAGNOSES_PER_DAY` (default 10) diagnoses start per day with it. CI has no Google login, so tests use
-  fake responses. The engine of the VPS is decided later.
+  `VERTEX_GEMINI_THINKING_LEVEL` (default `minimal`) can change the model and how much it thinks. Never read or print anything under
+  `~/.config/gcloud/`, a service account file or an access token. At most
+  `GEMINI_MAX_DIAGNOSES_PER_DAY` (default 10, production 60) diagnoses start per day with it. CI has no Google login, so tests use
+  fake responses. Perplexity stays as an optional second engine to compare with (T4.7), not the default.
 - Fact library: `cd backend && venv/bin/python scripts/facts_file.py import scripts/examples/geora_facts.json --by founder --create`
   loads geora's own facts and brand voice. The fact routes (`/api/admin/workspaces/{id}/facts` and more) answer only when
   `ADMIN_TOKEN` is set in `backend/.env` and the header `X-Admin-Token` carries it.

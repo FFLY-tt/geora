@@ -131,6 +131,8 @@ After the launch:
 - **Depends on.** None.
 
 ### T4.4 Docker and VPS deployment (size M)
+- **Status (2026-12-10).** In progress. The deployment files, the health check and the production start check are merged (#83). The first deploy
+  to the Hetzner server is next (chore/first-deploy). The domain is getgeora.com: the main domain and www go to WordPress, app.getgeora.com goes to geora.
 - **Goal.** Dockerfiles for `api` and `worker`, a Compose file with `postgres` and `caddy`, a health
   endpoint that checks the database, settings documented in `.env.example`, a short runbook, a CI job that
   builds the images. Deploy to the VPS. (Old P10.)
@@ -159,6 +161,8 @@ After the launch:
 - **Depends on.** T1.4, T1.5.
 
 ### T4.5 Backups and the restore drill (size S)
+- **Status (2026-12-10).** The code is done and merged (#83). The restore drill passed on the Mac on 2026-12-09. The upload to Cloudflare R2 and the 14 day
+  delete rule are not tested against a real bucket yet. That happens at the first deploy.
 - **Goal.** A daily `pg_dump` copied to Cloudflare R2 or Backblaze B2. A written restore procedure.
 - **Accept when.** You restore last night's backup on a clean machine and a known result is back; the
   date of the drill is written in the runbook; a failed backup sends a visible alert.
@@ -240,3 +244,6 @@ Solved ones are removed. Each line says what is wrong and when to fix it.
 12. **The /admin page and the /api/admin routes are for owners only now.** They still must not be open on the public internet before the deployment (T4.4) passes only the routes a visitor needs.
 13. **The list of prospects reads the whole stored result of every row** to get its numbers, and the page asks again every 5 seconds while a job runs. With 100 rows this is heavy. A query for the numbers only would fix it.
 14. **A customer who fills a fact twice for the same need replaces the first value.** The history of the old value is not kept.
+15. **test_outbound_http failed now and then (11 calls at once, the limit is 10).** The cause was inferred, not reproduced: the listen queue of the test
+    server was 5, so some of 50 connections were dropped and retried while the old request still counted. The queue is bigger now and the concurrency
+    test fails on any retry. If it fails again, reopen this.
