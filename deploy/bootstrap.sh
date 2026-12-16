@@ -23,6 +23,11 @@ if [ "$CHECK_ONLY" = 1 ]; then
   echo "fail2ban:          $(systemctl is-active fail2ban 2>/dev/null || true)"
   echo "unattended-upgrades: $(systemctl is-active unattended-upgrades 2>/dev/null || true)"
   echo "docker:            $(docker --version 2>/dev/null || echo missing)"
+  if [ -f "$SECRETS_DIR/vertex-sa.json" ]; then
+    echo "vertex-sa.json:    owner $(stat -c %u "$SECRETS_DIR/vertex-sa.json") (must be 10001), mode $(stat -c %a "$SECRETS_DIR/vertex-sa.json") (must be 600)"
+  else
+    echo "vertex-sa.json:    not there yet (README section 11)"
+  fi
   echo "password login:    $(sshd -T 2>/dev/null | grep -i '^passwordauthentication' || true)"
   echo "root login:        $(sshd -T 2>/dev/null | grep -i '^permitrootlogin' || true)"
   echo "code:              $([ -d "$APP_DIR/.git" ] && git -C "$APP_DIR" rev-parse --short HEAD || echo missing)"

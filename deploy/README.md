@@ -241,14 +241,22 @@ sudo install -d -m 700 /opt/geora-secrets
 ```
 
 ```
-sudo install -m 600 /tmp/vertex-sa.json /opt/geora-secrets/vertex-sa.json && rm /tmp/vertex-sa.json
+sudo install -m 600 -o 10001 -g 10001 /tmp/vertex-sa.json /opt/geora-secrets/vertex-sa.json && rm /tmp/vertex-sa.json
 ```
+
+注意 `-o 10001 -g 10001`：容器里的程序不是 root，用户编号是 10001。文件如果属于 root，api 和 worker 读不到，每一次诊断都会在第一次调用 Gemini 时失败（Permission denied）。已经放好的文件，修法是：
+
+```
+sudo chown 10001:10001 /opt/geora-secrets/vertex-sa.json && sudo chmod 600 /opt/geora-secrets/vertex-sa.json
+```
+
+`deploy/deploy.sh` 开始时会检查文件属于 10001，不对就停下并告诉你这条命令。`deploy/bootstrap.sh --check` 也会显示它。服务启动后，健康检查会再看一次：隧道地址上的 /api/health 如果出现 `service_account`，就是这个文件读不到、不存在或是空的。
 
 6. 回到你的 Mac，删掉下载的文件（回收站也清掉）。密钥只在服务器上这一份。
 7. 在服务器的 `deploy/.env.production` 里写：`VERTEX_SA_FILE=/opt/geora-secrets/vertex-sa.json`，`VERTEX_PROJECT_ID=<项目编号>`。这个文件只读挂进 api 和 worker 两个容器，别的容器看不到。
 8. 不要把文件内容贴进任何聊天、任何文件、任何 git。
 
-**每 90 天换一次密钥。** 在日历里加一个提醒。换法：在同一个服务账号上创建一把新的 JSON 密钥，按第 5 步放到服务器上（同一个路径，换掉旧文件），再 `deploy/dc.sh up -d api worker`；确认免费诊断还能跑以后，回控制台把旧密钥删掉。
+**每 90 天换一次密钥。** 在日历里加一个提醒。换法：在同一个服务账号上创建一把新的 JSON 密钥，按第 5 步放到服务器上（同一个路径，换掉旧文件），再确认文件属于 10001（上面的 chown 命令），再 `deploy/dc.sh up -d api worker`；确认免费诊断还能跑以后，回控制台把旧密钥删掉。
 
 `GEMINI_MAX_DIAGNOSES_PER_DAY` 默认是 10，这是给你的 Mac 用的。服务器上要自己选一个数，写进 `.env.production`，这个数是每天能开始的免费诊断的上限，也是 Gemini 花费的上限之一。
 

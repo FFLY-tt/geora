@@ -3,7 +3,7 @@ The health checks.
 
 /api/health/live  the process answers. Docker uses it to decide whether to restart a container. It touches nothing else.
 /api/health       the service can really work: the database answers, the tables are at the newest migration, the WordPress plugin zip
-                  is not empty and, in production, the last good backup is not too old. Any failure answers 503. From the internet the
+                  is not empty and, in production, the last good backup is not too old and the Gemini service account file can be read. Any failure answers 503. From the internet the
                   answer is only {"status": "ok"} or {"status": "fail"}. The names of the failed checks (no address, no key, no path) are
                   shown only when caddy says the request came through the tunnel door (the header X-Geora-Door, which caddy removes from
                   every other request, see deploy/Caddyfile).
@@ -11,6 +11,7 @@ The health checks.
 
 import asyncio
 import logging
+import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -84,12 +85,32 @@ def check_backup() -> str:
     return "ok" if age <= timedelta(hours=settings.backup_max_age_hours) else "backup is too old"
 
 
+def check_service_account() -> str:
+    """Only when Gemini is used on a server: the service account file can be opened and read by the user this process runs as."""
+    if not running_in_production() or "vertex_gemini" not in (settings.answer_engine, settings.draft_writer):
+        return "ok"
+    path = (os.environ.get("GOOGLE_APPLICATION_CREDENTIALS") or "").strip()
+    if not path:
+        return "service account file is not set"
+    try:
+        with open(path, "rb") as handle:
+            return "ok" if handle.read(1) else "service account file is empty"
+    except FileNotFoundError:
+        return "service account file is missing"
+    except PermissionError:
+        return "service account file cannot be read by the service"
+    except OSError:
+        return "service account file cannot be opened"
+
+
 def run_checks() -> dict[str, str]:
     database = check_database()
     if database != "ok":  # the other checks need it, and a closed database must not be asked three more times
         skipped = "not checked"
-        return {"database": database, "migrations": skipped, "plugin": check_plugin(), "backup": skipped}
-    return {"database": database, "migrations": check_migrations(), "plugin": check_plugin(), "backup": check_backup()}
+        return {"database": database, "migrations": skipped, "plugin": check_plugin(), "backup": skipped,
+                "service_account": check_service_account()}
+    return {"database": database, "migrations": check_migrations(), "plugin": check_plugin(), "backup": check_backup(),
+            "service_account": check_service_account()}
 
 
 @router.get("/api/health/live")

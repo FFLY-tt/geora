@@ -3,6 +3,7 @@ The production start check (shared/config.py), the health check (api/health_rout
 (shared/db/repositories/backups.py). The deploy files are checked in tests/test_deploy_files.py.
 """
 
+import dataclasses
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -37,6 +38,15 @@ def _complete(**overrides) -> Settings:
 
 
 class ProductionStartTests(unittest.TestCase):
+    def test_a_service_account_file_that_the_user_cannot_read_stops_the_start(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile() as sa:
+            env = {**COMPLETE_ENV, "GOOGLE_APPLICATION_CREDENTIALS": sa.name}
+            settings_ = _complete(answer_engine="vertex_gemini", vertex_project_id="p")
+            self.assertEqual(config.production_problems(settings_, env), [])
+            with patch("os.access", return_value=False):
+                self.assertIn("cannot read", " ".join(config.production_problems(settings_, env)))
+
     def test_a_complete_production_setup_has_no_problem(self):
         self.assertEqual(config.production_problems(_complete(), COMPLETE_ENV), [])
 
@@ -145,8 +155,34 @@ class HealthTests(DatabaseTestCase):
             with patch.object(backups, "last_good_age", return_value=timedelta(hours=40)):
                 self.assertEqual(health_routes.check_backup(), "backup is too old")
 
+    def test_a_service_account_file_that_cannot_be_read_makes_the_health_check_fail(self):
+        import tempfile
+        gemini = {"GEORA_ENV": "production"}
+        with patch.dict(os.environ, gemini), patch.object(health_routes, "settings", dataclasses.replace(health_routes.settings, answer_engine="vertex_gemini")), \
+                patch.object(backups, "last_good_age", return_value=timedelta(hours=1)):
+            with patch.dict(os.environ, {"GOOGLE_APPLICATION_CREDENTIALS": "/nonexistent/sa.json"}):
+                self.assertEqual(health_routes.check_service_account(), "service account file is missing")
+            with patch.dict(os.environ, {"GOOGLE_APPLICATION_CREDENTIALS": ""}):
+                self.assertEqual(health_routes.check_service_account(), "service account file is not set")
+            with tempfile.NamedTemporaryFile() as good:
+                good.write(b"{}"); good.flush()
+                with patch.dict(os.environ, {"GOOGLE_APPLICATION_CREDENTIALS": good.name}):
+                    self.assertEqual(health_routes.check_service_account(), "ok")
+                    with patch("builtins.open", side_effect=PermissionError):
+                        self.assertEqual(health_routes.check_service_account(), "service account file cannot be read by the service")
+                        status, _, body = call(api_main.app, "GET", "/api/health", headers=TUNNEL)
+                        self.assertEqual((status, body["failed"]),
+                                         (503, {"service_account": "service account file cannot be read by the service"}))
+                        self.assertEqual(call(api_main.app, "GET", "/api/health")[::2], (503, {"status": "fail"}))
+
+    def test_the_service_account_is_not_checked_without_gemini_or_outside_production(self):
+        self.assertEqual(health_routes.check_service_account(), "ok")
+        with patch.dict(os.environ, {"GEORA_ENV": "production"}), patch.object(health_routes, "settings", dataclasses.replace(health_routes.settings, answer_engine="perplexity", draft_writer="anthropic")):
+            self.assertEqual(health_routes.check_service_account(), "ok")
+
     def test_a_stale_backup_makes_the_health_check_fail(self):
-        with patch.dict(os.environ, {"GEORA_ENV": "production"}), patch.object(backups, "last_good_age", return_value=timedelta(hours=40)):
+        with patch.dict(os.environ, {"GEORA_ENV": "production"}), patch.object(backups, "last_good_age", return_value=timedelta(hours=40)), \
+                patch.object(health_routes, "check_service_account", return_value="ok"):
             status, _, body = call(api_main.app, "GET", "/api/health", headers=TUNNEL)
         self.assertEqual((status, body["failed"]), (503, {"backup": "backup is too old"}))
 

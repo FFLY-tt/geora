@@ -14,6 +14,8 @@ step() { echo; echo "==> $*"; }
 [ -f "$ENV_FILE" ] || { echo "$ENV_FILE is missing. Copy deploy/.env.production.example and fill it in." >&2; exit 1; }
 sa_file="$(grep -E '^VERTEX_SA_FILE=' "$ENV_FILE" | cut -d= -f2- || true)"
 [ -n "$sa_file" ] && [ -f "$sa_file" ] || { echo "VERTEX_SA_FILE in $ENV_FILE must name the service account file on this server (deploy/README.md, section 11)." >&2; exit 1; }
+# The containers run as user 10001, not root. A file that only root can read makes every diagnosis fail at the first Gemini call.
+[ "$(stat -c %u "$sa_file")" = 10001 ] || { echo "$sa_file must belong to user 10001. Run: sudo chown 10001:10001 $sa_file && sudo chmod 600 $sa_file (deploy/README.md, section 11)." >&2; exit 1; }
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "There are changes on the server that are not in git. Stop." >&2; exit 1; }
 export GEORA_TAG="$(git rev-parse --short=10 HEAD)"
 echo "Code version: $GEORA_TAG"

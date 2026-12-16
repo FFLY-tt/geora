@@ -483,6 +483,8 @@ def production_problems(config: "Settings", environ=None) -> list[str]:
         need("GOOGLE_APPLICATION_CREDENTIALS", bool(path), "Gemini on a server signs in with a service account file, not with a person")
         if path and not os.path.isfile(path):
             problems.append("GOOGLE_APPLICATION_CREDENTIALS names a file that does not exist in this container")
+        elif path and not os.access(path, os.R_OK):
+            problems.append("GOOGLE_APPLICATION_CREDENTIALS names a file that this user cannot read: on the server, chown it to 10001:10001")
     need("DEEPSEEK_API_KEY", bool(config.deepseek_api_key), "the free diagnosis could not judge pages")
     return problems
 
