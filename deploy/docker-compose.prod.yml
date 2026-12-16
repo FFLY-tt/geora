@@ -181,6 +181,25 @@ services:
     networks: [wp]
     logging: *logs
 
+  # WP-CLI, for the site setup (deploy/site/setup.sh). It only runs when asked: deploy/dc.sh run --rm wpcli <wp command>.
+  wpcli:
+    image: wordpress:cli
+    profiles: [tools]
+    user: "33:33"
+    entrypoint: ["wp"]
+    environment:
+      WORDPRESS_DB_HOST: mariadb
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${WORDPRESS_DB_PASSWORD:?WORDPRESS_DB_PASSWORD is not set}
+    volumes:
+      - wordpress_data:/var/www/html
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    networks: [wp]
+    logging: *logs
+
   # Every night: a dump of both databases and the files of WordPress, encrypted, sent to R2. See deploy/README.md.
   backup:
     build: ./backup

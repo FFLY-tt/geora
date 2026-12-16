@@ -158,7 +158,7 @@ class ComposeStructureTests(unittest.TestCase):
 
 class ScriptTests(unittest.TestCase):
     def test_every_script_is_valid_bash_and_stops_at_a_problem(self):
-        for path in [DEPLOY / "deploy.sh", DEPLOY / "update-cloudflare-ips.sh", *(DEPLOY / "backup").glob("*.sh")]:
+        for path in [DEPLOY / "deploy.sh", DEPLOY / "site" / "setup.sh", DEPLOY / "update-cloudflare-ips.sh", *(DEPLOY / "backup").glob("*.sh")]:
             self.assertEqual(subprocess.run(["bash", "-n", str(path)], capture_output=True).returncode, 0, path.name)
             # backup.sh has no -e on purpose: it checks each step itself so that it can write the failure down before it stops.
             self.assertRegex(path.read_text(), r"(?m)^set -[euo]+", path.name)
@@ -190,6 +190,16 @@ class ScriptTests(unittest.TestCase):
         text = (DEPLOY / "init-env.sh").read_text()
         for name in ("DEEPSEEK_API_KEY", "GOOGLE_OAUTH_CLIENT_SECRET", "TURNSTILE_SECRET_KEY"):
             self.assertIn("V_" + name, text, name)
+
+    def test_the_home_page_points_to_the_app_and_the_mailbox_and_makes_no_promise(self):
+        text = (DEPLOY / "site" / "homepage.html").read_text()
+        self.assertIn('href="https://app.getgeora.com"', text)
+        self.assertIn('href="mailto:hello@getgeora.com"', text)
+        self.assertNotIn("guarantee you", text.lower())
+
+    def test_the_site_setup_script_can_be_run_again(self):
+        text = (DEPLOY / "site" / "setup.sh").read_text()
+        self.assertIn("wp post update", text)  # an existing home page is updated, not made twice
 
     def test_the_images_run_as_a_user_that_is_not_root(self):
         self.assertIn("USER geora", (DEPLOY / "Dockerfile").read_text())
