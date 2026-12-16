@@ -182,6 +182,15 @@ class ScriptTests(unittest.TestCase):
             block = compose[compose.index(f"\n  {service}:"):].split("\n\n")[0]
             self.assertNotIn("alembic", block)
 
+    def test_wordpress_starts_before_the_first_backup_reads_its_files(self):
+        text = (DEPLOY / "deploy.sh").read_text()
+        self.assertLess(text.index("up -d wordpress"), text.index("backup.sh"))
+
+    def test_init_env_asks_for_every_secret_that_production_needs_from_outside(self):
+        text = (DEPLOY / "init-env.sh").read_text()
+        for name in ("DEEPSEEK_API_KEY", "GOOGLE_OAUTH_CLIENT_SECRET", "TURNSTILE_SECRET_KEY"):
+            self.assertIn("V_" + name, text, name)
+
     def test_the_images_run_as_a_user_that_is_not_root(self):
         self.assertIn("USER geora", (DEPLOY / "Dockerfile").read_text())
         self.assertIn("USER backup", (DEPLOY / "backup" / "Dockerfile").read_text())

@@ -36,6 +36,7 @@ ask() { # ask NAME PROMPT  (hidden)
 ask_plain() { local value=""; while [ -z "$value" ]; do read -r -u 3 -p "$2: " value; done; printf -v "$1" '%s' "$value"; }
 
 ask turnstile_secret "Turnstile Secret Key"
+ask deepseek_key "DeepSeek API key"
 ask google_id "Google sign in: Client ID"
 ask google_secret "Google sign in: Client secret"
 ask r2_key_id "R2 Access Key ID"
@@ -50,7 +51,7 @@ chmod 600 "$OUT"
 export OUT
 GEN_POSTGRES_PASSWORD="$(secret_hex 24)" GEN_WORDPRESS_DB_PASSWORD="$(secret_hex 24)" GEN_MARIADB_ROOT_PASSWORD="$(secret_hex 24)" \
 GEN_IP_HASH_SALT="$(secret_hex 32)" GEN_SECRETS_KEY="$(fernet_key)" \
-V_TURNSTILE_SITE_KEY="$site_key" V_TURNSTILE_SECRET_KEY="$turnstile_secret" V_GOOGLE_OAUTH_CLIENT_ID="$google_id" \
+V_DEEPSEEK_API_KEY="$deepseek_key" V_TURNSTILE_SITE_KEY="$site_key" V_TURNSTILE_SECRET_KEY="$turnstile_secret" V_GOOGLE_OAUTH_CLIENT_ID="$google_id" \
 V_GOOGLE_OAUTH_CLIENT_SECRET="$google_secret" V_OWNER_EMAILS="$owner_emails" V_VERTEX_PROJECT_ID="$vertex_project" \
 V_BACKUP_AGE_PUBLIC_KEY="$age_key" V_RCLONE_CONFIG_R2_ENDPOINT="$r2_endpoint" V_RCLONE_CONFIG_R2_ACCESS_KEY_ID="$r2_key_id" \
 V_RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$r2_secret" V_BACKUP_REMOTE="r2:$bucket/geora" \

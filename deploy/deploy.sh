@@ -24,6 +24,13 @@ step "1/5 Build the images"
 step "2/5 Start the databases"
 "${COMPOSE[@]}" up -d postgres mariadb
 "${COMPOSE[@]}" up -d --wait postgres mariadb
+# WordPress fills its volume the first time it starts, and the backup reads that volume. On a first deploy it has never started yet.
+"${COMPOSE[@]}" up -d wordpress
+for i in $(seq 1 30); do
+  "${COMPOSE[@]}" exec -T wordpress test -f /var/www/html/wp-config.php 2>/dev/null && break
+  [ "$i" = 30 ] && { echo "WordPress did not make its files after 2 minutes. Look at: deploy/dc.sh logs --tail 100 wordpress" >&2; exit 1; }
+  sleep 4
+done
 
 FIRST_DEPLOY=0
 if [ "$MIGRATE" = 1 ]; then
